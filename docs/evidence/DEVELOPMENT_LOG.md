@@ -831,10 +831,27 @@ for a comprehensive final audit of AXIOM Verify.
 - Reused: EXP-009 decoding and in-process stop rules, the Guard layer, the frozen scorer and paired bootstrap, the TR02/TR04
   verification helpers and the TR04 reload-phase adapter loading. Added: `training/tr04/eval.py`, `eval_config.json`,
   `src/axbench_tr/tr04_eval.py`, `tr04_eval_watch.py`, 97 tests and `EVAL_PREPARATION.md`.
-- Findings while building it: the repository has no EXP-010 inference measurement (EXP-010 was never run), so the budget rests
-  on EXP-009; a first prompt-hygiene check flagged bare operation names ("inspect", "relate") that are vocabulary in the system turn,
+- Findings while building it: the repository has no EXP-010 inference measurement (**corrected below: EXP-010 did run, on draft PR #11,
+  which is not on this branch**), so the budget rests on EXP-009; a first prompt-hygiene check flagged bare operation names ("inspect", "relate") that are vocabulary in the system turn,
   so it now compares the user turn and only full frame names; a gold-in-prompt check missed JSON-escaped quotes; and `ps` cut the
   command line at 80 columns without a terminal, which would have hidden the child from the survivor scan (fixed with `-ww` and a
   regression test with a long command line). None of the watchdog has run against the real child.
 - Not done, by design: no model loaded, no adapter loaded, nothing generated, no held-out row scored, no clearance or approval
   marker created, no sealed-test access.
+
+## 2026-11-28: EXP-TR04 held-out evaluation hardening (still no execution)
+
+- Task (technical lead, PR #16 comment 7247176240 `TR04-EVAL-HARDEN-9138d44`, approved by the owner's tap "Hardening, then Mac
+  preflight"): fix the evaluation preparation before anything runs. Nothing was generated, loaded, trained or scored.
+- Fixed: the watchdog reported `probe_failed` for a child that had exited cleanly between its poll and its probe, scanned for
+  survivors across all of the user's processes by substring, and trusted a monotonic clock only against its start; the in-process
+  monitor did not enforce the resident-memory or MLX-peak limits the config named and took its baseline after the model was loaded;
+  `generate` could be started directly with a generic clearance; `sequence` believed an exit code of 0; `score` believed
+  `measurements.json` and the watchdog result and exited 0 when a requirement failed. Each now has a regression test (see
+  `EVAL_PREPARATION.md` sections 4 to 5).
+- **Correction of my own history:** the earlier entry, the evaluation record and claim C-TR-31 said EXP-010 "was never run". That
+  is wrong. EXP-010 ran and was scored on the separate draft PR #11 (commits `edf49fa`, `d8d0782`, `3452c9a`; a different corpus and
+  adapter; median request about 1,026 ms, MLX peak 3.88 GB, RSS 2.67 GB, 8 length caps), which was read only and not touched. This
+  branch lacks it; the EXP-009 budget is kept as the conservative basis and nothing from EXP-010 is extrapolated to TR04.
+- Frozen results and protocol are not edited. `eval_config.json` changed (new SHA-256 in the PR description) because the record is
+  immutable once reviewed: a change is a new version (`axbench-tr.tr04-eval/0.2`).

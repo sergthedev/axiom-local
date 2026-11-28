@@ -1,8 +1,11 @@
 # Training
 
-**No model training has been performed.** This directory holds no training code or weights.
+**Model weights and adapters are never committed.** The one authorized exploratory TR04 run is recorded under
+[docs/evidence/experiments/EXP-TR04-exploratory-lora/](../docs/evidence/experiments/EXP-TR04-exploratory-lora/RESULT.md); the other
+training drivers here (TR02, TR03) were not run by this branch.
 
-- Protocols (proposed, not run): EXP-009 untuned baselines and model selection, EXP-010 LoRA smoke and pilot, in
+- Protocols: EXP-009 untuned baselines and model selection, EXP-010 LoRA smoke and pilot (EXP-010 is *not run on this branch*;
+  it ran and was scored on the separate draft PR #11), in
   [docs/evidence/experiments/](../docs/evidence/experiments/README.md); decision record
   [ADR 0012](../docs/decisions/0012-optional-model-environment.md).
 - Environment: the optional Apple Silicon project in [envs/model/](../envs/model/README.md).

@@ -64,7 +64,7 @@
   "model_system_cap_s": 2900,
   "nominal_generation_s": 868.9,
   "nominal_model_system_s": 988.9,
-  "note": "No EXP-010 inference measurement exists in the repository (EXP-010 was never run); EXP-009 is the only measured inference at this model size. The adapter path (S2) has no measured inference time at all.",
+  "note": "The conservative EXP-009 measurement is kept as the budget basis: it is the slower of the two measured inference records for this model size. EXP-010 (draft PR #11, not merged on this branch) did run and was scored there: commits edf49fa, d8d0782, 3452c9a; a different corpus and a different LoRA adapter (7a58337c...); its recorded median request time was about 1,026 ms, MLX peak 3.88 GB, process resident memory 2.67 GB, and 8 outputs were stopped at the token cap. Those numbers describe a different adapter, corpus and run and are not extrapolated to TR04 quality or speed; they only show that the EXP-009 basis is not optimistic. The TR04 adapter (S2) has no inference time measured by this repository.",
   "overhead_s": 120.0,
   "rows": 346,
   "worst_case_generation_s": 2691.5,
@@ -85,15 +85,16 @@
   ]
  },
  "execution": {
-  "clearance_location": "a file outside the repository, issued by the technical lead and the owner after reviewing the exact head; it names purpose, execution commit, SHA-256 of this file and systems",
+  "clearance_location": "a file outside the repository, issued by the technical lead and the owner after reviewing the exact head; one per purpose; it names purpose, execution commit, SHA-256 of this file, all three systems, one run id, and separately recorded lead and owner authorization references (for scoring also the SHA-256 of the immutable raw-evidence manifest and the generation commit)",
   "clearance_schema": "axbench-tr.tr04-eval-clearance/1",
   "default": "deny",
   "generation_allowed_by_this_file": false,
-  "note": "this repository contains no clearance and no approval marker; preparing this record is not a clearance",
+  "note": "this repository contains no clearance and no approval marker; preparing this record is not a clearance; the clearance is an operational approval record, not cryptographic proof",
   "purposes": [
    "generate",
    "score"
-  ]
+  ],
+  "real_generation_route": "only `sequence` (supervised, one run id); `generate` is internal, takes no clearance and refuses unless its supervisor created the run (one-shot binding, token, parent pid, run marker, frozen order)"
  },
  "heldout": {
   "files_sha256": {
@@ -113,9 +114,11 @@
   "rows": 346
  },
  "limitations": [
-  "S2 inference with the adapter loaded through mlx_lm.load(adapter_path=...) has never been run; only the teacher-forced reload loss was measured.",
+  "S2 inference with the exact TR04 adapter loaded through mlx_lm.load(adapter_path=...) has never been run; only the teacher-forced reload loss of the TR04 run was measured. EXP-010 on draft PR #11 measured inference for a different adapter and corpus (see budget.note); nothing from it is carried over to TR04.",
+  "The absence of an EXP-010 measurement is a property of THIS branch (PR #11 is separate and unmerged here), not a claim that EXP-010 never ran.",
   "The EXP-009 timing is from a different corpus (AXBENCH v0.1 validation) and a different request mix.",
-  "The external watchdog has been tested only with fake children and scripted samples, never on the real machine.",
+  "The external watchdog, the in-process resource limits, the run binding and the raw-evidence manifest are tested only with fake children, scripted samples and synthetic fixture records, plus (separately recorded, when permitted) a no-weight dummy-child test on the owner's Mac; no real model run has exercised them.",
+  "The clearance is an operational approval record, not cryptographic proof; the run binding stops accidental or repeated starts, not a person who can write files on the machine.",
   "Everything is AI-authored, synthetic and unreviewed; the held-out set shares generator logic and style with the training data."
  ],
  "limits": {
@@ -137,15 +140,22 @@
  },
  "outputs": {
   "per_system": [
+   "binding.json",
+   "binding.consumed",
    "run/records.jsonl",
    "run/warmup.jsonl",
-   "run/heartbeat.json",
    "run/measurements.json",
+   "run/heartbeat.json",
    "watchdog/watchdog.jsonl",
    "watchdog/WATCHDOG_RESULT.json"
   ],
   "records": "one line per held-out row in file order, appended and fsynced; errors and length stops are kept as records; no retry, no replacement",
-  "root": "a new directory outside the repository, given on the command line"
+  "root": "a new directory outside the repository, given on the command line",
+  "root_files": [
+   "RUN.json",
+   "SEQUENCE_RESULT.json",
+   "RAW_MANIFEST.json"
+  ]
  },
  "provenance": {
   "adapter_config_sha256": "f3aaa07b59a559189cbcd2af64f90ade46560fc6787eb21a63c9e54282ce3541",
@@ -158,6 +168,51 @@
   "train_complete_sha256": "cb4b732a74e5a7d8e8c2caf9e985ce97189f9eb96e2bb5aa30f497b72319cf43"
  },
  "purpose": "Frozen preparation record for one later, separately cleared held-out evaluation of S0 (untuned Qwen3-1.7B), S1 (axiom.rules/0.1) and S2 (the same base plus the exact TR04 adapter) on the 346 held-out rows (PROTOCOL section 6B). Nothing here loads a model, generates or scores.",
+ "raw_evidence": {
+  "binding_schema": "axbench-tr.tr04-eval-binding/1",
+  "clearance_fields": {
+   "generate": [
+    "schema",
+    "purpose",
+    "execution_commit",
+    "eval_config_sha256",
+    "systems",
+    "run_id",
+    "granted_by",
+    "authorization_refs"
+   ],
+   "score": [
+    "schema",
+    "purpose",
+    "execution_commit",
+    "eval_config_sha256",
+    "systems",
+    "run_id",
+    "granted_by",
+    "authorization_refs",
+    "raw_manifest_sha256",
+    "generation_commit"
+   ]
+  },
+  "gate_nature": "an operational approval record issued by people outside the repository, bound to the exact commit, config hash, systems, purpose and run identity; it is not cryptographic proof, and nothing in the repository signs, creates or invents one",
+  "manifest_schema": "axbench-tr.tr04-eval-raw-manifest/1",
+  "per_system_files": [
+   "binding.json",
+   "binding.consumed",
+   "run/records.jsonl",
+   "run/warmup.jsonl",
+   "run/measurements.json",
+   "run/heartbeat.json",
+   "watchdog/watchdog.jsonl",
+   "watchdog/WATCHDOG_RESULT.json"
+  ],
+  "root_files": [
+   "RUN.json",
+   "SEQUENCE_RESULT.json",
+   "RAW_MANIFEST.json"
+  ],
+  "run_schema": "axbench-tr.tr04-eval-run/1"
+ },
  "schema": "axbench-tr.tr04-eval-config/1",
  "sealed_test_referenced": false,
  "sequence": [
@@ -204,7 +259,7 @@
   }
  },
  "tr04_config_sha256": "d5100d12f0c0382e2ace23ed7c63c345e50c8a91d02876b4038ff00bb3786f96",
- "version": "axbench-tr.tr04-eval/0.1",
+ "version": "axbench-tr.tr04-eval/0.2",
  "warmup": {
   "ids": [
    "t2-validation-00002",

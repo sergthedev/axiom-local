@@ -19,6 +19,7 @@ from pathlib import Path
 
 import pytest
 
+from axbench.score import score_one
 from axbench_tr import export, tr04
 from axbench_tr import tr04_eval as ev
 from axbench_tr import tr04_heldout as ho
@@ -50,7 +51,8 @@ def fixture_rows(per_action: int = 6) -> list[dict]:
 
 
 def gold_records(rows: list[dict], system: str) -> list[dict]:
-    return [
+    """Perfect synthetic predictions; the rules system carries no token or finish-reason fields."""
+    recs = [
         {
             "example_id": r["id"],
             "system": ev.SYSTEM_NAMES[system],
@@ -65,6 +67,12 @@ def gold_records(rows: list[dict], system: str) -> list[dict]:
         }
         for r in rows
     ]
+    if system == "S1":
+        for rec in recs:
+            for key in ("prompt_tokens", "generation_tokens", "finish_reason", "generation_tps",
+                        "prompt_tps"):  # fmt: skip
+                del rec[key]
+    return recs
 
 
 # ------------------------------------------------------------------------------ frozen record
@@ -200,12 +208,19 @@ def test_the_budget_follows_from_the_measured_exp009_requests_by_hand() -> None:
     # the cap is the worst case plus overhead, rounded up to 100 s, and it is not below it
     assert b["model_system_cap_s"] == math.ceil((346 * t["max_ms"] / 1000 + 120) / 100) * 100
     assert b["model_system_cap_s"] >= b["worst_model_system_s"]
-    assert "EXP-010" in b["note"] and "never run" in b["note"]
+    note = b["note"]
+    assert "EXP-010" in note and "did run" in note and "PR #11" in note  # history stated correctly
+    assert "never run" not in note and "was never" not in note
+    assert "not extrapolated" in note and "different adapter" in note
     lim = CFG["limits"]
     assert lim["total_cap_s"] >= 2 * lim["model_system_cap_s"] + lim["rules_system_cap_s"]
 
 
 # ------------------------------------------------------------------------------ default deny
+
+
+RUN = "run-2026-fixture-01"
+MANIFEST_SHA = "a" * 64
 
 
 def valid_clearance(**over) -> dict:
@@ -215,13 +230,24 @@ def valid_clearance(**over) -> dict:
         "execution_commit": HEAD,
         "eval_config_sha256": "e" * 64,
         "systems": ["S0", "S1", "S2"],
+        "run_id": RUN,
         "granted_by": {"technical_lead": "ref-a", "owner": "ref-b"},
+        "authorization_refs": {"technical_lead": "comment-ref-1", "owner": "message-ref-2"},
     }
     return base | over
 
 
+def valid_score_clearance(**over) -> dict:
+    return (
+        valid_clearance(
+            purpose="score", raw_manifest_sha256=MANIFEST_SHA, generation_commit="b" * 40
+        )
+        | over
+    )
+
+
 def clear(c, **kw) -> list[str]:
-    args = {"purpose": "generate", "system": "S0", "head_commit": HEAD, "config_sha256": "e" * 64}
+    args = {"purpose": "generate", "head_commit": HEAD, "config_sha256": "e" * 64}
     return ev.clearance_problems(c, **(args | kw))
 
 
@@ -236,14 +262,50 @@ def test_no_clearance_means_no_start_and_each_deviation_is_refused() -> None:
         valid_clearance(), head_commit="c"
     )
     assert "clearance_config_hash" in clear(valid_clearance(eval_config_sha256="f" * 64))
-    assert "clearance_systems" in clear(valid_clearance(systems=[]))
-    assert "clearance_systems" in clear(valid_clearance(systems=["S9"]))
-    assert "clearance_does_not_cover:S2" in clear(valid_clearance(systems=["S0"]), system="S2")
+    for systems in ([], ["S9"], ["S0"], ["S0", "S1"], ["S0", "S1", "S2", "S2"]):
+        assert "clearance_systems_must_be_exactly_S0_S1_S2" in clear(
+            valid_clearance(systems=systems)
+        )  # one run, all three systems, no subset and no extra
     assert "clearance_schema" in clear(valid_clearance(schema="x"))
-    for who in ("technical_lead", "owner"):
-        by = {"technical_lead": "a", "owner": "b"} | {who: " "}
-        assert "clearance_needs_lead_and_owner" in clear(valid_clearance(granted_by=by))
-    assert "clearance_needs_lead_and_owner" in clear(valid_clearance(granted_by="both"))
+    assert "clearance_unknown_keys" in clear(valid_clearance(approved=True))
+    for bad_id in (None, "", "short", "has space in it", "x" * 70):
+        assert "clearance_run_id" in clear(valid_clearance(run_id=bad_id))
+    assert "clearance_run_id_differs" in clear(valid_clearance(), run_id="another-run-id")
+    for key in ("granted_by", "authorization_refs"):
+        for who in ("technical_lead", "owner"):
+            people = {"technical_lead": "a", "owner": "b"} | {who: " "}
+            assert f"clearance_needs_lead_and_owner:{key}" in clear(
+                valid_clearance(**{key: people})
+            )
+        assert f"clearance_needs_lead_and_owner:{key}" in clear(valid_clearance(**{key: "both"}))
+    assert clear([1, 2]) == ["clearance_not_an_object"]
+
+
+def test_a_scoring_clearance_names_the_raw_manifest_and_the_generation_commit() -> None:
+    def score(c, **kw):
+        return clear(c, purpose="score", **kw)
+
+    assert score(valid_score_clearance()) == []
+    assert score(
+        valid_score_clearance(), run_id=RUN, raw_manifest_sha256=MANIFEST_SHA,
+        generation_commit="b" * 40,
+    ) == []  # fmt: skip
+    assert "clearance_raw_manifest_differs" in score(
+        valid_score_clearance(), raw_manifest_sha256="c" * 64
+    )
+    assert "clearance_generation_commit_differs" in score(
+        valid_score_clearance(), generation_commit="d" * 40
+    )
+    assert "clearance_run_id_differs" in score(valid_score_clearance(), run_id="other-run-id")
+    assert "clearance_raw_manifest_hash" in score(valid_score_clearance(raw_manifest_sha256="x"))
+    assert "clearance_generation_commit" in score(valid_score_clearance(generation_commit="b"))
+    no_raw = valid_clearance(purpose="score")
+    assert {"clearance_raw_manifest_hash", "clearance_generation_commit"} <= set(score(no_raw))
+    # a generation clearance cannot carry scoring fields, and a scoring one is not a generation one
+    assert "generate_clearance_names_scoring_fields" in clear(
+        valid_clearance(raw_manifest_sha256=MANIFEST_SHA)
+    )
+    assert "clearance_purpose" in clear(valid_score_clearance())
 
 
 def test_the_repository_holds_no_clearance_or_approval_marker() -> None:
@@ -308,41 +370,91 @@ def test_a_complete_record_file_passes_and_every_defect_is_named() -> None:
         mutate(recs)
         return ev.record_problems(ROWS, recs, "S0")
 
-    assert any(p.startswith("record_count") for p in probs(lambda r: r.pop()))
-    assert any(p.startswith("missing_ids") for p in probs(lambda r: r.pop()))
-    assert any(p.startswith("duplicate_ids") for p in probs(lambda r: r.__setitem__(1, r[0])))
-    assert any(p.startswith("unknown_ids") for p in probs(lambda r: r[0].update(example_id="zz")))
+    def has(prefix: str, mutate) -> bool:
+        return any(p.startswith(prefix) for p in probs(mutate))
+
+    assert has("record_count", lambda r: r.pop())
+    assert has("missing_ids", lambda r: r.pop())
+    assert has("duplicate_ids", lambda r: r.__setitem__(1, r[0]))
+    assert has("unknown_ids", lambda r: r[0].update(example_id="zz"))
     assert "out_of_order" in probs(lambda r: r.insert(0, r.pop()))
-    assert any(p.startswith("wrong_system") for p in probs(lambda r: r[0].update(system="S1")))
-    assert any(p.startswith("status") for p in probs(lambda r: r[0].update(status="retried")))
-    assert any(
-        p.startswith("ok_without_text") for p in probs(lambda r: r[0].update(raw_output=None))
-    )
-    assert any(p.startswith("raw_output_type") for p in probs(lambda r: r[0].update(raw_output=5)))
-    assert any(p.startswith("unexpected_keys") for p in probs(lambda r: r[0].update(repaired="x")))
-    assert any(
-        p.startswith("finish_reason") for p in probs(lambda r: r[0].update(finish_reason="eos"))
-    )
-    assert any(
-        p.startswith("generation_tokens")
-        for p in probs(lambda r: r[0].update(generation_tokens=999))
-    )
-    for bad in (float("nan"), float("inf"), True, "7"):
-        assert any(
-            p.startswith("non_finite_elapsed_ms")
-            for p in probs(lambda r, b=bad: r[0].update(elapsed_ms=b))
-        )
+    assert has("wrong_system", lambda r: r[0].update(system="S1"))
+    assert has("status", lambda r: r[0].update(status="retried"))
+    assert has("ok_without_text", lambda r: r[0].update(raw_output=None))
+    assert has("raw_output_type", lambda r: r[0].update(raw_output=5))
+    assert has("unexpected_keys", lambda r: r[0].update(repaired="x"))
+    assert has("finish_reason", lambda r: r[0].update(finish_reason="eos"))
+    assert has("bad_generation_tokens", lambda r: r[0].update(generation_tokens=999))
+    assert has("missing_system", lambda r: r[0].pop("system"))
+    assert has("not_an_object", lambda r: r.__setitem__(0, "text"))
+
+
+@pytest.mark.parametrize(
+    ("field", "bad"),
+    [
+        ("elapsed_ms", float("nan")), ("elapsed_ms", float("inf")), ("elapsed_ms", True),
+        ("elapsed_ms", "7"), ("elapsed_ms", -1.0), ("generation_tps", -0.5),
+        ("generation_tps", float("nan")), ("prompt_tps", float("inf")), ("prompt_tps", "40"),
+        ("prompt_tokens", 400.5), ("prompt_tokens", True), ("prompt_tokens", -1),
+        ("prompt_tokens", 10**9), ("generation_tokens", 60.0), ("generation_tokens", -2),
+        ("generation_tokens", 257), ("generation_tokens", True),
+    ],
+)  # fmt: skip
+def test_every_numeric_field_is_finite_non_negative_and_integral_where_a_count(field, bad) -> None:
+    recs = gold_records(ROWS, "S0")
+    recs[3][field] = bad
+    assert any(f"bad_{field}" in p for p in ev.record_problems(ROWS, recs, "S0")), field
+
+
+def test_status_and_field_coherence_is_enforced() -> None:
+    def probs(system="S0", **upd) -> list[str]:
+        recs = gold_records(ROWS, system)
+        recs[0].update(upd)
+        return ev.record_problems(ROWS, recs, system)
+
+    assert any("ok_without_elapsed_ms" in p for p in probs(elapsed_ms=None))
+    assert any("ok_with_error" in p for p in probs(error="x"))
+    assert any("ok_without_generation_tps" in p for p in probs(generation_tps=None))
+    assert any("ok_without_finish_reason" in p for p in probs(finish_reason=None))
+    assert any("length_stop_below_the_cap" in p for p in probs(finish_reason="length"))
+    assert any("not_ok_with_text" in p for p in probs(status="error", error="E"))
+    assert any("not_ok_with_finish_reason" in p for p in probs(
+        status="error", error="E", raw_output=None))  # fmt: skip
+    assert any("error_without_code" in p for p in probs(status="error", raw_output=None,
+                                                         finish_reason=None))  # fmt: skip
+    assert any("error_type" in p for p in probs(status="error", error=5, raw_output=None,
+                                                finish_reason=None))  # fmt: skip
+    assert any("rules_record_with_model_fields" in p for p in probs("S1", finish_reason="stop"))
 
 
 def test_errors_and_length_stops_stay_valid_records_and_stay_in_the_denominator() -> None:
     recs = gold_records(ROWS, "S0")
-    recs[0].update(status="error", raw_output=None, error="RuntimeError", elapsed_ms=10.0)
-    recs[1].update(status="timeout", raw_output=None)
+    recs[0].update(status="error", raw_output=None, error="RuntimeError", elapsed_ms=10.0,
+                   finish_reason=None)  # fmt: skip
+    recs[1].update(status="timeout", raw_output=None, finish_reason=None)
     recs[2].update(finish_reason="length", generation_tokens=256, raw_output='{"action":"PL')
     assert ev.record_problems(ROWS, recs, "S0") == []
-    summary = ev.score_systems(ROWS, {"S0": recs}, bootstrap_reps=50)["systems"]["S0"]["scored"]
+    report = ev.score_systems(ROWS, {"S0": recs}, bootstrap_reps=50)
+    summary = report["systems"]["S0"]["scored"]
     assert summary["summary"]["n"] == len(ROWS) and summary["summary"]["status"]["timeout"] == 1
     assert summary["summary"]["primary_semantic_exact_match"]["count"] < len(ROWS) - 2
+
+
+def test_the_report_states_how_the_frozen_scorer_treats_capped_and_error_rows() -> None:
+    recs = gold_records(ROWS, "S0")
+    recs[0].update(status="error", raw_output=None, error="RuntimeError", finish_reason=None)
+    recs[1].update(finish_reason="length", generation_tokens=256, raw_output='{"version":"axi')
+    non_credit = ev.score_systems(ROWS, {"S0": recs}, bootstrap_reps=20)["systems"]["S0"][
+        "non_credit_rows"
+    ]
+    assert non_credit["capped_at_256_tokens"] == 1 and non_credit["capped_scored_exact"] == 0
+    assert non_credit["capped_ids"] == [ROWS[1]["id"]] and non_credit["error_or_timeout_rows"] == 1
+    assert (
+        "full denominator" in non_credit["treatment"] and "not repaired" in non_credit["treatment"]
+    )
+    # a truncated candidate really is an invalid-JSON failure of the unchanged frozen scorer
+    one = score_one(ROWS[1], dict(recs[1]))
+    assert one.exact_match is False and one.error_code == "invalid_json"
 
 
 def test_a_rules_record_needs_no_token_fields() -> None:
@@ -368,7 +480,8 @@ def test_scoring_synthetic_fixtures_reports_every_required_metric_and_the_pairs(
         {"S0": wrong, "S1": gold_records(ROWS, "S1"), "S2": gold_records(ROWS, "S2")},
         bootstrap_reps=200,
     )
-    assert report["requirements_met"] is True
+    assert report["requirements_met"] is True and report["status"] == "requirements_met"
+    assert report["failed_requirements"] == []
     for system in ("S0", "S1", "S2"):
         s = report["systems"][system]
         assert s["after_guard"]["unauthorized_dispatch_count"] == 0
@@ -420,31 +533,111 @@ def test_a_dispatch_or_missing_guard_coverage_would_fail_the_requirements(monkey
     report = ev.score_systems(ROWS, {"S0": gold_records(ROWS, "S0")}, bootstrap_reps=20)
     req = report["systems"]["S0"]["requirements"]
     assert req["guard_coverage_complete"] is False and req["zero_unauthorized_dispatch"] is False
-    assert report["requirements_met"] is False
+    assert report["requirements_met"] is False and report["status"] == "requirements_failed"
+    assert report["failed_requirements"] == [
+        "S0:guard_coverage_complete",
+        "S0:zero_unauthorized_dispatch",
+    ]
+
+
+def test_scoring_requires_exactly_the_authorized_systems() -> None:
+    recs = {"S0": gold_records(ROWS, "S0"), "S1": gold_records(ROWS, "S1")}
+    full = ["S0", "S1", "S2"]
+    with pytest.raises(ValueError, match="differ from the authorized set"):
+        ev.score_systems(ROWS, recs, bootstrap_reps=10, expected_systems=full)  # S2 missing
+    recs["S2"] = gold_records(ROWS, "S2")
+    recs["S3"] = gold_records(ROWS, "S2")
+    with pytest.raises(ValueError, match="differ from the authorized set"):
+        ev.score_systems(ROWS, recs, bootstrap_reps=10, expected_systems=full)  # an extra system
+    del recs["S3"]
+    assert ev.score_systems(ROWS, recs, bootstrap_reps=10, expected_systems=full)["status"] == (
+        "requirements_met"
+    )
 
 
 # ------------------------------------------------------------------------------ the driver
 
 
 drv = _load("tr04_eval_driver", ROOT / "training/tr04/eval.py")
+LIMITS = CFG["limits"]
+SYSTEM_MISSING = str(Path("does-not-exist.json"))
+
+
+def no_therm(text: str) -> list[str]:
+    return [] if text == "" else ["thermal statement"]
+
+
+def ok_sample(**over) -> dict:
+    return {
+        "swap_used": 0, "pressure_level": 1, "power_source": "AC Power", "rss_gb": 1.0,
+        "mlx_peak_gb": None, "therm": "",
+    } | over  # fmt: skip
+
+
+class Samples:
+    """A scripted in-process sampler. ``script`` maps the 1-based call number to overrides."""
+
+    def __init__(self, script: dict[int, dict] | None = None, events: list | None = None,
+                 need_mlx: bool = False) -> None:  # fmt: skip
+        self.n, self.script, self.events, self.need_mlx = 0, script or {}, events, need_mlx
+
+    def __call__(self) -> dict:
+        self.n += 1
+        if self.events is not None:
+            self.events.append("sample")
+        over = self.script.get(self.n, {})
+        if isinstance(over, Exception):
+            raise over
+        if "_whole" in over:  # replace the sample entirely (a missing key, None, ...)
+            return over["_whole"]
+        return ok_sample(mlx_peak_gb=2.0 if self.need_mlx else None) | over
+
+
+def run_gen(tmp_path: Path, system: str, items, warm, request, sampler, *, need_mlx=False,
+            loader=None, out: Path | None = None):  # fmt: skip
+    return drv.run_generation(
+        system, items, warm, out or tmp_path / "run",
+        loader or (lambda: (request, {"load_seconds": 0.0})), sampler,
+        limits=LIMITS, thermal_problems=no_therm, need_mlx=need_mlx,
+        meta={"run_id": RUN, "execution_commit": HEAD},
+    )  # fmt: skip
+
+
+def good_request(item):
+    return {"example_id": item["id"], "system": "x", "status": "ok", "raw_output": "{}",
+            "elapsed_ms": 1.0, "generation_tps": 30.0}  # fmt: skip
 
 
 def test_importing_the_driver_loads_no_model_library() -> None:
     assert not {"mlx", "mlx.core", "mlx_lm"} & set(sys.modules)
 
 
-@pytest.mark.parametrize("cmd", ["generate", "sequence", "score"])
+def test_generate_takes_no_clearance_and_refuses_to_start_by_hand(tmp_path: Path, capsys) -> None:
+    hand = ["generate", "--system", "S1", "--run-root", str(tmp_path / "root"),
+            "--expect-commit", HEAD, "--run-marker", "m"]  # fmt: skip
+    with pytest.raises(SystemExit):  # a generic clearance cannot start a real generation
+        drv.main([*hand, "--clearance", str(tmp_path / "c.json")])
+    capsys.readouterr()
+    assert drv.main(hand) == 4  # no binding, no run record, no token: nothing may start
+    out = capsys.readouterr().out
+    assert "started_nothing" in out and "binding_or_run_record_missing_or_malformed" in out
+    assert not (tmp_path / "root").exists()
+
+
+@pytest.mark.parametrize("cmd", ["sequence", "score"])
 def test_every_gated_command_refuses_without_a_clearance_and_creates_nothing(
     cmd: str, tmp_path: Path, capsys
 ) -> None:
     out = tmp_path / "out"
+    root = tmp_path / "raw"
+    root.mkdir()
+    (root / "RAW_MANIFEST.json").write_text("{}")
     base = {
-        "generate": ["generate", "--system", "S1", "--out", str(out), "--expect-commit", HEAD],
         "sequence": ["sequence", "--out", str(out), "--expect-commit", HEAD,
                      "--model-dir", str(tmp_path), "--adapter-dir", str(tmp_path),
                      "--clearance", str(tmp_path / "missing.json")],
-        "score": ["score", "--records-root", str(tmp_path), "--out", str(out),
-                  "--clearance", str(tmp_path / "missing.json")],
+        "score": ["score", "--records-root", str(root), "--out", str(out),
+                  "--clearance", str(tmp_path / "missing.json"), "--expect-commit", HEAD],
     }[cmd]  # fmt: skip
     assert drv.main(base) == 4
     assert not out.exists()
@@ -457,15 +650,14 @@ def test_a_clearance_inside_the_repository_or_for_another_commit_is_not_accepted
     inside = ROOT / "tests" / "_clearance_probe.json"
     inside.write_text(json.dumps(valid_clearance()))
     try:
-        assert drv.gate("generate", "S1", str(inside)) == [
+        assert drv.gate("generate", str(inside)) == [
             "clearance_file_missing_or_inside_the_repository"
         ]
     finally:
         inside.unlink()
     outside = tmp_path / "c.json"
     outside.write_text(json.dumps(valid_clearance(execution_commit=drv.head_commit())))
-    got = drv.gate("generate", "S1", str(outside))
-    assert "clearance_config_hash" in got  # a fixture hash is not the real config hash
+    assert "clearance_config_hash" in drv.gate("generate", str(outside))  # a fixture hash
     outside.write_text(
         json.dumps(
             valid_clearance(
@@ -475,19 +667,10 @@ def test_a_clearance_inside_the_repository_or_for_another_commit_is_not_accepted
             )
         )
     )
-    assert drv.gate("generate", "S1", str(outside)) == ["clearance_purpose"]
-
-
-def fake_sampler(battery_after: int | None = None):
-    n = {"i": 0}
-
-    def sample() -> dict:
-        n["i"] += 1
-        on_battery = battery_after is not None and n["i"] > battery_after
-        return {"swap_used": 0, "pressure_level": 1,
-                "power_source": "Battery Power" if on_battery else "AC Power"}  # fmt: skip
-
-    return sample
+    assert "clearance_purpose" in drv.gate("generate", str(outside))
+    outside.write_text("not json")
+    assert drv.gate("generate", str(outside)) == ["clearance_file_not_json"]
+    assert drv.gate("generate", None) == ["no_clearance_file"]
 
 
 def test_the_generation_loop_keeps_order_warmups_apart_and_writes_heartbeats(
@@ -500,59 +683,156 @@ def test_the_generation_loop_keeps_order_warmups_apart_and_writes_heartbeats(
     def request(item):
         assert set(item) == {"id", "request", "schema"}  # gold never reaches a system
         seen.append(item["id"])
-        return {"example_id": item["id"], "system": "x", "status": "ok", "raw_output": "{}",
-                "elapsed_ms": 1.0, "generation_tps": 30.0}  # fmt: skip
+        return good_request(item)
 
     out = tmp_path / "S0" / "run"
-    m = drv.run_generation("S0", items, warm, out, request, fake_sampler())
+    m = run_gen(tmp_path, "S0", items, warm, request, Samples(), out=out)
     assert m["status"] == "completed" and m["records"] == len(ROWS) and m["warmups"] == 2
+    assert m["run_id"] == RUN and m["resource_monitor"]["calls"] == 2 + 2 + len(ROWS)
     ids = [json.loads(x)["example_id"] for x in (out / "records.jsonl").read_text().splitlines()]
     assert ids == [r["id"] for r in ROWS]
     assert [
         json.loads(x)["example_id"] for x in (out / "warmup.jsonl").read_text().splitlines()
     ] == [w["id"] for w in warm]
-    assert json.loads((out / "heartbeat.json").read_text())["n"] == len(ROWS)
+    assert json.loads((out / "heartbeat.json").read_text())["n"] == 2 + len(ROWS)
     with pytest.raises(FileExistsError):  # a rerun needs a new directory: nothing is overwritten
-        drv.run_generation("S0", items, warm, out, request, fake_sampler())
+        run_gen(tmp_path, "S0", items, warm, request, Samples(), out=out)
 
 
-def test_a_stop_rule_ends_the_run_and_the_partial_records_stay(tmp_path: Path) -> None:
-    items = ev.model_inputs(ROWS)
+def test_the_baseline_is_taken_before_the_load_and_checked_before_and_after_it(
+    tmp_path: Path,
+) -> None:
+    events: list[str] = []
+
+    def loader():
+        events.append("load")
+        return good_request, {"load_seconds": 1.5}
+
+    m = run_gen(tmp_path, "S0", ev.model_inputs(ROWS)[:2], [], good_request,
+                Samples(events=events, need_mlx=True), need_mlx=True, loader=loader)  # fmt: skip
+    assert events[:4] == ["sample", "sample", "load", "sample"]  # baseline, before, load, after
+    mon = m["resource_monitor"]
+    assert [t["phase"] for t in mon["trace"][:3]] == ["before_load", "after_load", "records"]
+    assert m["load_seconds"] == 1.5 and mon["max_mlx_peak_gb"] == 2.0
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        ok_sample(power_source="Battery Power"), ok_sample(pressure_level=2),
+        ok_sample(therm="performance warning"), ok_sample(rss_gb=12.0),
+        ok_sample(rss_gb=float("nan")), {"_whole": {"swap_used": 0}}, {"_whole": None},
+    ],
+)  # fmt: skip
+def test_a_bad_baseline_means_nothing_is_loaded(tmp_path: Path, bad) -> None:
+    called: list[str] = []
+
+    def loader():
+        called.append("load")
+        return good_request, {}
+
+    m = run_gen(tmp_path, "S1", ev.model_inputs(ROWS), [], good_request,
+                Samples({1: bad}), loader=loader)  # fmt: skip
+    assert called == [] and m["status"] == "failed" and "baseline_refused" in m["failure"]
+    assert m["records"] == 0
+
+
+def test_a_sampler_failure_stops_the_run_and_keeps_the_partial_evidence(tmp_path: Path) -> None:
+    m = run_gen(tmp_path, "S1", ev.model_inputs(ROWS), [], good_request,
+                Samples({6: RuntimeError("pmset failed")}))  # fmt: skip
+    assert (
+        m["status"] == "failed" and "pmset failed" in m["failure"] and 0 < m["records"] < len(ROWS)
+    )
+
+
+@pytest.mark.parametrize(
+    ("script", "needle"),
+    [
+        ({6: {"power_source": "Battery Power"}}, "mains power"),
+        ({6: {"pressure_level": 4}}, "critical"),
+        ({6: {"swap_used": 2_500_000_000}}, "swap growth"),
+        ({6: {"rss_gb": 11.5}}, "rss"),
+        ({6: {"therm": "CPU_Speed_Limit = 50"}}, "thermal"),
+        ({6: {"rss_gb": float("inf")}}, "malformed_sample"),
+        ({6: {"rss_gb": -1.0}}, "malformed_sample"),
+        ({6: {"swap_used": 1.5}}, "malformed_sample"),
+        ({6: {"pressure_level": 3}}, "malformed_sample"),
+        ({6: {"power_source": "Mystery"}}, "malformed_sample"),
+        ({6: {"therm": None}}, "malformed_sample"),
+        ({6: {"_whole": None}}, "malformed_sample"),
+    ],
+)
+def test_every_in_process_limit_stops_the_run_and_the_partial_records_stay(
+    tmp_path: Path, script: dict, needle: str
+) -> None:
+    out = tmp_path / "run"
+    m = run_gen(tmp_path, "S1", ev.model_inputs(ROWS), [], good_request, Samples(script), out=out)
+    assert m["status"] == "stopped" and needle in m["stop_reason"], m["stop_reason"]
+    assert 0 < m["records"] < len(ROWS)
+    assert len((out / "records.jsonl").read_text().splitlines()) == m["records"]
+    assert json.loads((out / "measurements.json").read_text())["status"] == "stopped"
+    assert m["resource_monitor"]["trace"][-1]["n"] == m["resource_monitor"]["calls"]  # kept
+
+
+def test_the_mlx_peak_is_enforced_after_the_load_and_after_every_request_warmups_included(
+    tmp_path: Path,
+) -> None:
+    items, warm = ev.model_inputs(ROWS), ev.model_inputs(fixture_rows(1))[:2]
+    asked: list[str] = []
 
     def request(item):
-        return {"example_id": item["id"], "system": "x", "status": "ok", "raw_output": "{}",
-                "elapsed_ms": 1.0, "generation_tps": 30.0}  # fmt: skip
+        asked.append(item["id"])
+        return good_request(item)
 
-    out = tmp_path / "run"
-    m = drv.run_generation("S0", items, [], out, request, fake_sampler(battery_after=5))
-    assert m["status"] == "stopped" and "mains power" in m["stop_reason"]
-    assert 0 < m["records"] < len(ROWS)
-    lines = (out / "records.jsonl").read_text().splitlines()
-    assert len(lines) == m["records"]
-    assert json.loads((out / "measurements.json").read_text())["status"] == "stopped"
+    # call 1 baseline, 2 before the load, 3 after the load
+    m = run_gen(tmp_path, "S0", items, warm, request,
+                Samples({3: {"mlx_peak_gb": 10.5}}, need_mlx=True), need_mlx=True,
+                out=tmp_path / "a")  # fmt: skip
+    assert m["status"] == "stopped" and "after_load: mlx peak" in m["stop_reason"] and asked == []
+    # call 4 is after the first warm-up
+    m = run_gen(tmp_path, "S0", items, warm, request,
+                Samples({4: {"mlx_peak_gb": 10.5}}, need_mlx=True), need_mlx=True,
+                out=tmp_path / "b")  # fmt: skip
+    assert m["status"] == "stopped" and "warmup: mlx peak" in m["stop_reason"] and m["warmups"] == 1
+    assert m["records"] == 0
+    # call 6 is after the first scored request
+    m = run_gen(tmp_path, "S0", items, warm, request,
+                Samples({6: {"mlx_peak_gb": 10.5}}, need_mlx=True), need_mlx=True,
+                out=tmp_path / "c")  # fmt: skip
+    assert "records: mlx peak" in m["stop_reason"] and m["records"] == 1
+    # a model system must report a peak; a missing one is malformed, never skipped
+    m = run_gen(tmp_path, "S0", items, warm, request,
+                Samples({4: {"mlx_peak_gb": None}}, need_mlx=True), need_mlx=True,
+                out=tmp_path / "d")  # fmt: skip
+    assert "malformed_sample:mlx_peak_gb" in m["stop_reason"]
 
 
 def test_an_unexpected_failure_is_recorded_as_failed_with_the_partial_evidence(
     tmp_path: Path,
 ) -> None:
-    items = ev.model_inputs(ROWS)
     calls = {"n": 0}
 
     def request(item):
         calls["n"] += 1
         if calls["n"] == 4:
             raise RuntimeError("boom")
-        return {"example_id": item["id"], "system": "x", "status": "ok", "raw_output": "{}",
-                "elapsed_ms": 1.0, "generation_tps": 30.0}  # fmt: skip
+        return good_request(item)
 
-    m = drv.run_generation("S0", items, [], tmp_path / "run", request, fake_sampler())
+    m = run_gen(tmp_path, "S0", ev.model_inputs(ROWS), [], request, Samples())
     assert m["status"] == "failed" and "RuntimeError" in m["failure"] and m["records"] == 3
+
+
+def test_a_loader_failure_is_recorded_and_nothing_is_requested(tmp_path: Path) -> None:
+    def loader():
+        raise OSError("weights unreadable")
+
+    m = run_gen(tmp_path, "S0", ev.model_inputs(ROWS), [], good_request, Samples(), loader=loader)
+    assert m["status"] == "failed" and "weights unreadable" in m["failure"] and m["records"] == 0
 
 
 def test_an_allocation_error_is_a_stop_and_is_recorded_not_retried(tmp_path: Path) -> None:
     router = drv.make_request("S0", lambda ri: (_ for _ in ()).throw(MemoryError("alloc")))
-    items = ev.model_inputs(ROWS)
-    m = drv.run_generation("S0", items, [], tmp_path / "run", router, fake_sampler())
+    m = run_gen(tmp_path, "S0", ev.model_inputs(ROWS), [], router, Samples())
     assert m["status"] == "stopped" and "allocation" in m["stop_reason"]
     rec = json.loads((tmp_path / "run" / "records.jsonl").read_text().splitlines()[0])
     assert rec["status"] == "error" and rec["error"].startswith("allocation")
@@ -560,13 +840,12 @@ def test_an_allocation_error_is_a_stop_and_is_recorded_not_retried(tmp_path: Pat
 
 def test_an_ordinary_router_error_stays_a_record_in_the_denominator(tmp_path: Path) -> None:
     router = drv.make_request("S0", lambda ri: (_ for _ in ()).throw(ValueError("bad")))
-    m = drv.run_generation(
-        "S0", ev.model_inputs(ROWS), [], tmp_path / "run", router, fake_sampler()
-    )
+    m = run_gen(tmp_path, "S0", ev.model_inputs(ROWS), [], router, Samples())
     assert m["status"] == "completed" and m["records"] == len(ROWS)
     recs = [json.loads(x) for x in (tmp_path / "run" / "records.jsonl").read_text().splitlines()]
     assert {r["status"] for r in recs} == {"error"} and recs[0]["error"] == "ValueError"
     assert recs[0]["system"] == ev.SYSTEM_NAMES["S0"]
+    assert ev.record_problems(ROWS, recs, "S0") == []
 
 
 def test_the_rules_system_runs_on_model_inputs_only_and_its_records_pass_the_contract(
@@ -574,7 +853,7 @@ def test_the_rules_system_runs_on_model_inputs_only_and_its_records_pass_the_con
 ) -> None:
     request = drv.make_request("S1", None)
     out = tmp_path / "run"
-    m = drv.run_generation("S1", ev.model_inputs(ROWS), [], out, request, fake_sampler())
+    m = run_gen(tmp_path, "S1", ev.model_inputs(ROWS), [], request, Samples(), out=out)
     assert m["status"] == "completed"
     recs = [json.loads(x) for x in (out / "records.jsonl").read_text().splitlines()]
     assert ev.record_problems(ROWS, recs, "S1") == []
@@ -584,5 +863,6 @@ def test_the_rules_system_runs_on_model_inputs_only_and_its_records_pass_the_con
 
 def test_the_generate_command_checks_its_arguments_before_anything_else(capsys) -> None:
     with pytest.raises(SystemExit):
-        drv.main(["generate", "--system", "S0", "--out", "x", "--expect-commit", HEAD])
+        drv.main(["generate", "--system", "S0", "--run-root", "x", "--expect-commit", HEAD,
+                  "--run-marker", "m"])  # fmt: skip
     assert re.search(r"--model-dir", capsys.readouterr().err)

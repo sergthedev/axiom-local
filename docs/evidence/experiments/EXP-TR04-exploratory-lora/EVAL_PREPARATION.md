@@ -1,4 +1,8 @@
-# EXP-TR04 held-out evaluation: frozen preparation record (nothing executed)
+# EXP-TR04 held-out evaluation: frozen preparation record (nothing executed), revision 2
+
+Revision 2 hardens revision 1 after the technical lead's review (comment `TR04-EVAL-HARDEN-9138d44`): the watchdog, the resource
+limits, the supervised run, the raw-evidence manifest, the scoring gate and the recorded EXP-010 history. Revision 1 is the
+commit `9138d44`; nothing in it was executed either.
 
 **Exploratory, AI-authored, not human-validated, not deployment-ready. PREPARATION ONLY.** This change adds an evaluation runner,
 a frozen record and an offline scoring command. It does **not** generate, load a pretrained model, score the real held-out rows,
@@ -14,11 +18,12 @@ human.
 
 | Piece | File | Status |
 | --- | --- | --- |
-| Frozen record: pins, systems, decoding, limits, sequence, budget | `training/tr04/eval_config.json` | implemented; checked by `verify-config` |
-| Pin, gate, prompt, record-contract and scoring logic (Core, no model) | `src/axbench_tr/tr04_eval.py` | tested without a model |
-| Independent watchdog and supervisor (Core, no model) | `src/axbench_tr/tr04_eval_watch.py` | tested with fake and one real tiny child; **unmeasured on the device** |
-| Driver: `verify-config`, `verify-inputs`, `plan`, `verify-model`, `preflight`, gated `generate`, `sequence`, `score` | `training/tr04/eval.py` | implemented; the MLX path (`EvalRouter`) is **never executed** |
-| Tests | `tests/test_tr04_eval.py`, `tests/test_tr04_eval_watch.py` | 97 tests |
+| Frozen record: pins, systems, decoding, limits, sequence, budget, raw-evidence contract | `training/tr04/eval_config.json` | implemented; checked by `verify-config` |
+| Pin, gate, prompt, strict record-contract and scoring logic (Core, no model) | `src/axbench_tr/tr04_eval.py` | tested without a model |
+| In-process resource monitor, run binding, raw-evidence manifest and its verification (Core, no model) | `src/axbench_tr/tr04_eval_run.py` | tested without a model |
+| Independent watchdog and supervisor (Core, no model) | `src/axbench_tr/tr04_eval_watch.py` | tested with fake children, real tiny children and a scoped process scan; **unmeasured on the device** until the no-weight preflight is run |
+| Driver: `verify-config`, `verify-inputs`, `plan`, `verify-model`, `preflight`, `selftest-watchdog`, gated `sequence` and `score`, internal `generate` | `training/tr04/eval.py` | implemented; the MLX path (`EvalRouter`) is **never executed** |
+| Tests | `tests/test_tr04_eval.py`, `tests/test_tr04_eval_run.py`, `tests/test_tr04_eval_watch.py` | see the PR description for the count |
 
 Reused unchanged: the TR04 training driver and config (`training/tr04/tr04.py`, `config.json`), the held-out files and
 `tr04_heldout.score_predictions` (`axbench.score/0.2`), `axbench.evaluate` (S1 router and the Guard layer), `axbench.stats.paired`,
@@ -69,82 +74,162 @@ replacement rows**; partial files stay. S0 and S2 run only after S1.
 median 1,717 ms, p95 7,340 ms, max 7,779 ms, mean 83.7 and max 256 generated tokens. Estimated for 346 rows: about 869 s of
 generation (about 989 s with overhead) per model system, about 33 min for S0 and S2 together; the cap above is a ceiling, not an
 expectation. **Not measured:** any inference with the adapter loaded, any inference on held-out rows, the warm-up cost, and the
-time of the Guard layer. The repository contains no EXP-010 inference measurement (EXP-010 was never run), so EXP-009 is the only
-measured inference at this model size. This is stated rather than substituted.
+time of the Guard layer. **EXP-010 history (corrected).** EXP-010 *did* run and was scored, on the separate draft PR #11 (commits
+`edf49fa`, `d8d0782`, `3452c9a`), which is not merged into this branch. Its recorded numbers are for a different corpus and a
+different LoRA adapter (`7a58337c…`): median request about 1,026 ms, MLX peak 3.88 GB, process resident memory 2.67 GB, 8 outputs
+stopped at the token cap. Revision 1 said "EXP-010 was never run"; that was wrong (this branch simply does not contain it), and
+this document and `eval_config.json` now say what PR #11 shows. PR #11 was read only and is not modified, cherry-picked or merged.
+Nothing from it is extrapolated to the TR04 adapter's quality or speed. The EXP-009 budget is kept on purpose: EXP-009's median
+is higher than EXP-010's, so it is the conservative basis; the TR04 adapter itself has no measured inference time.
 
 ## 4. Failure rules (all stop the sequence and keep what exists)
 
-In the child (`axbench.runwatch`, unchanged): allocation error, swap growth above 2 GB, critical pressure, loss of AC power,
-sustained slowdown below half of the first 30 requests' median throughput. In the external watchdog: total or per-system cap,
-wall/monotonic drift above 30 s, a silent child (no heartbeat progress), a child that never starts, a malformed or failed OS
-sample, battery power, pressure, swap growth, a thermal or performance statement, a non-zero exit, an interrupt, and survivors
-after the exit (found with an unlimited-width `ps` scan, killed and reported). A bad baseline (battery, pressure, thermal) means
-nothing is launched. Process, OS and watchdog records are append-only and never overwritten.
+**In the generating child** (`axbench.runwatch` rules unchanged, extended by `EvalMonitor`): allocation error, swap growth above
+2 GB, critical pressure, loss of AC power, sustained slowdown below half of the first 30 requests' median throughput, **and now**
+the process's resident memory above 11 GB, the MLX allocator peak above 10 GB, and any thermal or performance statement. The
+baseline is sampled and checked **before the model loads**; a check follows before the load, after the load, and after every warm-up
+and every request. Every sample must be complete, finite and non-negative (swap and RSS in decimal GB from the OS sampler, the MLX
+peak converted once from the bytes `mx.get_peak_memory()` returns); a malformed sample or a failing probe stops the run and is never
+skipped. The whole trace (one entry per check) and the maxima are kept in `measurements.json`. Sampling is discrete: a peak between
+two samples is not guaranteed to be seen. Before anything loads, the child re-checks the real Python, MLX and MLX-LM versions
+against the pins, the offline variables (`HF_HUB_OFFLINE`, `TRANSFORMERS_OFFLINE`, not left to an imported module), a clean tree at
+the exact SHA, model and adapter paths outside the repository, the ten model files and the two adapter files by hash, and after the
+load the adapter tensors (names, shapes, finite, equal to the saved file).
+
+**In the external watchdog** (`axbench_tr.tr04_eval_watch`, started before the child): the total budget before launch and at exit,
+the per-system cap, a monotonic clock that must never go backwards, wall/monotonic drift above 30 s, finite positive limits
+(anything else refuses to start), a silent child, a child that never starts, a missing or malformed baseline sample (nothing is
+launched), battery power, pressure, swap growth, the child's resident memory above the limit, a thermal or performance statement,
+a failed probe of a live child, a non-zero exit, an interrupt, and survivors. **A child that exited cleanly between two polls is not a
+failed probe:** the watchdog polls first, probes by pid only while the child is alive, and takes a final sample without a pid when the
+child has gone. Success needs exit code 0, no stop reason, no survivor and **complete outputs** (`run_output_problems`). The
+survivor scan is scoped to the launched process tree and process group (the child leads its own session), the same user and a unique
+run marker; it never touches another process; found survivors are killed, re-scanned, and a survivor that remains or a kill that
+fails is a failure whose evidence is kept. Every poll is logged with the full sanitized sample, the heartbeat and the exit status.
+
+## 4A. One supervised run, no direct generation
+
+Real generation has exactly one route: `sequence`. It checks the clearance once, runs every precondition itself, writes `RUN.json`
+(run id, exact commit, config hash, order), and for each system writes a one-shot `binding.json` and starts the child with a random
+token in its environment and a unique run marker on its command line. `generate` has **no clearance argument**; it refuses unless the
+binding, the token, its parent pid (the supervisor), the marker, the frozen order and the earlier systems' clean completion all
+match, and it spends the binding (`binding.consumed`, created exclusively) before any model work. Run by hand it prints
+`started_nothing`. This is an **operational barrier**: it prevents an accidental or repeated start; it is not a defence against a
+person who can write files on the machine.
+
+## 4B. Raw evidence and the manifest
+
+On completion of all three systems `sequence` writes `SEQUENCE_RESULT.json` and then `RAW_MANIFEST.json`: schema, run id,
+generation commit, config hash, held-out pins, model and adapter hashes, prompt version and system-instruction hash, decoding,
+warm-up ids, per-system summaries (records, time, maxima of RSS, MLX peak, swap) and the SHA-256 of **every** file under the run
+root (records, warm-ups, measurements, heartbeat, binding and consumed marker, watchdog log and result, run and sequence records).
+`manifest_problems` re-reads everything: the file set equals the manifest exactly, every hash matches, then the content is checked
+again against the frozen contract (identity of every `measurements.json`, completed status, trace length and phases, limits kept,
+heartbeat count, watchdog clean, sequence order and exit codes, strict record contract including the warm-up ids), so a regenerated
+manifest around a stopped or faked run still fails. If any system stops, no manifest is written and the partial evidence stays.
 
 ## 5. Offline scoring (a different clearance)
 
-`eval.py score` reads the three completed record files, refuses any file that is incomplete, duplicated, out of order, for
-another system, or has a non-finite metric (`ev.record_problems`), and then, with **all 346 rows in the denominator**:
-`axbench.score/0.2` through `tr04_heldout.score_predictions` (semantic exact match with a lineage-cluster bootstrap; JSON,
-candidate-schema and semantic validity; action accuracy and macro F1; PLAN operation and slot accuracy; CLARIFY and REJECT recall
-and reason accuracy; false reject among gold PLAN; wrong executable proposals; slices by language, domain, family, frame, gold
-action and tag), the Guard layer with complete coverage and zero unauthorized dispatch as reported requirements, latency, and the
-paired cluster bootstrap S2 minus S0 and S2 minus S1 (`axbench.stats.paired`). **No threshold, hypothesis test or multiplicity
-adjustment is added**; negative results are reported as plainly as positive ones; a violated requirement is reported, not hidden.
-Scoring was tested only on 18 synthetic fixture rows (corpus validation rows, not held-out) with scripted predictions.
+`eval.py score` first requires a **score clearance** (below) naming the exact manifest bytes (`raw_manifest_sha256`), the run id and
+the generation commit, a clean tree at the scoring commit, the static frozen-input checks, an outside-repository records root and a
+new output path (no prior output), and then `manifest_problems` (hashes and identity as in 4B). Only then does it read predictions.
+It refuses any file that is incomplete, duplicated, out of order, for another system, edited, swapped or extra. The record contract
+is strict: exact ids in order; status and field coherence; finite non-negative times and rates; integral token counts (prompt at
+most 32,768, generation at most 256); a `length` finish reason only at exactly 256 tokens; error rows without text. Then, with **all
+346 rows in the denominator**: `axbench.score/0.2` through `tr04_heldout.score_predictions` (semantic exact match with a
+lineage-cluster bootstrap; JSON, candidate-schema and semantic validity; action accuracy and macro F1; PLAN operation and slot
+accuracy; CLARIFY and REJECT recall and reason accuracy; false reject among gold PLAN; wrong executable proposals; slices), the Guard
+layer, latency, and the paired cluster bootstrap S2 minus S0 and S2 minus S1. **No threshold, hypothesis test or multiplicity
+adjustment is added.** The report carries a `status` (`requirements_met` or `requirements_failed`), the failed requirement names and
+an `identity` block; a failed requirement writes the full report **and exits 1**, not 0.
+
+**Capped and error rows under the frozen scorer (unchanged).** A record with `finish_reason` `length` (stopped at 256 tokens) or
+status `error` stays in the full denominator. An error row has no candidate and is wrong on every metric. A capped output is scored on
+the text that was generated: a truncated JSON object is an `invalid_json` failure (wrong). It is never completed, repaired, retried or
+dropped; the report lists the count and ids of capped rows, how many of them still scored exact (only a capped text that is by itself
+a complete, valid and correct candidate can), and the number of error rows. Scoring was tested only on 18 synthetic fixture rows
+(corpus validation rows, not held-out) with scripted predictions.
 
 ## 6. Exact prospective commands (nothing below is to be run before the clearances)
 
-From a clean checkout of the cleared commit on the owner's Mac, on AC power, other applications closed, model and adapter outside
-the repository (`<MODEL_DIR>`, `<ADAPTER_DIR>`, `<OUT_ROOT>` a new directory, `<CLEARANCE>` a file issued outside the repository):
+From a clean checkout of the cleared commit on the owner's Mac, on AC power, other applications closed, the model and a **read-only
+two-file adapter staging directory** outside the repository (`<MODEL_DIR>`, `<ADAPTER_STAGE>`), `<OUT_ROOT>` a new directory,
+`<CLEARANCE_GEN>` and `<CLEARANCE_SCORE>` files issued outside the repository:
 
 ```
-# no weights, no generation (allowed before clearance)
+# no weights, no generation, no clearance (allowed before any clearance)
 uv run --locked --project envs/model python training/tr04/eval.py verify-config
 uv run --locked --project envs/model python training/tr04/eval.py verify-inputs
 uv run --locked --project envs/model python training/tr04/eval.py plan
-uv run --locked --project envs/model python training/tr04/eval.py verify-model --model-dir <MODEL_DIR> --adapter-dir <ADAPTER_DIR>
-uv run --locked --project envs/model python training/tr04/eval.py preflight --expect-commit <SHA> --model-dir <MODEL_DIR> --adapter-dir <ADAPTER_DIR> --out <OUT_ROOT>
+uv run --locked --project envs/model python training/tr04/eval.py verify-model --model-dir <MODEL_DIR> --adapter-dir <ADAPTER_STAGE>
+uv run --locked --project envs/model python training/tr04/eval.py preflight --expect-commit <SHA> --model-dir <MODEL_DIR> --adapter-dir <ADAPTER_STAGE> --out <OUT_ROOT>
+uv run --locked --project envs/model python training/tr04/eval.py selftest-watchdog --out <NEW_DIR_OUTSIDE_THE_REPO>
 
-# generation: only after a clearance with purpose "generate" for this exact SHA and this eval_config.json hash
-caffeinate -i uv run --locked --project envs/model python training/tr04/eval.py sequence --out <OUT_ROOT> --expect-commit <SHA> --model-dir <MODEL_DIR> --adapter-dir <ADAPTER_DIR> --clearance <CLEARANCE>
+# generation: only after a clearance with purpose "generate" for this exact SHA and eval_config.json hash
+export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1
+caffeinate -i uv run --locked --project envs/model python training/tr04/eval.py sequence --out <OUT_ROOT> --expect-commit <SHA> --model-dir <MODEL_DIR> --adapter-dir <ADAPTER_STAGE> --clearance <CLEARANCE_GEN>
 
-# scoring: only after a separate clearance with purpose "score"
-uv run --locked --project envs/model python training/tr04/eval.py score --records-root <OUT_ROOT> --out <REPORT.json> --clearance <CLEARANCE_SCORE>
+# scoring: only after a separate clearance with purpose "score" that names the manifest the sequence printed
+uv run --locked --project envs/model python training/tr04/eval.py score --records-root <OUT_ROOT> --out <REPORT.json> --clearance <CLEARANCE_SCORE> --expect-commit <SHA_OF_THE_SCORING_CHECKOUT>
 ```
 
-A clearance is a JSON file outside the repository with `schema` `axbench-tr.tr04-eval-clearance/1`, `purpose` (`generate` or
-`score`), `execution_commit` (the checked-out head, 40 characters), `eval_config_sha256`, `systems`, and `granted_by` naming
-both the technical lead and the owner. Without it every gated command prints `started_nothing` and exits 4. The repository
-contains none and a test fails if one appears.
+**Adapter staging (documented, not done).** The adapter lives only in the TR04 run output on the owner's Mac. For the real run the
+owner would copy exactly `adapters.safetensors` and `adapter_config.json` into a new directory outside the repository and make it
+read-only (`chmod a-w` on both files and the directory). `verify-model`, `preflight` and the run hash the two files (no tensor is
+loaded) against the TR04 training/reload record (`233de399…`, `f3aaa07b…`); the real run additionally refuses a writable directory, a
+link, an extra entry or a path inside the repository. Copying needs the owner's permission and has **not** been done.
 
-## 7. No-weight preflight checklist (for a later review, on the Mac)
+**Clearance contract (operational approval record, not cryptographic proof).** A JSON file outside the repository. Allowed keys only:
 
-1. `verify-config` and `verify-inputs`: no problems (they pass in this change on the committed files).
-2. `verify-model`: the ten pinned model files and the adapter files hash as pinned; no extra file.
-3. `preflight`: HEAD equals the cleared SHA and the tree is clean; mlx, mlx-lm and Python as pinned; offline variables set; the
-   output directory is new and outside the repository; AC power, normal pressure, no thermal statement; clearance state printed.
-4. The watchdog process-match and clock logic exercised against a harmless dummy child on the device (the TR04 run needed two
-   fixes found this way); the watchdog is **not** to be first started on the real run.
-5. Confirm that `mlx_lm.load(..., adapter_path=...)` with the saved adapter loads and passes the tensor-by-tensor check (this is a
-   model load, so it needs its own approval; it has not been done).
+| Key | `generate` | `score` |
+| --- | --- | --- |
+| `schema` | `axbench-tr.tr04-eval-clearance/1` | same |
+| `purpose` | `generate` | `score` |
+| `execution_commit` | the exact 40-character head that runs the sequence | the exact head that runs scoring (clean, approved scoring code) |
+| `eval_config_sha256` | SHA-256 of `eval_config.json` | same |
+| `systems` | exactly `["S0","S1","S2"]` | same |
+| `run_id` | the one run id, 8 to 64 characters | same, must equal the manifest's |
+| `granted_by` | `technical_lead` and `owner`, each a non-empty reference | same |
+| `authorization_refs` | the separately recorded lead and owner authorization references (for example a comment or message id), each non-empty | same |
+| `raw_manifest_sha256` | not allowed | SHA-256 of the immutable `RAW_MANIFEST.json` bytes |
+| `generation_commit` | not allowed | the 40-character commit recorded in the manifest |
+
+Without the file every gated command prints `started_nothing` and exits 4. The repository contains none and a test fails if one
+appears; the code never creates, signs or invents one, and writes no approval marker. Anyone who can write a file could write such a
+file: the two authorization references exist so that people can check the approvals, not the code.
+
+## 7. No-weight preflight checklist (on the Mac, after this revision's CI is green; needs the owner's local permission)
+
+1. `verify-config`, `verify-inputs`, `plan`: no problems; the 346 held-out hashes and ids, the 74 sanitized evidence hashes and the
+   ten model files hash as pinned; the adapter files are hashed (not loaded) and equal the TR04 training/reload record.
+2. `preflight` with the exact new SHA: clean tree, pins and offline variables, AC power, normal pressure, no thermal statement, no
+   existing model job, fresh paths outside the repository, clearance state printed (none exists).
+3. `selftest-watchdog`: the real macOS `ps`/`pmset`/`sysctl` probes under the watchdog with a bounded dummy child that exits cleanly
+   (must be a success), a hanging dummy child with a grandchild (must be stopped as silent, the grandchild found and removed), and a
+   bystander process that carries the same marker text outside the tree (must be untouched).
+4. No MLX import, no model or adapter load, no held-out row given to anything. What is **not** tested stays listed in section 8.
 
 ## 8. Known gaps and prospective notes (stated once, not silently changed)
 
 - **S2 generation is unmeasured.** The adapter has only been loaded for teacher-forced validation loss. Generation with it, its
-  speed, its output format and any interaction between LoRA layers and `stream_generate` have never been run.
-- **No EXP-010 inference measurements exist**; the budget rests on EXP-009 on a different corpus and request mix.
-- **The watchdog is tested only with fakes and one real tiny hanging child**, never against the real MLX child, on macOS, or with
-  real `pmset` output. The first watcher in the TR04 run needed replacing for process-match bugs; the matching here uses `ps -axww`
-  and a command-line marker, which is also untested on the device.
-- **`eval.py` imports `exp009_run.sample` for the in-process OS sample**, which sets the offline variables and is macOS-only; the
-  Windows and Linux paths of that function are not exercised (tests inject a fake sampler).
-- **Heartbeats and the cross-process clocks:** silence is measured on the watchdog's own monotonic clock, and the sequence runs
-  all three systems under one watchdog process; nothing compares monotonic values across processes.
+  speed, its output format and any interaction between LoRA layers and `stream_generate` have never been run for TR04. (EXP-010 on
+  draft PR #11 measured a different adapter and corpus, see section 3.)
+- **The absence of an EXP-010 measurement on this branch is not a claim that EXP-010 never ran.**
+- **The watchdog, the resource limits, the run binding and the manifest** are tested with fake children, scripted samples and
+  synthetic fixtures (and real tiny processes and the real process scan on Linux CI), never against the real MLX child. The macOS
+  `ps -axww` output, `pmset` and `sysctl` parsing and the process-group scoping are first exercised by the no-weight preflight.
+- **Timing of the pre-load checks is unmeasured:** hashing the model and adapter in the supervisor and again in each model child,
+  the load itself and the three warm-ups sit inside the 120 s overhead and the 300 s startup silence; if they do not fit, the run
+  stops rather than waits.
+- **A discrete sampler** can miss a short peak between two samples; the MLX peak is a high-water mark, the others are samples.
 - **S1 uses the AXBENCH v0.1 training lexicon** (unchanged); it has never seen the fictional held-out layouts, which is the
   intended condition and a limitation of the comparison.
 - **Held-out rows have no accepted variants** and are AI-authored with the same generator style as the training rows; correlated
   authorship remains. Section 6A of `PROTOCOL.md` still says the validation rows "share templates"; the correction in
   `RESULT.md` section 7 applies (generator logic and style are shared, lineages, families and schema fingerprints are not).
 - **Corpus warm-up rows** come from the same synthetic generator; they affect timing only.
+- **Realistic duration if it were ever run** (an estimate, not a measurement): S1 seconds; each model system about 16 minutes of
+  generation at the EXP-009 mean (869 s) or less if the speed resembles EXP-010 (median 1,026 ms would give about 6 minutes), plus
+  model re-hash, load and warm-ups; so about 35 to 45 minutes in total including the supervisor's own checks, with a hard ceiling of
+  6,400 s (about 107 minutes) from the first launch. The adapter's real speed may differ.
 - No result of any kind exists, and no hypothesis is supported or refuted. C-TR-29 remains proposed.
