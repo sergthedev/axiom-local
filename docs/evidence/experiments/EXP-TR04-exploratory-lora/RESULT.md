@@ -52,7 +52,7 @@ same records the device produced; they do not independently confirm that the run
 ## 3. How to read the loss numbers
 
 The validation loss is a teacher-forced loss on 376 held-aside **corpus** rows. They share templates, layouts and families with the
-training rows, and every kept row comes from project-authored templates over a few dozen layouts. A fall from 2.19 to 0.10 shows that
+training rows [**incorrect, see section 7**], and every kept row comes from project-authored templates over a few dozen layouts. A fall from 2.19 to 0.10 shows that
 the optimizer fit this template family. It does not show that the adapter routes requests correctly, that it generalizes to the
 synthetic held-out set, or that it would help on real user requests. The event field `diagnostic_only` is a TR02-harness flag that is
 `false` for these evaluations; in this experiment the number is still a diagnostic and is not a hypothesis test. Hypothesis
@@ -62,7 +62,7 @@ clearance.
 ## 4. Deviations and limitations (all recorded in `RUN_NOTES.md`)
 
 1. **Watcher replaced after launch.** The first external time watcher (written for this run, not part of the repository) had a
-   case-sensitive process match and read a block-buffered log for its silence rule. It was replaced about 25 s after launch;
+   case-sensitive process match and read a block-buffered log for its silence rule. It was replaced about 25 s after launch [**timing corrected in section 7**];
    its log has a gap from 19:49:51Z to 19:50:16Z, during model load. The supervisor's own wall-clock cap in the config stayed
    active throughout. The replacement watcher's clock-jump and silence branches never triggered and were not tested.
 2. **Two bugs found in the watcher before launch** by a dummy-process test (a zombie counted as alive; a shell wrapper matched as
@@ -91,3 +91,27 @@ clearance.
 
 Technical review of this record. Any held-out scoring, generation, further training, merge or release needs a separate, explicit
 clearance. The adapter, full logs and work directory remain on the owner's device.
+
+## 7. Review corrections (added 2026-11-28 after technical review of head `9a69363`; the text above is kept as first written)
+
+Added as a prospective note. The raw evidence (`RUN_NOTES.md`, logs, hashes) is not edited, and neither are the earlier sections.
+
+1. **Watcher replacement timing.** The first watcher's last poll was at 19:49:51Z and the replacement started at 19:50:16Z, a
+   gap of 25 s with identical T0 and supervisor PID. The training launch was at 19:49:21Z, so the replacement started about
+   **55 s after launch**, not 25 s. The "about 25 s after launch" wording in section 4 above, in `RUN_NOTES.md` and in the log and
+   claim entries is wrong; the 25 s is the unwatched gap, not the delay. The supervisor kept running and its own wall cap stayed
+   active. This is a real procedural deviation: the run did not have uninterrupted independent external monitoring, and it is not
+   described as full protocol compliance.
+2. **Train and validation rows do not share templates, layouts or families.** Section 3 said the validation rows "share templates,
+   layouts and families with the training rows". That is wrong for the corpus splits. The frozen audit and a direct count over the
+   committed v0.2-rev1 splits (5,873 train rows, 1,396 validation rows) show **0 shared lineages (479 and 115), 0 shared families
+   (188 and 46) and 0 shared schema fingerprints (543 and 129)**. What remains true, and is the actual limitation, is shared
+   *generator* logic, phrasing style and distribution: every row is project-authored from the same template machinery, so a low
+   validation loss is still not evidence of routing accuracy or of transfer to real requests.
+3. **Scope of acceptance.** The technical review accepts the recorded train and reload outcome for exploratory use with the
+   disclosed deviations. It is not full protocol compliance, independent human verification, product quality or a TR03 gate. The
+   reviewer did not rehash all 74 files or inspect the device bytes or adapter weights, and neither did I beyond the hash check
+   described in section 2.
+4. **`/etc/passwd`.** The reviewer located the literal text in the project-authored bilingual refusal template T2-rcs-04
+   (`reject:code_or_system_request`) and accepts the interpretation; the original scan is preserved. No filesystem operation
+   from such a request is permitted.

@@ -52,7 +52,7 @@
 - Held-out benchmark: 346 rows, disjointness audit passed. Claim C-TR-27.
 - Driver and config: 90 no-weight tests pass; budget extrapolated. Claim C-TR-28.
 - One exploratory run was executed after clearance (see RESULT.md, claim C-TR-30): it completed and reloaded, and the diagnostic
-  validation loss fell from 2.191 to 0.0996 on shared-template corpus rows. No model quality result exists: no hypothesis is
+  validation loss fell from 2.191 to 0.0996 on corpus rows from the same generator (see RESULT.md section 7). No model quality result exists: no hypothesis is
   supported or refuted (C-TR-29, improvement on the held-out benchmark, is still proposed and untested).
 - Independent reference: none. The label audit restates the generator's rules, the cue lists and the package screen were written by
   the tool that wrote the templates, and a rebuild equality shows reproducibility, not correctness. The injected-fault report

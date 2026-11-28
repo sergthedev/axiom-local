@@ -819,3 +819,6 @@ for a comprehensive final audit of AXIOM Verify.
 - Review of the evidence: the 74 listed file hashes were recomputed (0 mismatches; 75 files on disk including the manifest) and the
   headline numbers were recomputed from the committed event files. This reads the device's own records; nothing here is
   independently verified by a human.
+- Review corrections (technical review of `9a69363`): the watcher replacement began about 55 s after launch (the 25 s is the unwatched gap), and
+  train and validation rows share generator logic and style but no templates, layouts or families; both are recorded in `RESULT.md` section 7. The first
+  wording in this entry ("about 25 s after launch") is superseded by that section.
