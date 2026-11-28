@@ -33,6 +33,14 @@ addopts = "-ra"
 line-length = 100
 target-version = "py312"
 src = ["src", "tests"]
+# Verbatim, hashed copies of the scripts that were actually run on the device (EXP-TR04 evidence).
+# Reformatting them would break the hashes recorded in REDACTIONS.json; they are records, not project code.
+extend-exclude = ["docs/evidence/experiments/EXP-TR04-exploratory-lora/runs"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
+
+[tool.ruff.lint.per-file-ignores]
+# EXP-TR04 modules carry long audit-statement strings that are written verbatim into the
+# generated, hashed reports; wrapping them would only obscure the text.
+"src/axbench_tr/tr04*.py" = ["E501"]
