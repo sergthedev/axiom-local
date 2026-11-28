@@ -15,4 +15,6 @@
 - EXP-TR04 (proposed, exploratory, nothing run): a separate automated one-epoch LoRA driver on machine-audited rows in
   [tr04/](tr04/README.md) and
   [docs/evidence/experiments/EXP-TR04-exploratory-lora/](../docs/evidence/experiments/EXP-TR04-exploratory-lora/PROTOCOL.md); not
-  human-validated, not deployment-ready, needs technical clearance; EXP-TR03's human-review gates are unchanged.
+  human-validated, not deployment-ready, needs technical clearance; EXP-TR03's human-review gates are unchanged. One run was
+  executed once under a clearance (see its `RESULT.md`); a held-out evaluation is prepared in `tr04/eval.py` but not cleared and
+  not run.

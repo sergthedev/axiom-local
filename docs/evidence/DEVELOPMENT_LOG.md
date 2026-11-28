@@ -822,3 +822,19 @@ for a comprehensive final audit of AXIOM Verify.
 - Review corrections (technical review of `9a69363`): the watcher replacement began about 55 s after launch (the 25 s is the unwatched gap), and
   train and validation rows share generator logic and style but no templates, layouts or families; both are recorded in `RESULT.md` section 7. The first
   wording in this entry ("about 25 s after launch") is superseded by that section.
+
+## 2026-11-28: EXP-TR04 held-out evaluation preparation (no execution)
+
+- Task (technical lead, PR #16 comment 7245706776, confirmed by the owner's tap in the project thread): prepare, without running,
+  a minimal evaluation runner, a frozen preparation record and an offline scoring command for S0, S1 and S2 on the 346 held-out
+  rows. No training, model loading, generation or scoring of held-out data is authorized; the training authorization was consumed.
+- Reused: EXP-009 decoding and in-process stop rules, the Guard layer, the frozen scorer and paired bootstrap, the TR02/TR04
+  verification helpers and the TR04 reload-phase adapter loading. Added: `training/tr04/eval.py`, `eval_config.json`,
+  `src/axbench_tr/tr04_eval.py`, `tr04_eval_watch.py`, 97 tests and `EVAL_PREPARATION.md`.
+- Findings while building it: the repository has no EXP-010 inference measurement (EXP-010 was never run), so the budget rests
+  on EXP-009; a first prompt-hygiene check flagged bare operation names ("inspect", "relate") that are vocabulary in the system turn,
+  so it now compares the user turn and only full frame names; a gold-in-prompt check missed JSON-escaped quotes; and `ps` cut the
+  command line at 80 columns without a terminal, which would have hidden the child from the survivor scan (fixed with `-ww` and a
+  regression test with a long command line). None of the watchdog has run against the real child.
+- Not done, by design: no model loaded, no adapter loaded, nothing generated, no held-out row scored, no clearance or approval
+  marker created, no sealed-test access.

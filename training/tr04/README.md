@@ -37,3 +37,13 @@ $RUN preflight --phase train --model-dir "$MODEL" --export "$WORK/export" --out 
 evidence checkout, exactly as in `training/tr02/README.md`. A stop is a failed run: no retry, no resume, outputs are never overwritten.
 
 Tests (no weights, no optimizer step): `tests/test_tr04_driver.py`, `tests/test_tr04_audit.py`, `tests/test_tr04_heldout.py`.
+
+## Held-out evaluation preparation (not cleared, not executed)
+
+`eval.py` and `eval_config.json` prepare a later, separately cleared evaluation of S0 (untuned base), S1 (`axiom.rules/0.1`) and S2
+(base plus the exact TR04 adapter) on the 346 held-out rows. They load no model, generate nothing and score nothing by themselves:
+`generate`, `sequence` and `score` refuse to start without a clearance file issued outside the repository (default deny), and the
+repository contains none. See
+[EVAL_PREPARATION.md](../../docs/evidence/experiments/EXP-TR04-exploratory-lora/EVAL_PREPARATION.md) for the commands, limits,
+budget (measured EXP-009 requests versus estimates), failure rules and known gaps. Tests: `tests/test_tr04_eval.py` and
+`tests/test_tr04_eval_watch.py` (fake children and clocks; synthetic fixtures only).

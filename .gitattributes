@@ -36,3 +36,6 @@ training/tr04/config.json -text
 
 # EXP-TR04 run evidence: REDACTIONS.json records the SHA-256 of each sanitized file, so bytes must not be line-ending converted.
 docs/evidence/experiments/EXP-TR04-exploratory-lora/runs/** -text
+
+# EXP-TR04 evaluation preparation: a clearance pins the SHA-256 of this file, so its bytes must be identical on every platform.
+training/tr04/eval_config.json -text
