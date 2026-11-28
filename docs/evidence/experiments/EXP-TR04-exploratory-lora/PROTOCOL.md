@@ -73,7 +73,7 @@ training templates (correlated style and blind spots), cleaner than real headers
 wrote or checked any row**. The sealed AXBENCH test is not referenced anywhere. The held-out rows never enter the export, the
 training run or the validation passes (a test and the preflight check both enforce this).
 
-## 5. Training run (frozen configuration, not started)
+## 5. Training run (frozen configuration; executed once, see RESULT.md)
 
 `training/tr04/config.json` (status "not approved, no clearance, exploratory") copies the TR02 pins unchanged: model
 `Qwen/Qwen3-1.7B` at revision `70d244cc…5e`, ten pinned files, mlx 0.32.4, mlx-lm 0.32.2, Python 3.12, LoRA rank 8, scale 20, last 8

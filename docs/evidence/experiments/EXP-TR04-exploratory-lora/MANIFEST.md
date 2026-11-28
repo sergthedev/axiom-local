@@ -2,9 +2,11 @@
 
 - Issue / PR: draft PR based on the EXP-TR03 head `150992f` (PR #15); technical instruction relayed by the project owner.
 - Date: 2026-11-28
-- Status: **proposed (preparation only), exploratory, not human-validated, not deployment-ready.** Nothing was trained, loaded,
-  generated or scored. This record documents prepared tooling and deterministic, automated audits of a committed draft corpus.
-  It is not an experiment result about any model. EXP-TR03 and its human-review gates are frozen and unchanged.
+- Status: **exploratory, not human-validated, not deployment-ready.** Sections below document the preparation (tooling and
+  deterministic, automated audits of a committed draft corpus; no model was involved). After clearance, one training run and one
+  reload were executed once on the owner's Mac at `374ae52`; that run is recorded separately in [RESULT.md](RESULT.md) and
+  claim C-TR-30 (a measured diagnostic, not a quality result; no generation, scoring or held-out evaluation). EXP-TR03 and its
+  human-review gates are frozen and unchanged.
 
 ## Provenance
 - Base: `150992f` (EXP-TR03 gate-hardening head). No file of EXP-TR02, EXP-TR03, EXP-010, `src/axiom*` or any existing module is
@@ -49,7 +51,9 @@
   `AUDIT.json` (rights 2,672 + 1,014, label 34 + 3, trim 3 + 3). Claims C-TR-25 and C-TR-26.
 - Held-out benchmark: 346 rows, disjointness audit passed. Claim C-TR-27.
 - Driver and config: 90 no-weight tests pass; budget extrapolated. Claim C-TR-28.
-- No model result exists: no hypothesis is supported or refuted (C-TR-29 is proposed).
+- One exploratory run was executed after clearance (see RESULT.md, claim C-TR-30): it completed and reloaded, and the diagnostic
+  validation loss fell from 2.191 to 0.0996 on shared-template corpus rows. No model quality result exists: no hypothesis is
+  supported or refuted (C-TR-29, improvement on the held-out benchmark, is still proposed and untested).
 - Independent reference: none. The label audit restates the generator's rules, the cue lists and the package screen were written by
   the tool that wrote the templates, and a rebuild equality shows reproducibility, not correctness. The injected-fault report
   measures detection of faults that break exactly those rules.

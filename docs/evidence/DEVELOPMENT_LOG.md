@@ -802,3 +802,20 @@ for a comprehensive final audit of AXIOM Verify.
   (55 is right) and were corrected before freezing.
 - Driver: `training/tr04/` imports TR02 unchanged and adds its config, rules and reload. 90 new tests, no weights loaded.
 - Not done, by design: no model loaded, nothing trained, generated or scored, no sealed-test access, no merge.
+
+## 2026-11-28: EXP-TR04 single authorized exploratory run (execution at `374ae52`; evidence committed; no scoring)
+
+- Authority: the technical lead's conditional clearance on PR #16 (comment 7243859598) and the owner's own interactive permission on
+  their Mac (decision card tap at 18:32:45Z; "Go" at 19:43:04Z after the charger was connected; the first attempt stopped on the
+  AC-power precondition and created nothing). A GitHub comment alone was not treated as the owner's approval.
+- Run: commands were executed on the owner's Mac by a Remote Control session at the frozen commit; train then fresh reload, both
+  complete, no stop rule fired. Numbers and limitations are in `docs/evidence/experiments/EXP-TR04-exploratory-lora/RESULT.md`;
+  the run reports no quality, and no generation, scoring or held-out evaluation was run.
+- Deviations recorded, not hidden: the external watcher had to be replaced about 25 s after launch (two bugs found in it),
+  two of its branches are untested, and a broad path scan matched the literal `/etc/passwd` inside two synthetic refusal requests.
+- Evidence commit: the auto-mode permission check on the Mac refused the first `git add`/commit/push attempts, and refused again
+  after a decision card on the project thread. It was not worked around. The owner then wrote an explicit authorization naming
+  the 75 files and the PR #16 branch, and the Mac session committed and pushed once as a fast-forward.
+- Review of the evidence: the 74 listed file hashes were recomputed (0 mismatches; 75 files on disk including the manifest) and the
+  headline numbers were recomputed from the committed event files. This reads the device's own records; nothing here is
+  independently verified by a human.
