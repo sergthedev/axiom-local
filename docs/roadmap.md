@@ -12,7 +12,7 @@ and each substantive step requires its research gate (see `docs/research/README.
 | P4 | Router boundary: candidate contract, schema projection, Guard (Issue #4, Phase 3A) | Implemented, under review |
 | P5 | AXBENCH benchmark, harness and rule baseline (Issue #4, Phase 3A) | Draft implemented, under review; owner annotation review and sealing pending |
 | P6 | AX-01: untuned baselines, LoRA pilot, frozen final evaluation (Phase 3B) | Protocols proposed; not started; requires review and owner approval |
-| P7 | Desktop UI (macOS Apple Silicon) | Planned |
+| P7 | Desktop UI (macOS Apple Silicon) | First slice implemented for development launch (STUDIO-001, draft PR); packaging and further analyses planned |
 | P8 | Windows support | Planned |
 
 Not planned: authentication, cloud, telemetry, API keys, arbitrary code execution, RAG, forecasting.

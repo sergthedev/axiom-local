@@ -1,0 +1,133 @@
+/* AXIOM Studio design tokens: Obsidian x Titanium x Soft Glass.
+   Dark is the reference theme; light is a token-based foundation. */
+/* AXIOM Obsidian V2 / Material Study 02 (proposed styling; the mark geometry is the locked part). */
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #090b0e;
+  --panel-bg: #14171b;
+  --surface: #181b20;
+  --surface-2: #1c2026;
+  --graphite: #242832;
+  --border: #343945;
+  --text: #eceef2;
+  --text-2: #a0a8b6;
+  --text-3: #7d8795;
+  --titanium: #bbc4d1;
+  --ice: #9fb9df;
+  --success: #65b58e;
+  --warning: #d2aa68;
+  --error: #da747c;
+
+  --on-ice: #0b0e13;
+  --edge: rgba(225, 233, 248, 0.09);
+  --edge-top: rgba(255, 255, 255, 0.07);
+  --hairline: rgba(225, 233, 248, 0.07);
+  --glass: rgba(25, 29, 36, 0.66);
+  --glass-strong: rgba(25, 29, 36, 0.88);
+  --glass-blur: blur(24px) saturate(150%);
+  --hover: rgba(225, 233, 248, 0.05);
+  --pressed: rgba(225, 233, 248, 0.09);
+  --selection: rgba(159, 185, 223, 0.16);
+  --ice-soft: rgba(159, 185, 223, 0.11);
+  --success-soft: rgba(101, 181, 142, 0.13);
+  --warning-soft: rgba(210, 170, 104, 0.13);
+  --error-soft: rgba(218, 116, 124, 0.13);
+  --shadow-panel: 0 24px 60px -24px rgba(0, 0, 0, 0.75), 0 2px 10px rgba(0, 0, 0, 0.3);
+  --shadow-float: 0 34px 90px -24px rgba(0, 0, 0, 0.85), 0 4px 16px rgba(0, 0, 0, 0.4);
+  --grain-opacity: 0.045;
+  --ambient-a: rgba(159, 185, 223, 0.085);
+  --ambient-b: rgba(187, 196, 209, 0.035);
+  --arc: rgba(159, 185, 223, 0.16);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #e6e9ee;
+  --panel-bg: #f9fafc;
+  --surface: #f4f6f9;
+  --surface-2: #eef1f5;
+  --graphite: #e4e7ed;
+  --border: #c9ced8;
+  --text: #15181d;
+  --text-2: #4f5663;
+  --text-3: #707888;
+  --titanium: #4a5463;
+  --ice: #2f5da3;
+  --success: #25764f;
+  --warning: #85601b;
+  --error: #b03d47;
+
+  --on-ice: #ffffff;
+  --edge: rgba(21, 24, 29, 0.09);
+  --edge-top: rgba(255, 255, 255, 0.9);
+  --hairline: rgba(21, 24, 29, 0.07);
+  --glass: rgba(250, 251, 253, 0.6);
+  --glass-strong: rgba(252, 252, 254, 0.86);
+  --glass-blur: blur(26px) saturate(170%);
+  --hover: rgba(21, 24, 29, 0.05);
+  --pressed: rgba(21, 24, 29, 0.09);
+  --selection: rgba(47, 93, 163, 0.16);
+  --ice-soft: rgba(47, 93, 163, 0.1);
+  --success-soft: rgba(37, 118, 79, 0.11);
+  --warning-soft: rgba(133, 96, 27, 0.12);
+  --error-soft: rgba(176, 61, 71, 0.1);
+  --shadow-panel: 0 14px 40px -16px rgba(40, 50, 70, 0.28), 0 1px 4px rgba(40, 50, 70, 0.1);
+  --shadow-float: 0 26px 70px -20px rgba(40, 50, 70, 0.4), 0 3px 12px rgba(40, 50, 70, 0.14);
+  --grain-opacity: 0.035;
+  --ambient-a: rgba(47, 93, 163, 0.08);
+  --ambient-b: rgba(120, 130, 150, 0.08);
+  --arc: rgba(47, 93, 163, 0.16);
+}
+
+:root {
+  /* spacing on a 4 / 8 px grid */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 20px;
+  --s6: 24px;
+  --s8: 32px;
+  --s10: 40px;
+  /* corners */
+  --r-panel: 18px;
+  --r-card: 14px;
+  --r-btn: 10px;
+  --r-chip: 8px;
+  /* motion */
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --t-fast: 120ms;
+  --t-med: 200ms;
+  /* type */
+  --font-sans: "Inter Variable", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  /* chart series (Okabe-Ito derived, readable on dark and light) */
+  --series-1: #9fb9df;
+  --series-2: #d2aa68;
+  --series-3: #65b58e;
+  --series-4: #da747c;
+  --series-5: #b9a3e0;
+  --series-6: #7cc8d6;
+  --series-7: #e0a0c4;
+  --series-8: #bbc4d1;
+}
+:root[data-theme="light"] {
+  --series-1: #2f5da3;
+  --series-2: #9a6b13;
+  --series-3: #25764f;
+  --series-4: #b03d47;
+  --series-5: #6a4fa8;
+  --series-6: #1f7a8c;
+  --series-7: #a8467f;
+  --series-8: #5a6272;
+}
+
+/* Opaque fallback where the platform asks for reduced transparency */
+@media (prefers-reduced-transparency: reduce) {
+  :root, :root[data-theme="dark"], :root[data-theme="light"] {
+    --glass: var(--panel-bg);
+    --glass-strong: var(--panel-bg);
+    --glass-blur: none;
+  }
+}

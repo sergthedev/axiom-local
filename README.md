@@ -12,8 +12,8 @@ platforms: macOS on Apple Silicon first, Windows later.
 
 **Research prototype, early development.** The repository contains governance, CI, the deterministic statistical
 core (Issue #2) with verification and replay (Issue #3), and, under review for Issue #4, the router candidate
-contract, the AXIOM Guard, the AXBENCH benchmark tooling and a rule baseline. **No trained model, no model
-evaluation and no desktop UI exist yet.**
+contract, the AXIOM Guard, the AXBENCH benchmark tooling and a rule baseline. **No trained model and no model
+evaluation exist; a first desktop UI slice (Studio) is under review.**
 
 | Area | Status |
 |------|--------|
@@ -25,7 +25,7 @@ evaluation and no desktop UI exist yet.**
 | Router candidate contract, schema projection, AXIOM Guard (confirmation before any dispatch) | Implemented, under review (Issue #4), see [ADR 0009](docs/decisions/0009-ax01-candidate-contract-and-schema-projection.md), [ADR 0010](docs/decisions/0010-axiom-guard-confirmation-and-dispatch.md) |
 | AXBENCH bilingual routing benchmark (synthetic draft, unreviewed) and rule baseline | Draft tooling under review (Issue #4), see [dataset card](data/axbench/DATASET_CARD.md), [ADR 0011](docs/decisions/0011-axbench-benchmark-metrics-and-sealing.md); rule baseline measured on validation only ([EXP-008](docs/evidence/experiments/EXP-008-axbench-rule-baseline/MANIFEST.md)) |
 | AX-01 language model | Not trained; candidate checkpoints and an optional Apple Silicon environment prepared ([ADR 0012](docs/decisions/0012-optional-model-environment.md)) |
-| Desktop UI | Planned, not started |
+| Desktop UI (Studio) | First slice implemented for development launch on macOS (Tauri 2 + React + Python sidecar); no packaging, no Windows, AX-01 not connected. See [docs/studio](docs/studio/README.md) and [ADR 0013](docs/decisions/0013-studio-architecture.md) |
 | Model training | Planned, protocols only; no results exist |
 
 See [docs/roadmap.md](docs/roadmap.md) and [docs/evidence/CLAIMS.md](docs/evidence/CLAIMS.md).

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 112 88">
+  <defs>
+    <linearGradient id="ti" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="112" y2="88">
+      <stop offset="0" stop-color="#8b95a5"/><stop offset="0.28" stop-color="#dfe6f0"/>
+      <stop offset="0.45" stop-color="#aeb8c7"/><stop offset="0.56" stop-color="#eef2f8"/>
+      <stop offset="0.8" stop-color="#7f8999"/><stop offset="1" stop-color="#4d5563"/>
+    </linearGradient>
+    <linearGradient id="shade" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="88">
+      <stop offset="0.55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.38"/>
+    </linearGradient>
+    <filter id="grain" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.03 1.3" numOctaves="2" seed="7" result="n"/>
+      <feColorMatrix in="n" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.7 -0.2" result="a"/>
+      <feComposite in="a" in2="SourceAlpha" operator="in"/>
+    </filter>
+  </defs>
+  <path d="M3 88L30 88L53 48L39 26Z" fill="url(#ti)"/>
+  <path d="M3 88L30 88L53 48L39 26Z" fill="url(#shade)"/>
+  <path d="M3 88L30 88L53 48L39 26Z" fill="#fff" filter="url(#grain)" opacity="0.35"/>
+  <path d="M44 21L57 0L109 88L82 88Z" fill="url(#ti)"/>
+  <path d="M44 21L57 0L109 88L82 88Z" fill="url(#shade)"/>
+  <path d="M44 21L57 0L109 88L82 88Z" fill="#fff" filter="url(#grain)" opacity="0.35"/>
+</svg>

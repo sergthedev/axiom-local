@@ -549,3 +549,27 @@ for a comprehensive final audit of AXIOM Verify.
   criteria apply and never the exact-bytes ones. No numerical kernel, tolerance, result hash or fingerprint schema
   changed. A reviewer-side reproduction of the Linux subprocess measurements has not been done.
 
+## 2026-11-29 — STUDIO-001: AXIOM Studio first slice (Issue #17)
+
+- Branch `feat/studio-001-foundation` from `main` at `92f11e9`; `src/axiom` and `src/axiom_router` unchanged. No
+  experimental branch touched; no model loaded; no training, benchmark or sealed data.
+- Baseline on main: 706 tests passed. After the change: 767 passed (the added 61 are Studio service tests).
+- Installed with owner approval (build time only): rustup/Rust 1.100.1 (Homebrew), npm packages, Cargo crates, all locked.
+- Built: Python service and CSV probe, Tauri shell, React interface, intro, EN/TR, tests, evidence script.
+- Findings during testing: a double-click race in `runPlan` (the second call could pass before React re-rendered)
+  was found by a unit test and fixed with a synchronous lock; a default Compare grouping on an identifier column
+  (150 groups) led to distinct-count display and a smarter default; vitest accidentally started the development
+  bridge (fixed by excluding the test mode); Vite 8 refuses a second dev server per project without `--bypass-lock`.
+- macOS screen-capture and accessibility permission were not available, so the Tauri window was launched
+  (`tauri dev`) and the sidecar round trip tested, but not screenshotted; screenshots are from headless Chrome.
+- Limitations: development launch only; no packaging or Windows runtime; one machine.
+
+## 2026-11-29 — STUDIO-001-R1: visual redesign after owner rejection (PR #18)
+
+- Input: comment 7255191640 (visual lock). Branch head before the change: `9d6f86c`. `src/axiom`, `src/axiom_router` unchanged; no experiment, model or training work.
+- Replaced the wrong first-pass mark and intro polygons with the recovered paths via one master SVG; added the brand asset generator, flat and titanium variants, `.icns`/`.ico`; rebuilt the intro to the owner's timeline; reworked tokens, shell and every screen.
+- Added tests: exact geometry in every SVG and in the rendered Mark and intro, no copies of path data in sources, one-shot intro, timer and listener cleanup, reduced motion. Updated existing tests only where visible copy changed.
+- Defect found: `studio/src/lib/` was ignored by the root `.gitignore` rule `lib/` and had never been committed, so PR #18's first head could not be built from a clean clone (CI only runs the Python suite, so it stayed green). Fixed in `studio/.gitignore`; verified with a clean export build.
+- Evidence: after screenshots at four viewport sizes, seven intro frames, a launch recording and logo sheets; baseline 1280x800 set captured from a clean export of `9d6f86c` (with the missing helper file supplied for the capture only).
+- Limits: no Tauri-window capture; presentation (finish, wordmark font, timing) is proposed and awaits the owner's visual review.
+

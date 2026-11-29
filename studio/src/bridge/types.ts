@@ -1,0 +1,392 @@
+/** Payload types of the Studio service protocol `axiom.studio/1` (see src/axiom_studio/service.py). */
+
+export type ColumnKind = "numeric" | "text";
+export type OperationName = "inspect" | "relate" | "compare" | "cluster";
+export type ThemeSetting = "dark" | "light" | "system";
+export type Language = "en" | "tr";
+
+export interface ServiceFailure {
+  code: string;
+  message: string;
+  type: string;
+  details: Record<string, unknown>;
+}
+export type Reply<T> = { ok: true; result: T } | { ok: false; error: ServiceFailure };
+
+export interface Settings {
+  theme: ThemeSetting;
+  language: Language;
+  left_collapsed: boolean;
+  inspector_collapsed: boolean;
+  left_width: number;
+  inspector_width: number;
+}
+
+export interface Hello {
+  protocol: string;
+  service_version: string;
+  axiom_version: string;
+  guard_policy: string;
+  plan_policy: string;
+  plan_schema: string;
+  persistence: { available: boolean };
+  modes: {
+    manual: { state: string };
+    rules: { state: string; version: string };
+    ax01: { state: string; reason: string };
+  };
+  limits: { max_bytes: number; max_rows: number; max_columns: number; max_k: number };
+  settings: Settings;
+}
+
+export interface EngineStatus {
+  axiom_version: string;
+  python: string;
+  implementation: string;
+  os: string;
+  machine: string;
+  packages: Record<string, string>;
+  code: { commit: string | null; dirty: boolean | null; package_files_sha256: string | null };
+  persistence: { available: boolean };
+}
+
+export interface ProbeColumn {
+  index: number;
+  name: string;
+  proposed_kind: ColumnKind;
+  n_sampled: number;
+  n_empty: number;
+  examples: string[];
+  caution: string | null;
+}
+export interface ProbeNote {
+  code: string;
+  [key: string]: unknown;
+}
+export interface Probe {
+  name: string;
+  file_size: number;
+  encoding: "utf-8" | "utf-8-sig";
+  bom: boolean;
+  delimiter: "," | ";" | null;
+  decimal: "." | "," | null;
+  needs_choice: ("delimiter" | "decimal")[];
+  header_error: { code: string; message: string } | null;
+  n_columns: number;
+  sample_records: number;
+  sample_truncated: boolean;
+  columns: ProbeColumn[];
+  sample_rows: string[][];
+  notes: ProbeNote[];
+  supported: {
+    encodings: string[];
+    delimiters: string[];
+    decimals: string[];
+    decimal_comma_requires: string;
+  };
+}
+
+export interface CsvProfileInput {
+  encoding: "utf-8" | "utf-8-sig";
+  delimiter: "," | ";";
+  decimal: "." | ",";
+  columns: { name: string; kind: ColumnKind }[];
+}
+
+export interface DatasetColumn {
+  id: string;
+  name: string;
+  display_name: string;
+  kind: ColumnKind;
+  n_missing: number;
+  n_distinct: number | null;
+}
+export interface DatasetSummary {
+  dataset_id: string;
+  name: string;
+  n_rows: number;
+  n_columns: number;
+  n_bytes: number;
+  raw_sha256: string;
+  dataset_sha256: string;
+  schema_sha256: string;
+  n_blank_lines: number;
+  n_all_empty_records: number;
+  loaded_utc: string;
+  profile: { encoding: string; delimiter: string; decimal: string };
+  columns: DatasetColumn[];
+  collisions: string[][];
+  active: boolean;
+}
+export interface DatasetList {
+  active: string | null;
+  datasets: DatasetSummary[];
+}
+export interface PreviewRows {
+  offset: number;
+  n_rows: number;
+  rows: (string | number | null)[][];
+  first_ordinal: number;
+}
+
+export type PlanInput =
+  | { operation: "inspect"; columns: string[] }
+  | { operation: "relate"; x: string; y: string; method: "pearson" | "spearman" }
+  | { operation: "compare"; group_by: string; measure: string }
+  | {
+      operation: "cluster";
+      features: string[];
+      k: number;
+      seed?: number;
+      n_init?: number;
+      max_iter?: number;
+      tol?: number;
+    };
+
+export interface ConfirmationView {
+  token: string;
+  confirmation_digest: string;
+  source: string;
+  operation: OperationName;
+  columns: { role: string; id: string; name: string; kind: ColumnKind }[];
+  parameters: Record<string, unknown>;
+  missing_values: string;
+  plan: Record<string, unknown>;
+  plan_sha256: string;
+  dataset_raw_sha256: string;
+  dataset_logical_sha256: string;
+  schema_sha256: string;
+  policy_version: string;
+  guard_policy_version: string;
+  ttl_seconds: number;
+}
+
+export type ReviewStatus =
+  | "router_unavailable"
+  | "router_timeout"
+  | "router_error"
+  | "stale_response"
+  | "invalid_json"
+  | "invalid_candidate"
+  | "semantic_invalid"
+  | "binding_rejected"
+  | "clarify"
+  | "reject"
+  | "awaiting_confirmation";
+
+export interface Review {
+  status: ReviewStatus;
+  code: string | null;
+  reason: string | null;
+  details: Record<string, unknown>;
+  confirmation: ConfirmationView | null;
+  router?: { name: string; version: string };
+  router_input?: { request: string; schema: { columns: { id: string; name: string; type: string }[] } };
+  candidate_text?: string;
+}
+
+/* ---- Core result payloads (axiom.result/1) ---- */
+export interface Stats {
+  min: number | null;
+  max: number | null;
+  mean: number | null;
+  median: number | null;
+  q1: number | null;
+  q3: number | null;
+  iqr: number | null;
+  sample_sd: number | null;
+  sample_variance: number | null;
+}
+export interface Warning {
+  code: string;
+  detail: string;
+}
+export interface InspectColumn {
+  name: string;
+  kind: ColumnKind;
+  n_total: number;
+  n_valid: number;
+  n_missing: number;
+  stats?: Stats;
+  undefined?: Record<string, string>;
+}
+export interface InspectResult {
+  n_rows: number;
+  n_blank_lines: number;
+  n_all_empty_records: number;
+  columns: InspectColumn[];
+}
+export interface RelateResult {
+  x: string;
+  y: string;
+  method: "pearson" | "spearman";
+  n_rows_total: number;
+  n_used: number;
+  n_excluded: number;
+  excluded_missing_x_only: number;
+  excluded_missing_y_only: number;
+  excluded_missing_both: number;
+  coefficient: number | null;
+  undefined: { code: string; columns: string[] } | null;
+  minimum_n: number;
+}
+export interface CompareGroup {
+  key: string;
+  n_total: number;
+  n_valid: number;
+  n_missing: number;
+  stats: Stats;
+  undefined: Record<string, string>;
+}
+export interface CompareResult {
+  group_by: string;
+  measure: string;
+  n_rows_total: number;
+  n_missing_group_key: number;
+  n_groups: number;
+  groups: CompareGroup[];
+}
+export interface ClusterInfo {
+  id: number;
+  size: number;
+  centroid_standardized: number[];
+  original_units: Record<string, { mean: number; min: number; max: number }>;
+}
+export interface ClusterResult {
+  features: string[];
+  k: number;
+  n_rows_total: number;
+  n_eligible: number;
+  n_excluded: number;
+  scaler: { kind: string; mean: number[]; scale: number[] };
+  solver: Record<string, unknown>;
+  inertia_standardized: number;
+  clusters: ClusterInfo[];
+  postconditions: Record<string, boolean>;
+  diagnostics: Record<string, boolean>;
+}
+export interface ResultCore {
+  schema_version: string;
+  serializer: string;
+  policy_version: string;
+  operation: OperationName;
+  inputs: {
+    raw_sha256: string;
+    dataset_sha256: string;
+    plan_sha256: string;
+    n_rows: number;
+    columns: { name: string; kind: ColumnKind }[];
+  };
+  plan: Record<string, unknown>;
+  result: Record<string, unknown>;
+  warnings: Warning[];
+}
+
+export interface Check {
+  id: string;
+  kind: string;
+  evidence: string;
+  status: string;
+  detail: string;
+}
+export interface ReplayEntry {
+  verdict: string;
+  ran_utc: string;
+  runs_requested: number;
+  environment_status: string | null;
+  checks: Check[];
+}
+export interface PassportPayload {
+  passport_sha256: string;
+  passport_version: string;
+  identity: Record<string, string>;
+  environment: {
+    python: string;
+    os: string;
+    machine: string;
+    packages: Record<string, string>;
+    code: { commit: string | null; dirty: boolean | null };
+  };
+  execution: { mode?: string; workspace?: string; timing_seconds?: Record<string, number> };
+  verification: Check[];
+  integrity: Check[];
+  matches_confirmed_result: boolean | null;
+  replays: ReplayEntry[];
+}
+export interface AnalysisPayload {
+  analysis_id: string;
+  created_utc: string;
+  provenance: "executed" | "saved_file";
+  dataset_name: string;
+  dataset_loaded: string | null;
+  source: string;
+  operation: OperationName;
+  result_sha256: string;
+  core: ResultCore;
+  confirmation: ConfirmationView | null;
+  compute_seconds: number | null;
+  saved: boolean;
+  save_error: string | null;
+  passport: PassportPayload | null;
+}
+
+export interface RecentItem {
+  result_sha256: string;
+  passport_sha256?: string;
+  operation: OperationName;
+  dataset_name: string;
+  n_rows: number;
+  created_utc: string;
+  source: string;
+  plan: Record<string, unknown>;
+}
+
+export interface Histogram {
+  column: string;
+  n_valid: number;
+  edges: number[];
+  counts: number[];
+  kind: "display_histogram";
+}
+export type PlotData =
+  | {
+      kind: "scatter";
+      x: string;
+      y: string;
+      n_used: number;
+      n_shown: number;
+      sampled: boolean;
+      sampling: string;
+      points: [number, number][];
+    }
+  | {
+      kind: "cluster_scatter";
+      x: string;
+      y: string;
+      features: string[];
+      n_used: number;
+      n_shown: number;
+      sampled: boolean;
+      sampling: string;
+      points: [number, number, number][];
+      centers: [number, number][];
+    }
+  | { kind: "histograms"; histograms: Histogram[] };
+
+export interface Ax01Status {
+  state: string;
+  reason: string;
+  detail: string;
+  states: string[];
+}
+
+export interface ShellStatus {
+  state: "starting" | "running" | "exited" | "failed";
+  detail: string;
+  restarts: number;
+  last_messages: string[];
+}
+export interface Granted {
+  file_id: string;
+  name: string;
+}

@@ -1,0 +1,12 @@
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/
+*.tsbuildinfo
+.vite/
+coverage/
+.dev-data/
+
+# the root .gitignore ignores "lib/"; Studio source lives in src/lib
+!src/lib/
+!src/lib/**

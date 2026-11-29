@@ -1,0 +1,101 @@
+import { useCallback, useEffect, useState } from "react";
+import { CommandPalette, InspectorPanel, NavPanel, StatusBar, TitleBar } from "./components/Shell";
+import { NoticeStack } from "./components/ui";
+import { Intro } from "./intro/Intro";
+import { BuilderScreen } from "./screens/BuilderScreen";
+import { DatasetScreen } from "./screens/DatasetScreen";
+import { Overview } from "./screens/Overview";
+import { PassportsScreen } from "./screens/PassportsScreen";
+import { ResultsScreen } from "./screens/ResultsScreen";
+import { SettingsScreen } from "./screens/SettingsScreen";
+import { useStudio, type Screen } from "./state/studio";
+import { isMac } from "./lib/format";
+import { useWidth } from "./lib/useWidth";
+
+const SCREENS: Record<Screen, () => React.JSX.Element> = {
+  overview: Overview,
+  dataset: DatasetScreen,
+  builder: BuilderScreen,
+  results: ResultsScreen,
+  passports: PassportsScreen,
+  settings: SettingsScreen,
+};
+
+function useTheme() {
+  const { state } = useStudio();
+  const { theme, language } = state.settings;
+  useEffect(() => {
+    const apply = () => {
+      const dark = theme === "system" ? window.matchMedia("(prefers-color-scheme: dark)").matches : theme === "dark";
+      document.documentElement.dataset.theme = dark ? "dark" : "light";
+    };
+    apply();
+    if (theme !== "system") return;
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    mq.addEventListener("change", apply);
+    return () => mq.removeEventListener("change", apply);
+  }, [theme]);
+  useEffect(() => {
+    document.documentElement.lang = language;
+  }, [language]);
+}
+
+export function App({ skipIntro = false, introFreezeMs }: { skipIntro?: boolean; introFreezeMs?: number }) {
+  const api = useStudio();
+  const { state, go, openCsv, setSettings, t } = api;
+  const [intro, setIntro] = useState(!skipIntro);
+  const [palette, setPalette] = useState(false);
+  const [drawer, setDrawer] = useState(false);
+  const width = useWidth();
+  useTheme();
+  const finishIntro = useCallback(() => setIntro(false), []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const mod = isMac ? e.metaKey : e.ctrlKey;
+      if (!mod || !e.isTrusted) return;
+      const key = e.code.startsWith("Key") ? e.code.slice(3).toLowerCase() : e.code.startsWith("Digit") ? e.code.slice(5) : e.key;
+      if (key === "k") { e.preventDefault(); setPalette((p) => !p); }
+      else if (key === "o") { e.preventDefault(); void openCsv(); }
+      else if (key === "b" && e.altKey) { e.preventDefault(); void setSettings({ inspector_collapsed: !state.settings.inspector_collapsed }); }
+      else if (key === "b") { e.preventDefault(); void setSettings({ left_collapsed: !state.settings.left_collapsed }); }
+      else if (e.code === "Comma") { e.preventDefault(); go("settings"); }
+      else if (["1", "2", "3", "4", "5"].includes(key)) {
+        e.preventDefault();
+        go((["overview", "dataset", "builder", "results", "passports"] as const)[Number(key) - 1]!);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [go, openCsv, setSettings, state.settings.left_collapsed, state.settings.inspector_collapsed]);
+
+  const Current = SCREENS[state.screen];
+  return (
+    <>
+      <div className={`app ${intro ? "" : "app-in"}`} data-screen={state.screen}>
+        <div className="backdrop" aria-hidden>
+          <svg className="arc" viewBox="0 0 1600 900" preserveAspectRatio="none">
+            <path d="M -120 1010 C 380 820 1010 330 1720 -80" fill="none" stroke="var(--arc)" strokeWidth="1.5" />
+            <path d="M -120 1010 C 380 820 1010 330 1720 -80" fill="none" stroke="var(--arc)" strokeWidth="26" opacity="0.18" />
+          </svg>
+          <div className="grain" />
+        </div>
+        <TitleBar onPalette={() => setPalette(true)} width={width} onDrawer={() => setDrawer((d) => !d)} />
+        <div className="workspace">
+          <NavPanel width={width} />
+          <main className="panel solid main" aria-label={t("app.name")}>
+            <div className="scroll" id="main-scroll" key={state.screen}>
+              <Current />
+            </div>
+          </main>
+          <InspectorPanel width={width} drawerOpen={drawer} onClose={() => setDrawer(false)} />
+        </div>
+        <StatusBar />
+        {state.dragOver && <div className="drop-overlay" role="presentation">{t("welcome.drop")}</div>}
+        <NoticeStack />
+        <CommandPalette open={palette} onClose={() => setPalette(false)} />
+      </div>
+      {intro && <Intro onDone={finishIntro} freezeAtMs={introFreezeMs} />}
+    </>
+  );
+}

@@ -1,0 +1,48 @@
+/* Signature intro. Timeline in ms: grain 0-180 | sweep 180-850 | pieces 620-1350 | word 1350-1700 | hand-off 1700-2050 */
+.intro {
+  position: fixed; inset: 0; z-index: 200; overflow: hidden; background: #090b0e; color: #eceef2;
+  display: grid; place-items: center; cursor: default;
+  transition: opacity 350ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+.intro.leaving { opacity: 0; pointer-events: none; }
+.intro-grain {
+  position: absolute; inset: 0; opacity: 0; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.9 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");
+  animation: grain-in 180ms ease-out forwards;
+}
+@keyframes grain-in { to { opacity: 0.07; } }
+
+.intro-beam { position: absolute; inset: 0; width: 100%; height: 100%; }
+.arc { fill: none; stroke-linecap: round; }
+/* luminous head travelling along the curve; the trail is drawn behind it and stays as a quiet arc */
+.arc-head { stroke-width: 2.6; stroke-dasharray: 0.06 1.3; stroke-dashoffset: 0.06; opacity: 0; animation: head 670ms cubic-bezier(0.42, 0.06, 0.28, 1) 180ms forwards; }
+@keyframes head { 0% { stroke-dashoffset: 0.06; opacity: 0; } 10% { opacity: 1; } 82% { opacity: 1; } 100% { stroke-dashoffset: -0.94; opacity: 0; } }
+.arc-trail { stroke-width: 1.8; stroke-dasharray: 1 1; stroke-dashoffset: 1; opacity: 0.8; animation: draw 670ms cubic-bezier(0.42, 0.06, 0.28, 1) 180ms forwards, trail-settle 520ms ease-out 850ms forwards; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+@keyframes trail-settle { to { opacity: 0.3; } }
+.arc-glow { stroke-width: 14; stroke-dasharray: 1 1; stroke-dashoffset: 1; opacity: 0.32; animation: draw 670ms cubic-bezier(0.42, 0.06, 0.28, 1) 180ms forwards, glow-settle 520ms ease-out 850ms forwards; }
+@keyframes glow-settle { to { opacity: 0.12; } }
+.arc-haze { stroke-width: 70; stroke-dasharray: 1 1; stroke-dashoffset: 1; opacity: 0.12; animation: draw 670ms cubic-bezier(0.42, 0.06, 0.28, 1) 180ms forwards, haze-settle 600ms ease-out 850ms forwards; }
+@keyframes haze-settle { to { opacity: 0.05; } }
+
+.intro-lockup { position: relative; display: flex; flex-direction: column; align-items: center; gap: 30px; margin-top: -3vh; }
+.intro-mark { width: 124px; height: auto; overflow: visible; animation: sheen 300ms ease-out 1280ms both; }
+.piece { opacity: 0; transform-box: fill-box; transform-origin: center; }
+.piece-lower { animation: from-lower 650ms cubic-bezier(0.22, 0.75, 0.2, 1) 620ms forwards; }
+.piece-upper { animation: from-upper 650ms cubic-bezier(0.22, 0.75, 0.2, 1) 700ms forwards; }
+@keyframes from-lower { from { opacity: 0; transform: translate(-46px, 30px) rotate(-5deg); } 55% { opacity: 1; } to { opacity: 1; transform: none; } }
+@keyframes from-upper { from { opacity: 0; transform: translate(46px, -34px) rotate(5deg); } 55% { opacity: 1; } to { opacity: 1; transform: none; } }
+@keyframes sheen { 0% { filter: brightness(1); } 45% { filter: brightness(1.22) drop-shadow(0 0 14px rgba(190, 212, 245, 0.35)); } 100% { filter: brightness(1); } }
+.intro-word { font-weight: 500; font-size: 17px; color: #e4e8ee; padding-left: 0.42em; letter-spacing: 0.42em; opacity: 0; animation: word 350ms cubic-bezier(0.2, 0.7, 0.2, 1) 1350ms forwards; }
+@keyframes word { from { opacity: 0; letter-spacing: 0.5em; } to { opacity: 1; letter-spacing: 0.42em; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .intro, .intro.leaving { transition: opacity 150ms linear; }
+  .intro-grain { animation: none; opacity: 0.07; }
+  .arc-head { animation: none; opacity: 0; }
+  .arc-trail, .arc-glow, .arc-haze { animation: none; stroke-dashoffset: 0; }
+  .arc-trail { opacity: 0.3; } .arc-glow { opacity: 0.12; } .arc-haze { opacity: 0.05; }
+  .piece { animation: none; opacity: 1; }
+  .intro-mark { animation: none; }
+  .intro-word { animation: none; opacity: 1; }
+}

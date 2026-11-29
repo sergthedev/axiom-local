@@ -1,0 +1,237 @@
+//! AXIOM Studio desktop shell (STUDIO-001, ADR 0013).
+//!
+//! A deliberately thin shell: it owns the window, the native file dialogs and the private Python
+//! sidecar. The web view can call exactly the commands registered below; none runs a shell, opens a
+//! socket or reads a file. Paths reach Python only through grants created by a dialog or a drop.
+
+mod grants;
+mod sidecar;
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use grants::{display_name, is_csv_like, GrantKind, Grants};
+use serde::Serialize;
+use serde_json::{json, Value};
+use sidecar::{Launch, Sidecar, Status};
+use tauri::{AppHandle, DragDropEvent, Emitter, Manager, State, WindowEvent};
+use tauri_plugin_dialog::DialogExt;
+
+const STATUS_EVENT: &str = "axiom://service-status";
+const DROP_EVENT: &str = "axiom://file-dropped";
+const DRAG_EVENT: &str = "axiom://drag";
+
+struct AppState {
+    sidecar: Sidecar,
+    grants: Grants,
+    launch: Launch,
+}
+
+#[derive(Serialize)]
+struct Granted {
+    file_id: String,
+    name: String,
+}
+
+fn error_value(code: &str, message: &str) -> Value {
+    json!({"v": 1, "id": null, "ok": false,
+           "error": {"code": code, "message": message, "type": "ShellError", "details": {}}})
+}
+
+fn resolve_launch(app: &AppHandle) -> Launch {
+    // Development launch: the repository's locked virtual environment (`uv sync --locked`).
+    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("..");
+    let python = std::env::var_os("AXIOM_STUDIO_PYTHON")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| repo.join(".venv").join("bin").join("python"));
+    let data_dir = app.path().app_data_dir().ok();
+    Launch { python, data_dir, cwd: std::env::temp_dir() }
+}
+
+/// Forward one allow-listed operation to the sidecar. File operations take a grant id, never a path.
+#[tauri::command]
+async fn service_call(
+    state: State<'_, Arc<AppState>>,
+    op: String,
+    params: Value,
+    file_id: Option<String>,
+) -> Result<Value, String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut params = params;
+        let object = match params.as_object_mut() {
+            Some(object) => object,
+            None => return error_value("invalid_params", "params must be an object"),
+        };
+        if object.contains_key("path") {
+            return error_value("invalid_params", "paths cannot be supplied by the interface");
+        }
+        let grant_kind = match op.as_str() {
+            "probe_csv" | "load_dataset" => Some(GrantKind::Open),
+            "export_artifact" => Some(GrantKind::Save),
+            _ => None,
+        };
+        match (grant_kind, file_id) {
+            (Some(kind), Some(id)) => match state.grants.resolve(&id, kind) {
+                Some(path) => {
+                    object.insert("path".into(), Value::String(path.to_string_lossy().into_owned()));
+                }
+                None => return error_value("unknown_file", "this file was not granted by the person"),
+            },
+            (Some(_), None) => return error_value("unknown_file", "a granted file is required"),
+            (None, Some(_)) => return error_value("invalid_params", "this operation takes no file"),
+            (None, None) => {}
+        }
+        state.sidecar.call(&op, params)
+    })
+    .await
+    .map_err(|_| "internal bridge error".to_string())
+}
+
+/// Native "open" dialog. Returns an opaque grant, or null if the person cancelled.
+#[tauri::command]
+async fn pick_csv(app: AppHandle, state: State<'_, Arc<AppState>>) -> Result<Option<Granted>, String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let picked = app
+            .dialog()
+            .file()
+            .set_title("Open CSV dataset")
+            .add_filter("CSV text", &["csv", "txt"])
+            .blocking_pick_file();
+        let path = picked.and_then(|p| p.into_path().ok())?;
+        let name = display_name(&path);
+        let file_id = state.grants.insert(GrantKind::Open, path);
+        Some(Granted { file_id, name })
+    })
+    .await
+    .map_err(|_| "internal bridge error".to_string())
+}
+
+/// Native "save" dialog for an export. Returns an opaque grant, or null if cancelled.
+#[tauri::command]
+async fn pick_save(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    suggested_name: String,
+) -> Result<Option<Granted>, String> {
+    let state = state.inner().clone();
+    let name: String = suggested_name
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+        .take(96)
+        .collect();
+    tauri::async_runtime::spawn_blocking(move || {
+        let picked = app
+            .dialog()
+            .file()
+            .set_title("Export")
+            .set_file_name(if name.is_empty() { "axiom-export.json" } else { &name })
+            .add_filter("JSON", &["json"])
+            .blocking_save_file();
+        let mut path = picked.and_then(|p| p.into_path().ok())?;
+        if path.extension().is_none() {
+            path.set_extension("json");
+        }
+        let name = display_name(&path);
+        let file_id = state.grants.insert(GrantKind::Save, path);
+        Some(Granted { file_id, name })
+    })
+    .await
+    .map_err(|_| "internal bridge error".to_string())
+}
+
+/// Grant the repository's synthetic example dataset (development launch only; a packaged build would
+/// bundle it as a resource). Returns null when the file is not present.
+#[tauri::command]
+fn grant_sample(state: State<'_, Arc<AppState>>) -> Option<Granted> {
+    let sample = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("..")
+        .join("examples")
+        .join("synthetic_regions.csv")
+        .canonicalize()
+        .ok()?;
+    if !sample.is_file() {
+        return None;
+    }
+    let name = display_name(&sample);
+    let file_id = state.grants.insert(GrantKind::Open, sample);
+    Some(Granted { file_id, name })
+}
+
+#[tauri::command]
+fn service_status(state: State<'_, Arc<AppState>>) -> Status {
+    state.sidecar.status()
+}
+
+/// An explicit restart requested by the person (for example after the engine stopped).
+#[tauri::command]
+async fn service_restart(state: State<'_, Arc<AppState>>) -> Result<Status, String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        state.sidecar.start(&state.launch);
+        state.sidecar.status()
+    })
+    .await
+    .map_err(|_| "internal bridge error".to_string())
+}
+
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            let handle = app.handle().clone();
+            let on_status: Arc<dyn Fn(Status) + Send + Sync> = Arc::new(move |status| {
+                let _ = handle.emit(STATUS_EVENT, status);
+            });
+            let launch = resolve_launch(app.handle());
+            let state = Arc::new(AppState { sidecar: Sidecar::new(on_status), grants: Grants::default(), launch });
+            state.sidecar.start(&state.launch);
+            app.manage(state);
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let WindowEvent::DragDrop(drag) = event {
+                match drag {
+                    DragDropEvent::Enter { .. } => {
+                        let _ = window.emit(DRAG_EVENT, json!({"over": true}));
+                    }
+                    DragDropEvent::Leave => {
+                        let _ = window.emit(DRAG_EVENT, json!({"over": false}));
+                    }
+                    DragDropEvent::Drop { paths, .. } => {
+                        let _ = window.emit(DRAG_EVENT, json!({"over": false}));
+                        let state = window.state::<Arc<AppState>>();
+                        let payload = match paths.first() {
+                            Some(path) if is_csv_like(path) && path.is_file() => {
+                                let file_id = state.grants.insert(GrantKind::Open, path.clone());
+                                json!({"file_id": file_id, "name": display_name(path), "count": paths.len()})
+                            }
+                            Some(path) => json!({"rejected": true, "name": display_name(path)}),
+                            None => json!({"rejected": true, "name": ""}),
+                        };
+                        let _ = window.emit(DROP_EVENT, payload);
+                    }
+                    _ => {}
+                }
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            service_call,
+            pick_csv,
+            pick_save,
+            grant_sample,
+            service_status,
+            service_restart
+        ])
+        .build(tauri::generate_context!())
+        .expect("failed to build the AXIOM Studio shell")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                if let Some(state) = app.try_state::<Arc<AppState>>() {
+                    state.sidecar.stop();
+                }
+            }
+        });
+}
