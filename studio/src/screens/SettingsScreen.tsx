@@ -59,7 +59,7 @@ export function SettingsScreen() {
       <section className="set-section">
         <h2><SubBrand name="ax01" size={14} /></h2>
         <p className="muted pad-bottom">{t("settings.modelStatus")}</p>
-        <Ax01Controls />
+        <Ax01Controls bare />
       </section>
       <section className="set-section">
         <h2>{t("settings.storage")}</h2>

@@ -405,7 +405,7 @@ export const tr: Dict = {
   "settings.about": "Hakkında",
   "settings.version": "Sürüm",
   "settings.licences": "Yazı tipleri: Inter ve IBM Plex Mono (SIL Open Font License 1.1). Simgeler: Lucide (ISC).",
-  "settings.devNote": "Geliştirme sürümü. Paketleme ve Windows desteği gösterilmemiştir.",
+  "settings.devNote": "Yerel yapı: geçici imzalı, noter onaylı değil. Windows desteği gösterilmedi.",
   "settings.guard": "Guard ilkesi",
   "settings.planPolicy": "Plan ilkesi",
 

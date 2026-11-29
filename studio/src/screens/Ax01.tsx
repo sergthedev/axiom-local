@@ -50,7 +50,7 @@ function Metrics({ m }: { m: Ax01Metrics }) {
 }
 
 /** Explains the real state and offers only the actions that make sense in it. */
-export function Ax01Controls({ compact = false }: { compact?: boolean }) {
+export function Ax01Controls({ compact = false, bare = false }: { compact?: boolean; bare?: boolean }) {
   const { state, t, ax01Install, ax01Remove, ax01Load, ax01Unload } = useStudio();
   const ax = state.ax01;
   const { label, tone } = useAx01Label();
@@ -60,7 +60,7 @@ export function Ax01Controls({ compact = false }: { compact?: boolean }) {
   return (
     <div className="ax01">
       <div className="ax01-head">
-        <SubBrand name="ax01" size={15} />
+        {!bare && <SubBrand name="ax01" size={15} />}
         <Badge tone={tone} icon={working ? <span className="spinner" aria-hidden /> : undefined}>{label}</Badge>
       </div>
       <p className="muted" role="status">

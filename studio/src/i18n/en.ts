@@ -403,7 +403,7 @@ export const en = {
   "settings.about": "About",
   "settings.version": "Version",
   "settings.licences": "Fonts: Inter and IBM Plex Mono (SIL Open Font License 1.1). Icons: Lucide (ISC).",
-  "settings.devNote": "Development build. Packaging and Windows support have not been demonstrated.",
+  "settings.devNote": "Local build: ad-hoc signed, not notarized. Windows support has not been demonstrated.",
   "settings.guard": "Guard policy",
   "settings.planPolicy": "Plan policy",
 

@@ -47,7 +47,13 @@ export function devBridgePlugin(): Plugin {
         const dataDir = process.env.AXIOM_STUDIO_DATA_DIR ?? path.join(repo, "studio", ".dev-data");
         child = spawn(python, ["-I", "-m", "axiom_studio"], {
           cwd: tmpdir(),
-          env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", AXIOM_STUDIO_DATA_DIR: dataDir },
+          env: {
+            PATH: process.env.PATH ?? "",
+            HOME: process.env.HOME ?? "",
+            AXIOM_STUDIO_DATA_DIR: dataDir,
+            // development only: point the service at a model pack folder (never loads anything by itself)
+            ...(process.env.AXIOM_AX01_PACK_DIR ? { AXIOM_AX01_PACK_DIR: process.env.AXIOM_AX01_PACK_DIR } : {}),
+          },
         });
         state = "running";
         child.stdout.on("data", (chunk: Buffer) => {
