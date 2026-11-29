@@ -65,7 +65,7 @@ export const HELLO = {
   capabilities: { schema: "axiom.studio-capabilities/1", operations: [...ALLOWED_OPS], ax01_worker_protocol: "axiom.ax01-worker/1", storage: { schema: "axiom.studio-store/1", available: true, migrated_from: null, incompatible: null }, components: {} },
   modes: { manual: { state: "available" }, rules: { state: "available", version: "axiom.rules/0.1" }, ax01: { state: "not_installed", reason: "not_installed" } },
   limits: { max_bytes: 1, max_rows: 1, max_columns: 1, max_k: 64 },
-  settings: { theme: "dark", language: "en", left_collapsed: false, inspector_collapsed: false, ax01_autoload: true, left_width: 232, inspector_width: 312 },
+  settings: { theme: "dark", language: "en", left_collapsed: false, inspector_collapsed: false, ax01_autoload: true, insights_enabled: true, insights_auto_model: false, left_width: 232, inspector_width: 312 },
 };
 
 export const DATASET = {

@@ -71,10 +71,10 @@ function formFromPlan(base: FormState, plan: Record<string, unknown>): FormState
   if (op === "cluster") {
     f.features = plan.features as string[];
     f.k = String(plan.k);
-    f.seed = String(plan.seed);
-    f.nInit = String(plan.n_init);
-    f.maxIter = String(plan.max_iter);
-    f.tol = String(plan.tol);
+    if (plan.seed !== undefined) f.seed = String(plan.seed);
+    if (plan.n_init !== undefined) f.nInit = String(plan.n_init);
+    if (plan.max_iter !== undefined) f.maxIter = String(plan.max_iter);
+    if (plan.tol !== undefined) f.tol = String(plan.tol);
   }
   return f;
 }
@@ -93,12 +93,16 @@ export function BuilderScreen() {
 }
 
 function Builder({ dataset }: { dataset: DatasetSummary }) {
-  const { state, t, propose, proposeRules, proposeAx01, discardPlan, editPlan, runPlan } = useStudio();
+  const { state, t, propose, proposeRules, proposeAx01, discardPlan, editPlan, runPlan, consumePrefill } = useStudio();
   const ax = useAx01Label();
   const lang = state.settings.language;
   void lang;
-  const [mode, setMode] = useState<Mode>(state.review?.mode ?? "manual");
-  const [form, setForm] = useState<FormState>(() => (state.review?.mode === "manual" && state.review.review.confirmation ? formFromPlan(blankForm(dataset), state.review.review.confirmation.plan) : blankForm(dataset)));
+  const [mode, setMode] = useState<Mode>(state.prefill ? "manual" : (state.review?.mode ?? "manual"));
+  const [form, setForm] = useState<FormState>(() => (state.prefill ? formFromPlan(blankForm(dataset), state.prefill as unknown as Record<string, unknown>) : state.review?.mode === "manual" && state.review.review.confirmation ? formFromPlan(blankForm(dataset), state.review.review.confirmation.plan) : blankForm(dataset)));
+  // A follow-up suggested in Insights only fills this form (above); it is consumed once and never runs by itself.
+  useEffect(() => {
+    if (state.prefill) consumePrefill();
+  }, [state.prefill, consumePrefill]);
   const [request, setRequest] = useState("");
   const review = state.review;
   const showPreview = !!review && !review.editing && review.review.status === "awaiting_confirmation";

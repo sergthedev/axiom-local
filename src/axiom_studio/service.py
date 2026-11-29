@@ -53,6 +53,7 @@ from .ax01.client import WorkerError
 from .ax01.manifest import PackError
 from .ax01.provider import Ax01Provider
 from .csvprobe import file_problem, probe_file
+from .insights_service import InsightRuntime
 from .store import Store, StoreError
 
 MAX_DATASETS = 4
@@ -193,6 +194,7 @@ class Service:
         self._analyses: OrderedDict[str, AnalysisRecord] = OrderedDict()
         self._rules = RuleRouter()
         self.ax01 = Ax01Provider(Path(data_dir) if data_dir else None) if ax01 is None else ax01
+        self.insights = InsightRuntime(self)
         self._inflight: Any = None  # the Guard request context of the AX-01 request being served
         self._inflight_cancelled = False
         # name -> (handler, heavy). Heavy operations touch files or compute and run off the reader.
@@ -228,13 +230,23 @@ class Service:
             "ax01_unload": (self.op_ax01_unload, False),
             "ax01_propose": (self.op_ax01_propose, False),
             "ax01_cancel": (self.op_ax01_cancel, False),
+            "insight_get": (self.op_insight_get, False),
+            "insight_generate": (self.op_insight_generate, False),
+            "insight_cancel": (self.op_insight_cancel, False),
             "shutdown": (self.op_shutdown, False),
         }
         # Work lanes. Light operations answer on the reader thread; heavy ones (files, computation)
         # run one at a time on the heavy worker; model operations run on their own worker, so
         # loading or asking the model never delays the Core, and cancel and status are always light.
         self.model_ops = frozenset(
-            {"ax01_install", "ax01_remove", "ax01_load", "ax01_unload", "ax01_propose"}
+            {
+                "ax01_install",
+                "ax01_remove",
+                "ax01_load",
+                "ax01_unload",
+                "ax01_propose",
+                "insight_generate",
+            }
         )
         self.shutdown_requested = False
 
@@ -378,10 +390,11 @@ class Service:
 
     def cancel_ax01_request(self) -> bool:
         """Withdraw the request being served; a late answer is refused as stale by the Guard."""
+        insight = self.insights.cancel()
         with self._lock:
             context, guard = self._inflight, self._guard
             if context is None or guard is None:
-                return False
+                return insight
             self._inflight_cancelled = True
         guard.cancel_request(context)
         self.ax01.cancel()
@@ -390,6 +403,25 @@ class Service:
     def op_ax01_cancel(self, params: dict[str, Any]) -> dict[str, Any]:
         _only(params, set())
         return {"cancelled": self.cancel_ax01_request()}
+
+    # ------------------------------------------------------------------ AX-01 Insights
+
+    def op_insight_get(self, params: dict[str, Any]) -> dict[str, Any]:
+        _only(params, {"analysis_id", "language", "context"}, {"analysis_id", "language"})
+        return self.insights.get(params)
+
+    def op_insight_generate(self, params: dict[str, Any]) -> dict[str, Any]:
+        _only(params, {"analysis_id", "language", "context"}, {"analysis_id", "language"})
+        return self.insights.generate(params)
+
+    def op_insight_cancel(self, params: dict[str, Any]) -> dict[str, Any]:
+        _only(params, set())
+        return {"cancelled": self.insights.cancel()}
+
+    def preempt(self, op: str) -> None:
+        """A planner request outranks an insight request: withdraw a running insight first."""
+        if op == "ax01_propose":
+            self.insights.cancel()
 
     def op_ax01_propose(self, params: dict[str, Any]) -> dict[str, Any]:
         """Ask AX-01 for a candidate and give it to the Guard exactly as a router answer.

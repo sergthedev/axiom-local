@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useEffect } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { StudioProvider, useStudio } from "../state/studio";
@@ -137,7 +137,7 @@ describe("automatic AX-01 load (STUDIO-003)", () => {
     render(<StudioProvider bridge={bridge}><Spy /><App skipIntro /></StudioProvider>);
     await waitFor(() => expect(holder.api!.state.engine).toBe("ready"));
     await act(async () => holder.api!.go("settings"));
-    fireEvent.click(await screen.findByRole("radio", { name: "Off" }));
+    fireEvent.click(within(await screen.findByRole("radiogroup", { name: "Load AX-01 automatically" })).getByRole("radio", { name: "Off" }));
     await waitFor(() => expect(bridge.calls.some((c) => c.op === "set_settings" && JSON.stringify(c.params.patch) === '{"ax01_autoload":false}')).toBe(true));
     expect(screen.getAllByText("Ready").length).toBeGreaterThan(0);
   });

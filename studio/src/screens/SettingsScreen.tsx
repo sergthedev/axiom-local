@@ -79,6 +79,15 @@ export function SettingsScreen() {
         <Ax01Controls bare />
       </section>
       <section className="set-section">
+        <h2>{t("insights.title")}</h2>
+        <Row label={t("settings.insights")} hint={t("settings.insightsHint")}>
+          <Segmented label={t("settings.insights")} value={state.settings.insights_enabled ? "on" : "off"} onChange={(v) => void setSettings({ insights_enabled: v === "on" })} options={[{ value: "on", label: t("common.on") }, { value: "off", label: t("common.off") }]} />
+        </Row>
+        <Row label={t("settings.insightsAuto")} hint={t("settings.insightsAutoHint")}>
+          <Segmented label={t("settings.insightsAuto")} value={state.settings.insights_auto_model ? "on" : "off"} onChange={(v) => void setSettings({ insights_auto_model: v === "on" })} options={[{ value: "on", label: t("common.on") }, { value: "off", label: t("common.off") }]} />
+        </Row>
+      </section>
+      <section className="set-section">
         <h2>{t("settings.storage")}</h2>
         <p className="muted">{state.persistent ? t("settings.storageOn") : t("settings.storageOff")}</p>
       </section>

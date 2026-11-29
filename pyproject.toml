@@ -41,5 +41,8 @@ select = ["E", "F", "I", "B", "UP"]
 # Long prose lines in docstrings and comments of the AX-01 integration and the Studio build tooling
 # (code lines stay formatted).
 "src/axiom_studio/ax01/*.py" = ["E501"]
+# Bilingual prose templates and the Insights tests (long sentences are data, not logic).
+"src/axiom_studio/insights/*.py" = ["E501"]
+"tests/test_insights*.py" = ["E501"]
 "studio/scripts/*.py" = ["E501"]
 "studio/intro-source/*.py" = ["E501"]
