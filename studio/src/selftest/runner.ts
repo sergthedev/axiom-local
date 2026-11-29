@@ -76,11 +76,17 @@ export async function runSelfTest(get: () => StudioApi, mode: string): Promise<S
     if (!el) throw new Error(`navigation entry for ${id} not found`);
     el.click();
   };
-  const clickByName = (role: string, name: RegExp) => {
-    const el = [...document.querySelectorAll<HTMLElement>(`[role=${role}]`)].find((b) => name.test(b.getAttribute("aria-label") ?? b.textContent ?? ""));
-    if (!el) throw new Error(`${role} ${name} not found`);
+  /** Click one option of one radio group (groups are found by their label: words like "Açık" occur in two groups). */
+  const clickInGroup = (group: RegExp, option: RegExp) => {
+    const g = [...document.querySelectorAll<HTMLElement>("[role=radiogroup]")].find((x) => group.test(x.getAttribute("aria-label") ?? ""));
+    if (!g) throw new Error(`radio group ${group} not found`);
+    const el = [...g.querySelectorAll<HTMLElement>("[role=radio]")].find((b) => option.test(b.textContent?.trim() ?? ""));
+    if (!el) throw new Error(`option ${option} not found in group ${group}`);
     el.click();
   };
+  const THEME = /Theme|Tema/i;
+  const LANGUAGE = /Language|Dil/i;
+  const AUTOLOAD = /AX-01/;
 
   await step("engine and workspace ready", async () => {
     await until("workspace", treeAlive, 30000);
@@ -112,7 +118,7 @@ export async function runSelfTest(get: () => StudioApi, mode: string): Promise<S
     await step("settings: automatic AX-01 load switched off", async () => {
       clickNav("settings");
       await sleep(500);
-      clickByName("radio", /^Off$|^Kapalı$/);
+      clickInGroup(AUTOLOAD, /^Off$|^Kapalı$/);
       await sleep(500);
       const reply = await get().bridge.call<{ settings: { ax01_autoload: boolean } }>("get_settings", {});
       if (!reply.ok || reply.result.settings.ax01_autoload !== false) throw new Error("not persisted");
@@ -129,7 +135,7 @@ export async function runSelfTest(get: () => StudioApi, mode: string): Promise<S
     await step("settings: automatic load switched back on", async () => {
       clickNav("settings");
       await sleep(500);
-      clickByName("radio", /^On$|^Açık$/);
+      clickInGroup(AUTOLOAD, /^On$|^Açık$/);
       await sleep(500);
       const reply = await get().bridge.call<{ settings: { ax01_autoload: boolean } }>("get_settings", {});
       if (!reply.ok || reply.result.settings.ax01_autoload !== true) throw new Error("not persisted");
@@ -145,20 +151,20 @@ export async function runSelfTest(get: () => StudioApi, mode: string): Promise<S
       return `python=${get().state.engineStatus?.python}`;
     });
     await step("settings: theme change persists", async () => {
-      clickByName("radio", /^Light$|^Açık$/);
+      clickInGroup(THEME, /^Light$|^Açık$/);
       await sleep(500);
       const reply = await get().bridge.call<{ settings: { theme: string } }>("get_settings", {});
       if (!reply.ok || reply.result.settings.theme !== "light") throw new Error("theme not persisted");
-      clickByName("radio", /^Dark$|^Koyu$/);
+      clickInGroup(THEME, /^Dark$|^Koyu$/);
       await sleep(400);
     });
     await step("settings: language change persists and the screen stays alive", async () => {
-      clickByName("radio", /Türkçe/);
+      clickInGroup(LANGUAGE, /Türkçe/);
       await sleep(500);
       if (!treeAlive()) throw new Error("the interface unmounted after the language change");
       const reply = await get().bridge.call<{ settings: { language: string } }>("get_settings", {});
       if (!reply.ok || reply.result.settings.language !== "tr") throw new Error("language not persisted");
-      clickByName("radio", /English/);
+      clickInGroup(LANGUAGE, /English/);
       await sleep(400);
     });
     await step("settings: Settings still opens with the sidebar collapsed (status-bar and command routes unchanged)", async () => {
