@@ -158,10 +158,13 @@ export async function runSelfTest(get: () => StudioApi, mode: string): Promise<S
       const id = get().state.analyses[0]!.analysis_id;
       await get().createPassport(id);
       await get().replayPassport(id);
-      const a = get().state.analyses[0]!;
-      const verdict = a.passport?.replays?.[a.passport.replays.length - 1]?.verdict;
-      if (verdict !== "exact_match") throw new Error(`replay verdict ${verdict}`);
-      return `verdict=${verdict}`;
+      const verdictOf = () => {
+        const a = get().state.analyses.find((x) => x.analysis_id === id);
+        return a?.passport?.replays?.[a.passport.replays.length - 1]?.verdict;
+      };
+      await until("replay verdict", () => verdictOf() !== undefined, 60000);
+      if (verdictOf() !== "exact_match") throw new Error(`replay verdict ${verdictOf()}`);
+      return `verdict=${verdictOf()}`;
     });
     await step("passports screen renders the packaged-runtime environment", async () => {
       clickNav("passports");
