@@ -1,0 +1,58 @@
+{
+ "errors": [],
+ "final": {
+  "ax01": "not_installed",
+  "ax01_error": null,
+  "engine": "ready",
+  "screen": "settings",
+  "tree_alive": true
+ },
+ "mode": "navigation",
+ "passed": true,
+ "schema": "axiom.studio-selftest/1",
+ "started_epoch_ms": 1795969653584,
+ "steps": [
+  {
+   "detail": "engine=ready ax01=not_installed",
+   "ms": 0,
+   "name": "engine and workspace ready",
+   "ok": true
+  },
+  {
+   "detail": "heading=\"Verini keşfet.\"",
+   "ms": 602,
+   "name": "open overview (sidebar click)",
+   "ok": true
+  },
+  {
+   "detail": "heading=\"\"",
+   "ms": 602,
+   "name": "open dataset (sidebar click)",
+   "ok": true
+  },
+  {
+   "detail": "heading=\"\"",
+   "ms": 602,
+   "name": "open builder (sidebar click)",
+   "ok": true
+  },
+  {
+   "detail": "heading=\"\"",
+   "ms": 601,
+   "name": "open results (sidebar click)",
+   "ok": true
+  },
+  {
+   "detail": "heading=\"Pasaportlar\"",
+   "ms": 602,
+   "name": "open passports (sidebar click)",
+   "ok": true
+  },
+  {
+   "detail": "heading=\"Ayarlar\"",
+   "ms": 601,
+   "name": "open settings (sidebar click)",
+   "ok": true
+  }
+ ]
+}

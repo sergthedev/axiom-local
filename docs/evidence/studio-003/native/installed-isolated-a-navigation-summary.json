@@ -1,0 +1,128 @@
+{
+ "label": "installed app, isolated store: navigation",
+ "passed": true,
+ "steps": [
+  [
+   "engine and workspace ready",
+   true,
+   "engine=ready ax01=installed"
+  ],
+  [
+   "open overview (sidebar click)",
+   true,
+   "heading=\"Verini keşfet.\""
+  ],
+  [
+   "open dataset (sidebar click)",
+   true,
+   "heading=\"\""
+  ],
+  [
+   "open builder (sidebar click)",
+   true,
+   "heading=\"\""
+  ],
+  [
+   "open results (sidebar click)",
+   true,
+   "heading=\"\""
+  ],
+  [
+   "open passports (sidebar click)",
+   true,
+   "heading=\"Pasaportlar\""
+  ],
+  [
+   "open settings (sidebar click)",
+   true,
+   "heading=\"Ayarlar\""
+  ],
+  [
+   "AX-01 settles (automatic load result)",
+   true,
+   "ready after 13792 ms from the start of the self-test"
+  ]
+ ],
+ "errors": [],
+ "final": {
+  "ax01": "ready",
+  "ax01_error": null,
+  "ax01_status": {
+   "last_load": {
+    "adapter": {
+     "all_finite": true,
+     "loaded_equals_saved": true,
+     "parameters": 458752,
+     "tensors": 32
+    },
+    "baseline_swap_gb": 0.00294,
+    "mlx_active_bytes": 3442984968,
+    "mlx_peak_bytes": 3442984968,
+    "rss_gb": 1.243168768,
+    "seconds": 0.91,
+    "stop_token_ids": [
+     151643,
+     151645
+    ],
+    "swap_baseline_gb": 0.00294,
+    "swap_used_gb": 0.00294,
+    "wall_seconds": 7.399
+   },
+   "limits": {
+    "max_new_tokens": 256,
+    "mlx_peak_gb": 10,
+    "request_timeout_s": 45,
+    "rss_gb": 11,
+    "swap_growth_gb": 2
+   },
+   "requests_made": 0,
+   "verification": {
+    "adapter_all_finite": true,
+    "adapter_config_sha256": "f3aaa07b59a559189cbcd2af64f90ade46560fc6787eb21a63c9e54282ce3541",
+    "adapter_equals_saved_file": true,
+    "adapter_parameters": 458752,
+    "adapter_sha256": "233de39937a249874791bb3936ce3317df9525f9e3d5e0317f86b9f4e0ec15ec",
+    "adapter_tensors": 32,
+    "bytes_hashed": 4081273182,
+    "files_hashed": 12,
+    "generated_tokens_during_load": 0,
+    "model_revision": "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
+    "offline_confirmed": true,
+    "runtime_packages": {
+     "mlx": "0.32.4",
+     "mlx-lm": "0.32.2"
+    },
+    "socket_guard": true,
+    "stop_token_ids": [
+     151643,
+     151645
+    ],
+    "worker_protocol": "axiom.ax01-worker/1",
+    "worker_python": "3.12.16"
+   }
+  },
+  "ax01_transitions_ms": [
+   [
+    "installed",
+    101
+   ],
+   [
+    "verifying",
+    1020
+   ],
+   [
+    "loading",
+    5076
+   ]
+  ],
+  "engine": "ready",
+  "screen": "settings",
+  "tree_alive": true
+ },
+ "max_simultaneous_workers": 1,
+ "worker_rss_peak_kb": 1102864,
+ "app_processes_seen": 1,
+ "seconds_to_report": 19.7,
+ "leftover_processes_after_quit": [],
+ "quit_wait_s": 0.6
+}

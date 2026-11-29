@@ -107,11 +107,13 @@ def main() -> int:
         for app in walk(root, depth):
             if bundle_id(app) == BUNDLE_ID:
                 candidates[str(app)] = app
-    registered = [
+    registered_raw = [
         ln.split("path:")[1].strip().split(" (")[0]
         for ln in run(LSREGISTER, "-dump").splitlines()
         if "path:" in ln and "AXIOM Studio" in ln
     ]
+    registered = [p for p in registered_raw if Path(p).exists()]
+    stale = sorted({p for p in registered_raw if not Path(p).exists()})
     dock = run("defaults", "read", "com.apple.dock", "persistent-apps")
     dock_axiom = [ln.strip() for ln in dock.splitlines() if "axiom" in ln.lower()]
     running = [
@@ -124,7 +126,8 @@ def main() -> int:
         key=lambda r: (not r["canonical"], r["path"]),
     )
     out = {"canonical_target": str(CANONICAL), "canonical_present": CANONICAL.exists(), "bundles": rows,
-           "launch_services_registered_paths": sorted(set(registered)), "dock_entries": dock_axiom,
+           "launch_services_registered_paths": sorted(set(registered)),
+           "launch_services_stale_paths": stale, "dock_entries": dock_axiom,
            "running_processes": [ln.strip()[:160] for ln in running]}  # fmt: skip
     if args.json:
         print(json.dumps(out, indent=1))
@@ -136,6 +139,11 @@ def main() -> int:
             f"- [{flag}] {r['path']}\n    v{r['version']} commit {r['commit']} dirty={r['dirty']} built {r['built_utc']} intro {r['intro_video_sha256']} | {r['signature']} | {r['size_mb']} MB | running={r['running']} | runtime={r['has_bundled_runtime']}"
         )
     print("Launch Services registered:", *out["launch_services_registered_paths"], sep="\n  ")
+    print(
+        "Launch Services stale (path no longer exists):",
+        *out["launch_services_stale_paths"],
+        sep="\n  ",
+    )
     print("Dock entries mentioning AXIOM:", dock_axiom or "none")
     print("Running processes:", *out["running_processes"], sep="\n  ")
     return 0

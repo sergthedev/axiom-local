@@ -15,7 +15,7 @@ Target (default): /Applications/AXIOM Studio.app, bundle id dev.axiom-local.stud
 3. Backs up the current app (a .zip outside every application search path) and the user's data folder (settings,
    saved results and passports, the installed-pack record; the multi-gigabyte model pack is NOT copied: it is not
    user data and its originals are untouched). The backup folder defaults to ~/axiom-studio-build/rollback.
-4. Stages the new bundle next to the target, swaps it in with two renames (so the target is never half-written),
+4. Stages the new bundle outside the application folder, verifies it, swaps it in with renames (so the target is never half-written),
    verifies it, registers it with Launch Services, and only then removes the replaced bundle (its backup exists).
 5. Writes a line to install-log.jsonl in the backup folder. It never touches the Dock, the data folder's contents,
    the model pack, source CSVs, the repository or any other AXIOM app copy. It does not need sudo when the
@@ -189,6 +189,14 @@ def swap_in(staged: Path, dest: Path, tag: str) -> Path:
     return replaced
 
 
+LSREGISTER = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+
+
+def unregister(path: Path) -> None:
+    """Drop a transient bundle path from Launch Services so it never shows up as a second "AXIOM Studio"."""
+    run(LSREGISTER, "-u", str(path), check=False)
+
+
 def log(backup: Path, entry: dict) -> None:
     backup.mkdir(parents=True, exist_ok=True)
     with open(backup / "install-log.jsonl", "a") as handle:
@@ -247,18 +255,25 @@ def install(args: argparse.Namespace, source: Path) -> None:
             / f"AXIOM-Studio-app-{read_build(dest).get('app_version', 'x')}-{str(read_build(dest).get('source_commit', 'unknown'))[:12]}-{tag}.zip",
         )
     entry["data_backup"] = backup_data(backup, tag)
-    staging = dest.parent / f".AXIOM-Studio-staging-{tag}"
-    staging.mkdir()
+    # Stage OUTSIDE the application folder (so Launch Services never registers a transient bundle there), verify the
+    # copy, then move it next to the target (same volume: a rename) and swap it in with two more renames.
+    staging = backup / f".staging-{tag}"
+    staging.mkdir(parents=True)
+    hidden = dest.with_name(f".{dest.name}.staged-{tag}")
     try:
         staged = staging / dest.name
         run("ditto", str(source), str(staged))
         check_bundle(staged, args.allow_dirty)
         if read_build(staged) != read_build(source):
             raise SystemExit("the staged copy differs from the source build record; aborting")
-        os.rename(staged, dest.with_name(f".{dest.name}.staged-{tag}"))
-        replaced = swap_in(dest.with_name(f".{dest.name}.staged-{tag}"), dest, tag)
+        try:
+            os.rename(staged, hidden)
+        except OSError:  # another volume: copy next to the target instead
+            run("ditto", str(staged), str(hidden))
+        replaced = swap_in(hidden, dest, tag)
     finally:
         shutil.rmtree(staging, ignore_errors=True)
+        unregister(hidden)
     final = check_bundle(dest, args.allow_dirty)
     run(
         "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister",

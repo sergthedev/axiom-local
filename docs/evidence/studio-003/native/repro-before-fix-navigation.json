@@ -1,0 +1,60 @@
+{
+ "errors": [
+  "error: TypeError: o.code.commit.slice is not a function. (In 'o.code.commit.slice(0,12)', 'o.code.commit.slice' is undefined)"
+ ],
+ "final": {
+  "ax01": "not_installed",
+  "ax01_error": null,
+  "engine": "ready",
+  "screen": "settings",
+  "tree_alive": false
+ },
+ "mode": "navigation",
+ "passed": false,
+ "schema": "axiom.studio-selftest/1",
+ "started_epoch_ms": 1795969202133,
+ "steps": [
+  {
+   "detail": "engine=ready ax01=not_installed",
+   "ms": 0,
+   "name": "engine and workspace ready",
+   "ok": true
+  },
+  {
+   "detail": "navigation entry for overview not found",
+   "ms": 3,
+   "name": "open overview (sidebar click)",
+   "ok": false
+  },
+  {
+   "detail": "navigation entry for dataset not found",
+   "ms": 0,
+   "name": "open dataset (sidebar click)",
+   "ok": false
+  },
+  {
+   "detail": "heading=\"\"",
+   "ms": 602,
+   "name": "open builder (sidebar click)",
+   "ok": true
+  },
+  {
+   "detail": "heading=\"\"",
+   "ms": 602,
+   "name": "open results (sidebar click)",
+   "ok": true
+  },
+  {
+   "detail": "heading=\"Pasaportlar\"",
+   "ms": 601,
+   "name": "open passports (sidebar click)",
+   "ok": true
+  },
+  {
+   "detail": "the interface unmounted (render error)",
+   "ms": 602,
+   "name": "open settings (sidebar click)",
+   "ok": false
+  }
+ ]
+}
