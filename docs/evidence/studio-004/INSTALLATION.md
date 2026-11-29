@@ -37,8 +37,8 @@ To go back: `uv run python studio/scripts/install_app.py --restore ~/axiom-studi
 
 ## Preservation
 
-The eight files of the real store outside the model pack (settings, recent list, saved results, passports, storage
-marker, backup record, install record) were hashed before the install and compared after the install and after the
+The eight files of the real store outside the model pack (settings, recent list, two saved results, one Passport, the
+storage marker, the model-pack record and a migration backup of the first settings) were hashed before the install and compared after the install and after the
 launches below: **identical**. The model pack was not touched (manifest hash unchanged). Nothing was downloaded, deleted
 or retrained. Settings kept their values (for example Turkish language, automatic AX-01 load on).
 
