@@ -20,11 +20,13 @@ use tauri_plugin_dialog::DialogExt;
 const STATUS_EVENT: &str = "axiom://service-status";
 const DROP_EVENT: &str = "axiom://file-dropped";
 const DRAG_EVENT: &str = "axiom://drag";
+const PERF_ENV: &str = "AXIOM_STUDIO_PERF_OUT";
 
 struct AppState {
     sidecar: Sidecar,
     grants: Grants,
     launch: Launch,
+    started_epoch_ms: u128,
 }
 
 #[derive(Serialize)]
@@ -38,14 +40,35 @@ fn error_value(code: &str, message: &str) -> Value {
            "error": {"code": code, "message": message, "type": "ShellError", "details": {}}})
 }
 
-fn resolve_launch(app: &AppHandle) -> Launch {
-    // Development launch: the repository's locked virtual environment (`uv sync --locked`).
+/// The packaged Core runtime: `Contents/Resources/runtime/bin/python3.12` inside this application bundle.
+/// The path is built from the bundle's own resource folder and one fixed relative name; it never depends
+/// on the working directory, the source tree, a shell PATH, uv, npm, cargo or a system Python.
+fn bundled_python(app: &AppHandle) -> Option<PathBuf> {
+    let python = app.path().resource_dir().ok()?.join("runtime").join("bin").join("python3.12");
+    python.is_file().then_some(python)
+}
+
+/// Development launch, compiled into debug builds only: an explicit environment variable or the
+/// repository's locked virtual environment. A release build cannot take this path at all.
+#[cfg(debug_assertions)]
+fn dev_python() -> Option<PathBuf> {
     let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("..");
     let python = std::env::var_os("AXIOM_STUDIO_PYTHON")
         .map(PathBuf::from)
         .unwrap_or_else(|| repo.join(".venv").join("bin").join("python"));
+    python.is_file().then_some(python)
+}
+
+#[cfg(not(debug_assertions))]
+fn dev_python() -> Option<PathBuf> {
+    None
+}
+
+fn resolve_launch(app: &AppHandle) -> Launch {
+    let python = bundled_python(app).or_else(dev_python).unwrap_or_default();
     let data_dir = app.path().app_data_dir().ok();
-    Launch { python, data_dir, cwd: std::env::temp_dir() }
+    let log_dir = app.path().app_log_dir().ok();
+    Launch { python, data_dir, log_dir, cwd: std::env::temp_dir() }
 }
 
 /// Forward one allow-listed operation to the sidecar. File operations take a grant id, never a path.
@@ -69,6 +92,7 @@ async fn service_call(
         let grant_kind = match op.as_str() {
             "probe_csv" | "load_dataset" => Some(GrantKind::Open),
             "export_artifact" => Some(GrantKind::Save),
+            "ax01_install" => Some(GrantKind::Dir),
             _ => None,
         };
         match (grant_kind, file_id) {
@@ -108,6 +132,28 @@ async fn pick_csv(app: AppHandle, state: State<'_, Arc<AppState>>) -> Result<Opt
     .map_err(|_| "internal bridge error".to_string())
 }
 
+/// Native "choose folder" dialog for an AX-01 model pack. Returns an opaque grant, or null if cancelled.
+#[tauri::command]
+async fn pick_pack_folder(app: AppHandle, state: State<'_, Arc<AppState>>) -> Result<Option<Granted>, String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let picked = app
+            .dialog()
+            .file()
+            .set_title("Choose an AX-01 model pack folder")
+            .blocking_pick_folder();
+        let path = picked.and_then(|p| p.into_path().ok())?;
+        if !path.is_dir() {
+            return None;
+        }
+        let name = display_name(&path);
+        let file_id = state.grants.insert(GrantKind::Dir, path);
+        Some(Granted { file_id, name })
+    })
+    .await
+    .map_err(|_| "internal bridge error".to_string())
+}
+
 /// Native "save" dialog for an export. Returns an opaque grant, or null if cancelled.
 #[tauri::command]
 async fn pick_save(
@@ -141,23 +187,38 @@ async fn pick_save(
     .map_err(|_| "internal bridge error".to_string())
 }
 
-/// Grant the repository's synthetic example dataset (development launch only; a packaged build would
-/// bundle it as a resource). Returns null when the file is not present.
+/// Grant the synthetic example dataset bundled with the application (`Contents/Resources/examples`).
+/// In a debug build the repository copy is used when no bundle exists. Returns null when not present.
 #[tauri::command]
-fn grant_sample(state: State<'_, Arc<AppState>>) -> Option<Granted> {
-    let sample = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .join("..")
-        .join("examples")
-        .join("synthetic_regions.csv")
-        .canonicalize()
-        .ok()?;
-    if !sample.is_file() {
-        return None;
-    }
+fn grant_sample(app: AppHandle, state: State<'_, Arc<AppState>>) -> Option<Granted> {
+    let bundled = app.path().resource_dir().ok().map(|d| d.join("examples").join("synthetic_regions.csv"));
+    #[cfg(debug_assertions)]
+    let fallback = Some(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("..").join("examples").join("synthetic_regions.csv"),
+    );
+    #[cfg(not(debug_assertions))]
+    let fallback: Option<PathBuf> = None;
+    let sample = [bundled, fallback].into_iter().flatten().find(|p| p.is_file())?.canonicalize().ok()?;
     let name = display_name(&sample);
     let file_id = state.grants.insert(GrantKind::Open, sample);
     Some(Granted { file_id, name })
+}
+
+/// Measurement runs only: the person started the app with `AXIOM_STUDIO_PERF_OUT=<file>`. A normal launch
+/// reports `enabled: false` and `perf_report` refuses, so nothing is recorded or written.
+#[tauri::command]
+fn perf_config(state: State<'_, Arc<AppState>>) -> Value {
+    json!({"enabled": std::env::var_os(PERF_ENV).is_some(), "process_start_epoch_ms": state.started_epoch_ms})
+}
+
+#[tauri::command]
+fn perf_report(report: Value) -> Result<(), String> {
+    let path = std::env::var_os(PERF_ENV).ok_or_else(|| "measurement run not requested".to_string())?;
+    let text = serde_json::to_string_pretty(&report).map_err(|_| "report is not serializable".to_string())?;
+    if text.len() > 512 * 1024 {
+        return Err("report too large".into());
+    }
+    std::fs::write(path, text).map_err(|_| "report could not be written".to_string())
 }
 
 #[tauri::command]
@@ -178,15 +239,19 @@ async fn service_restart(state: State<'_, Arc<AppState>>) -> Result<Status, Stri
 }
 
 pub fn run() {
+    let started_epoch_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .setup(|app| {
+        .setup(move |app| {
             let handle = app.handle().clone();
             let on_status: Arc<dyn Fn(Status) + Send + Sync> = Arc::new(move |status| {
                 let _ = handle.emit(STATUS_EVENT, status);
             });
             let launch = resolve_launch(app.handle());
-            let state = Arc::new(AppState { sidecar: Sidecar::new(on_status), grants: Grants::default(), launch });
+            let state = Arc::new(AppState { sidecar: Sidecar::new(on_status), grants: Grants::default(), launch, started_epoch_ms });
             state.sidecar.start(&state.launch);
             app.manage(state);
             Ok(())
@@ -221,9 +286,12 @@ pub fn run() {
             service_call,
             pick_csv,
             pick_save,
+            pick_pack_folder,
             grant_sample,
             service_status,
-            service_restart
+            service_restart,
+            perf_config,
+            perf_report
         ])
         .build(tauri::generate_context!())
         .expect("failed to build the AXIOM Studio shell")

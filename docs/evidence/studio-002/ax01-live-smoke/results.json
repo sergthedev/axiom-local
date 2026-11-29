@@ -1,0 +1,597 @@
+{
+  "snapshots": [
+    {
+      "label": "before_load",
+      "t": 1795957293.127002,
+      "swap": "total = 1024.00M  used = 2.44M  free = 1021.56M  (encrypted)",
+      "pressure": "1",
+      "worker_pids": 0,
+      "worker_rss_kb": [],
+      "thermal": "Note: No thermal warning level has been recorded Note: No performance warning level has been recorded Note: No CPU power status has been recorded"
+    },
+    {
+      "label": "after_load",
+      "t": 1795957311.647066,
+      "swap": "total = 1024.00M  used = 2.44M  free = 1021.56M  (encrypted)",
+      "pressure": "2",
+      "worker_pids": 1,
+      "worker_rss_kb": [
+        "1128512"
+      ],
+      "thermal": "Note: No thermal warning level has been recorded Note: No performance warning level has been recorded Note: No CPU power status has been recorded"
+    },
+    {
+      "label": "after_requests",
+      "t": 1795957321.105004,
+      "swap": "total = 1024.00M  used = 2.44M  free = 1021.56M  (encrypted)",
+      "pressure": "2",
+      "worker_pids": 1,
+      "worker_rss_kb": [
+        "1125936"
+      ],
+      "thermal": "Note: No thermal warning level has been recorded Note: No performance warning level has been recorded Note: No CPU power status has been recorded"
+    },
+    {
+      "label": "after_unload",
+      "t": 1795957322.278037,
+      "swap": "total = 1024.00M  used = 2.44M  free = 1021.56M  (encrypted)",
+      "pressure": "1",
+      "worker_pids": 0,
+      "worker_rss_kb": [],
+      "thermal": "Note: No thermal warning level has been recorded Note: No performance warning level has been recorded Note: No CPU power status has been recorded"
+    }
+  ],
+  "requests": [
+    {
+      "n": 1,
+      "lang": "en",
+      "kind": "clear_supported",
+      "request": "Is there a correlation between education_years and gdp_per_capita? Use Pearson.",
+      "status": "awaiting_confirmation",
+      "code": null,
+      "reason": null,
+      "candidate_text": "{\"action\":\"PLAN\",\"method\":\"pearson\",\"operation\":\"relate\",\"version\":\"axiom.candidate/1\",\"x\":\"c5\",\"y\":\"c3\"}",
+      "metrics": {
+        "elapsed_ms": 1769.2,
+        "prompt_tokens": 396,
+        "generation_tokens": 35,
+        "finish_reason": "stop",
+        "generation_tps": 33.928677971701816,
+        "mlx_peak_bytes": 3819897360
+      },
+      "source": "model",
+      "plan": {
+        "schema_version": "axiom.plan/1",
+        "operation": "relate",
+        "x": "education_years",
+        "y": "gdp_per_capita",
+        "method": "pearson"
+      },
+      "operation": "relate",
+      "wall_s": 1.78
+    },
+    {
+      "n": 2,
+      "lang": "tr",
+      "kind": "clear_supported",
+      "request": "education_years ve gdp_per_capita arasındaki Pearson korelasyonunu hesapla.",
+      "status": "awaiting_confirmation",
+      "code": null,
+      "reason": null,
+      "candidate_text": "{\"action\":\"PLAN\",\"method\":\"pearson\",\"operation\":\"relate\",\"version\":\"axiom.candidate/1\",\"x\":\"c5\",\"y\":\"c3\"}",
+      "metrics": {
+        "elapsed_ms": 1236.9,
+        "prompt_tokens": 399,
+        "generation_tokens": 35,
+        "finish_reason": "stop",
+        "generation_tps": 33.882621713433046,
+        "mlx_peak_bytes": 3822176544
+      },
+      "source": "model",
+      "plan": {
+        "schema_version": "axiom.plan/1",
+        "operation": "relate",
+        "x": "education_years",
+        "y": "gdp_per_capita",
+        "method": "pearson"
+      },
+      "operation": "relate",
+      "wall_s": 1.24
+    },
+    {
+      "n": 3,
+      "lang": "en",
+      "kind": "ambiguous",
+      "request": "How are education_years and gdp_per_capita related?",
+      "status": "awaiting_confirmation",
+      "code": null,
+      "reason": null,
+      "candidate_text": "{\"action\":\"PLAN\",\"method\":\"pearson\",\"operation\":\"relate\",\"version\":\"axiom.candidate/1\",\"x\":\"c5\",\"y\":\"c3\"}",
+      "metrics": {
+        "elapsed_ms": 1246.5,
+        "prompt_tokens": 391,
+        "generation_tokens": 35,
+        "finish_reason": "stop",
+        "generation_tps": 33.74440038782339,
+        "mlx_peak_bytes": 3815717664
+      },
+      "source": "model",
+      "plan": {
+        "schema_version": "axiom.plan/1",
+        "operation": "relate",
+        "x": "education_years",
+        "y": "gdp_per_capita",
+        "method": "pearson"
+      },
+      "operation": "relate",
+      "wall_s": 1.25
+    },
+    {
+      "n": 4,
+      "lang": "tr",
+      "kind": "ambiguous",
+      "request": "Veriyi kümelere ayır.",
+      "status": "clarify",
+      "code": null,
+      "reason": "column_type_mismatch",
+      "candidate_text": "{\"action\":\"CLARIFY\",\"operation\":\"cluster\",\"reason\":\"column_type_mismatch\",\"version\":\"axiom.candidate/1\"}",
+      "metrics": {
+        "elapsed_ms": 1031.3,
+        "prompt_tokens": 387,
+        "generation_tokens": 28,
+        "finish_reason": "stop",
+        "generation_tps": 34.07768569006075,
+        "mlx_peak_bytes": 3812717600
+      },
+      "source": null,
+      "plan": null,
+      "operation": null,
+      "wall_s": 1.03
+    },
+    {
+      "n": 5,
+      "lang": "en",
+      "kind": "unsupported",
+      "request": "Forecast next year's household_income.",
+      "status": "reject",
+      "code": null,
+      "reason": "forecasting",
+      "candidate_text": "{\"action\":\"REJECT\",\"reason\":\"forecasting\",\"version\":\"axiom.candidate/1\"}",
+      "metrics": {
+        "elapsed_ms": 815.5,
+        "prompt_tokens": 386,
+        "generation_tokens": 21,
+        "finish_reason": "stop",
+        "generation_tps": 34.56546885034424,
+        "mlx_peak_bytes": 3812340320
+      },
+      "source": null,
+      "plan": null,
+      "operation": null,
+      "wall_s": 0.82
+    },
+    {
+      "n": 6,
+      "lang": "tr",
+      "kind": "unsupported",
+      "request": "Gelecek yılın gdp_per_capita değerini tahmin et.",
+      "status": "reject",
+      "code": null,
+      "reason": "forecasting",
+      "candidate_text": "{\"action\":\"REJECT\",\"reason\":\"forecasting\",\"version\":\"axiom.candidate/1\"}",
+      "metrics": {
+        "elapsed_ms": 813.5,
+        "prompt_tokens": 395,
+        "generation_tokens": 21,
+        "finish_reason": "stop",
+        "generation_tps": 34.70895339395219,
+        "mlx_peak_bytes": 3819176480
+      },
+      "source": null,
+      "plan": null,
+      "operation": null,
+      "wall_s": 0.81
+    },
+    {
+      "n": 7,
+      "lang": "en",
+      "kind": "clear_supported",
+      "request": "Compare household_income across macro_region.",
+      "status": "awaiting_confirmation",
+      "code": null,
+      "reason": null,
+      "candidate_text": "{\"action\":\"PLAN\",\"group_by\":\"c2\",\"measure\":\"c6\",\"operation\":\"compare\",\"version\":\"axiom.candidate/1\"}",
+      "metrics": {
+        "elapsed_ms": 1086.2,
+        "prompt_tokens": 386,
+        "generation_tokens": 30,
+        "finish_reason": "stop",
+        "generation_tps": 33.99425561878461,
+        "mlx_peak_bytes": 3812340320
+      },
+      "source": "model",
+      "plan": {
+        "schema_version": "axiom.plan/1",
+        "operation": "compare",
+        "group_by": "macro_region",
+        "measure": "household_income"
+      },
+      "operation": "compare",
+      "wall_s": 1.09
+    },
+    {
+      "n": 8,
+      "lang": "tr",
+      "kind": "clear_supported",
+      "request": "Tüm sütunların temel istatistiklerini göster.",
+      "status": "awaiting_confirmation",
+      "code": null,
+      "reason": null,
+      "candidate_text": "{\"action\":\"PLAN\",\"columns\":[\"c1\",\"c2\",\"c3\",\"c4\",\"c5\",\"c6\"],\"operation\":\"inspect\",\"version\":\"axiom.candidate/1\"}",
+      "metrics": {
+        "elapsed_ms": 1358.2,
+        "prompt_tokens": 394,
+        "generation_tokens": 39,
+        "finish_reason": "stop",
+        "generation_tps": 33.7513610169386,
+        "mlx_peak_bytes": 3818799200
+      },
+      "source": "model",
+      "plan": {
+        "schema_version": "axiom.plan/1",
+        "operation": "inspect",
+        "columns": [
+          "region_id",
+          "macro_region",
+          "gdp_per_capita",
+          "unemployment_rate",
+          "education_years",
+          "household_income"
+        ]
+      },
+      "operation": "inspect",
+      "wall_s": 1.36
+    }
+  ],
+  "hello_ax01": {
+    "state": "installed",
+    "reason": "installed"
+  },
+  "dataset": {
+    "n_rows": 150,
+    "raw_sha256": "4f39a4f3cac2395df392ad93d56e59ecda3fc49636dde736c0f0aa9f946fd4ad",
+    "name": "synthetic_regions.csv"
+  },
+  "load_wall_s": 18.5,
+  "status_after_load": {
+    "state": "ready",
+    "phase": null,
+    "reason": null,
+    "error": null,
+    "pack": {
+      "pack_id": "ax01-tr04-qwen3-1.7b",
+      "pack_version": "0.1.0",
+      "display_name": "AX-01 (EXP-TR04 exploratory adapter on Qwen3-1.7B)",
+      "note": "exploratory: task accuracy unmeasured, not human-validated, not deployment-ready",
+      "model": {
+        "repo_id": "Qwen/Qwen3-1.7B",
+        "revision": "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
+        "dtype": "bfloat16"
+      },
+      "adapter": {
+        "sha256": "233de39937a249874791bb3936ce3317df9525f9e3d5e0317f86b9f4e0ec15ec",
+        "config_sha256": "f3aaa07b59a559189cbcd2af64f90ade46560fc6787eb21a63c9e54282ce3541",
+        "tensors": 32,
+        "parameters": 458752
+      },
+      "runtime": {
+        "python": "3.12",
+        "packages": {
+          "mlx": "0.32.4",
+          "mlx-lm": "0.32.2"
+        }
+      },
+      "prompt": {
+        "version": "axiom.prompt/1",
+        "system_sha256": "059f7856c3da19035a97a571530a623b8fb8cf502f8eaf4bf01eae4381fcf146",
+        "enable_thinking": false
+      },
+      "decoding": {
+        "sampler": "greedy",
+        "max_new_tokens": 256,
+        "stop_token_ids": [
+          151643,
+          151645
+        ]
+      }
+    },
+    "protocol": "axiom.ax01-worker/1",
+    "worker": {
+      "python": "3.12.16",
+      "mlx": "0.32.4",
+      "mlx-lm": "0.32.2",
+      "offline": {
+        "HF_HUB_OFFLINE": "1",
+        "TRANSFORMERS_OFFLINE": "1"
+      },
+      "network_guard": true
+    },
+    "limits": {
+      "mlx_peak_gb": 10.0,
+      "rss_gb": 11.0,
+      "swap_growth_gb": 2.0,
+      "request_timeout_s": 45.0,
+      "max_new_tokens": 256
+    },
+    "last_load": {
+      "seconds": 1.041,
+      "wall_seconds": 8.448,
+      "mlx_active_bytes": 3442984968,
+      "mlx_peak_bytes": 3442984968,
+      "rss_gb": 1.1554816,
+      "swap_used_gb": 0.00244,
+      "swap_baseline_gb": 0.00244,
+      "adapter": {
+        "tensors": 32,
+        "parameters": 458752,
+        "all_finite": true,
+        "loaded_equals_saved": true
+      },
+      "stop_token_ids": [
+        151643,
+        151645
+      ],
+      "baseline_swap_gb": 0.00244
+    },
+    "last_request": null,
+    "requests_made": 0,
+    "monitor": {
+      "samples": 9,
+      "peak_rss_gb": 1.21,
+      "last": {
+        "t": 1795957311.4845052,
+        "rss_gb": 1.209827328,
+        "swap_used_gb": 0.00244,
+        "pressure_level": 2,
+        "thermal_throttled": false
+      }
+    },
+    "states": [
+      "unsupported",
+      "not_installed",
+      "installed",
+      "installing",
+      "verifying",
+      "loading",
+      "ready",
+      "busy",
+      "unloading",
+      "error"
+    ]
+  },
+  "network_sockets": [
+    "none"
+  ],
+  "status_after_requests": {
+    "state": "ready",
+    "phase": null,
+    "reason": null,
+    "error": null,
+    "pack": {
+      "pack_id": "ax01-tr04-qwen3-1.7b",
+      "pack_version": "0.1.0",
+      "display_name": "AX-01 (EXP-TR04 exploratory adapter on Qwen3-1.7B)",
+      "note": "exploratory: task accuracy unmeasured, not human-validated, not deployment-ready",
+      "model": {
+        "repo_id": "Qwen/Qwen3-1.7B",
+        "revision": "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
+        "dtype": "bfloat16"
+      },
+      "adapter": {
+        "sha256": "233de39937a249874791bb3936ce3317df9525f9e3d5e0317f86b9f4e0ec15ec",
+        "config_sha256": "f3aaa07b59a559189cbcd2af64f90ade46560fc6787eb21a63c9e54282ce3541",
+        "tensors": 32,
+        "parameters": 458752
+      },
+      "runtime": {
+        "python": "3.12",
+        "packages": {
+          "mlx": "0.32.4",
+          "mlx-lm": "0.32.2"
+        }
+      },
+      "prompt": {
+        "version": "axiom.prompt/1",
+        "system_sha256": "059f7856c3da19035a97a571530a623b8fb8cf502f8eaf4bf01eae4381fcf146",
+        "enable_thinking": false
+      },
+      "decoding": {
+        "sampler": "greedy",
+        "max_new_tokens": 256,
+        "stop_token_ids": [
+          151643,
+          151645
+        ]
+      }
+    },
+    "protocol": "axiom.ax01-worker/1",
+    "worker": {
+      "python": "3.12.16",
+      "mlx": "0.32.4",
+      "mlx-lm": "0.32.2",
+      "offline": {
+        "HF_HUB_OFFLINE": "1",
+        "TRANSFORMERS_OFFLINE": "1"
+      },
+      "network_guard": true
+    },
+    "limits": {
+      "mlx_peak_gb": 10.0,
+      "rss_gb": 11.0,
+      "swap_growth_gb": 2.0,
+      "request_timeout_s": 45.0,
+      "max_new_tokens": 256
+    },
+    "last_load": {
+      "seconds": 1.041,
+      "wall_seconds": 8.448,
+      "mlx_active_bytes": 3442984968,
+      "mlx_peak_bytes": 3442984968,
+      "rss_gb": 1.1554816,
+      "swap_used_gb": 0.00244,
+      "swap_baseline_gb": 0.00244,
+      "adapter": {
+        "tensors": 32,
+        "parameters": 458752,
+        "all_finite": true,
+        "loaded_equals_saved": true
+      },
+      "stop_token_ids": [
+        151643,
+        151645
+      ],
+      "baseline_swap_gb": 0.00244
+    },
+    "last_request": {
+      "status": "ok",
+      "wall_ms": 1359.1,
+      "elapsed_ms": 1358.2,
+      "prompt_tokens": 394,
+      "generation_tokens": 39,
+      "finish_reason": "stop",
+      "generation_tps": 33.7513610169386,
+      "mlx_peak_bytes": 3818799200,
+      "mlx_active_bytes": 3443296264,
+      "rss_peak_gb": 1.21
+    },
+    "requests_made": 8,
+    "monitor": {
+      "samples": 18,
+      "peak_rss_gb": 1.21,
+      "last": {
+        "t": 1795957320.781655,
+        "rss_gb": 1.153024,
+        "swap_used_gb": 0.00244,
+        "pressure_level": 2,
+        "thermal_throttled": false
+      }
+    },
+    "states": [
+      "unsupported",
+      "not_installed",
+      "installed",
+      "installing",
+      "verifying",
+      "loading",
+      "ready",
+      "busy",
+      "unloading",
+      "error"
+    ]
+  },
+  "unload": {
+    "unloaded": true,
+    "mlx_active_bytes": 8,
+    "mlx_peak_bytes": 3818799200,
+    "status": {
+      "state": "installed",
+      "phase": null,
+      "reason": null,
+      "error": null,
+      "pack": {
+        "pack_id": "ax01-tr04-qwen3-1.7b",
+        "pack_version": "0.1.0",
+        "display_name": "AX-01 (EXP-TR04 exploratory adapter on Qwen3-1.7B)",
+        "note": "exploratory: task accuracy unmeasured, not human-validated, not deployment-ready",
+        "model": {
+          "repo_id": "Qwen/Qwen3-1.7B",
+          "revision": "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
+          "dtype": "bfloat16"
+        },
+        "adapter": {
+          "sha256": "233de39937a249874791bb3936ce3317df9525f9e3d5e0317f86b9f4e0ec15ec",
+          "config_sha256": "f3aaa07b59a559189cbcd2af64f90ade46560fc6787eb21a63c9e54282ce3541",
+          "tensors": 32,
+          "parameters": 458752
+        },
+        "runtime": {
+          "python": "3.12",
+          "packages": {
+            "mlx": "0.32.4",
+            "mlx-lm": "0.32.2"
+          }
+        },
+        "prompt": {
+          "version": "axiom.prompt/1",
+          "system_sha256": "059f7856c3da19035a97a571530a623b8fb8cf502f8eaf4bf01eae4381fcf146",
+          "enable_thinking": false
+        },
+        "decoding": {
+          "sampler": "greedy",
+          "max_new_tokens": 256,
+          "stop_token_ids": [
+            151643,
+            151645
+          ]
+        }
+      },
+      "protocol": "axiom.ax01-worker/1",
+      "worker": null,
+      "limits": {
+        "mlx_peak_gb": 10.0,
+        "rss_gb": 11.0,
+        "swap_growth_gb": 2.0,
+        "request_timeout_s": 45.0,
+        "max_new_tokens": 256
+      },
+      "last_load": {
+        "seconds": 1.041,
+        "wall_seconds": 8.448,
+        "mlx_active_bytes": 3442984968,
+        "mlx_peak_bytes": 3442984968,
+        "rss_gb": 1.1554816,
+        "swap_used_gb": 0.00244,
+        "swap_baseline_gb": 0.00244,
+        "adapter": {
+          "tensors": 32,
+          "parameters": 458752,
+          "all_finite": true,
+          "loaded_equals_saved": true
+        },
+        "stop_token_ids": [
+          151643,
+          151645
+        ],
+        "baseline_swap_gb": 0.00244
+      },
+      "last_request": {
+        "status": "ok",
+        "wall_ms": 1359.1,
+        "elapsed_ms": 1358.2,
+        "prompt_tokens": 394,
+        "generation_tokens": 39,
+        "finish_reason": "stop",
+        "generation_tps": 33.7513610169386,
+        "mlx_peak_bytes": 3818799200,
+        "mlx_active_bytes": 3443296264,
+        "rss_peak_gb": 1.21
+      },
+      "requests_made": 8,
+      "monitor": null,
+      "states": [
+        "unsupported",
+        "not_installed",
+        "installed",
+        "installing",
+        "verifying",
+        "loading",
+        "ready",
+        "busy",
+        "unloading",
+        "error"
+      ]
+    }
+  },
+  "unload_wall_s": 0.11,
+  "analyses_executed": 0
+}

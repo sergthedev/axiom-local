@@ -46,6 +46,7 @@ export function createDevBridge(): Bridge | null {
       return path ? request<Granted | null>("grant", { path }) : request<Granted | null>("sample");
     },
     pickSave: (name) => request<Granted | null>("grant_save", { name }),
+    pickPackFolder: async () => null, // the development bridge has no native dialog
     grantSample: () => request<Granted | null>("sample"),
     status: () => request<ShellStatus>("status"),
     restart: () => request<ShellStatus>("restart"),

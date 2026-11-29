@@ -1,114 +1,199 @@
-import { useEffect, useId, useRef, useState } from "react";
-import { MARK } from "../brand/geometry";
-import { TitaniumDefs } from "../components/Mark";
+import { useEffect, useRef, useState } from "react";
+import { attachVideoProbe, mark, snapshotVideo } from "../perf/frameProbe";
+import finalStill from "./assets/intro-final.png";
+import firstStill from "./assets/intro-first.png";
+import { preloadIntroVideo, releaseIntroVideo } from "./preload";
 import "../styles/intro.css";
 
 /**
- * The AXIOM signature intro: one shot per launch, about 2 s, pure SVG and CSS.
+ * The AXIOM signature intro: the owner-approved Obsidian V2 / Material Study 02 animation, pre-rendered.
  *
- * Timeline (ms): 0-180 near-black with stationary grain; 180-850 a soft curved light sweep rises
- * from below-left to above-right behind the logo plane and leaves a subdued motionless arc;
- * 620-1350 the two locked mark pieces arrive separately (lower-left, upper-right) and land on their
- * exact original coordinates; 1350-1700 the wordmark appears after assembly; 1700-2050 hand-off to
- * the workspace. No progress bar, status text, loop or flash. Any key or click skips it; reduced
- * motion shows the final composition briefly. Timers and listeners are removed on unmount.
- * Choreography and finish are proposed art direction pending owner review; the geometry is locked.
+ * The animation source is docs/studio/intro-reference.html (the approved preview, unchanged). It is rendered
+ * frame by frame offline and encoded to a local 2880 x 1440, 60 fps H.264 file that the system decodes in
+ * hardware (studio/intro-source rebuilds it). Nothing is drawn, blurred or animated in the page while it plays.
+ *
+ * Timeline (s): 0-3.05 the approved choreography (curved horizon light, two mark pieces, AXIOM, slogan), 3.05-3.40
+ * a hold of the final composition baked into the video, then a 350 ms cross-fade to the workspace. The workspace
+ * mounts at 3.05 s (during the hold). It plays once; any key or click skips it; reduced motion shows the exact
+ * final composition (a still of the last frame) briefly; if the video cannot start or end, the same still is
+ * shown and the app continues, never the old intro. Listeners, timers and the media element are released on unmount.
  */
-export const INTRO_LEAVE_MS = 1700;
-export const INTRO_DONE_MS = 2050;
+export const INTRO_SETTLED_S = 3.05;
+export const INTRO_VIDEO_S = 3.4;
+export const INTRO_FADE_MS = 350;
+export const INTRO_SETTLED_MS = INTRO_SETTLED_S * 1000;
+export const INTRO_LEAVE_MS = INTRO_VIDEO_S * 1000;
+export const INTRO_DONE_MS = INTRO_LEAVE_MS + INTRO_FADE_MS;
+/** Bounded watchdogs: the video must start within START_WATCHDOG_MS and end within the nominal length + slack. */
+export const START_WATCHDOG_MS = 2500;
+export const END_SLACK_MS = 2000;
 const REDUCED_LEAVE_MS = 550;
 const REDUCED_DONE_MS = 750;
+const SKIP_DONE_MS = 180;
 
-export function Intro({ onDone, freezeAtMs }: { onDone: () => void; freezeAtMs?: number }) {
-  const id = useId().replace(/:/g, "");
+export function Intro({
+  onDone,
+  onSettled,
+  freezeAtMs,
+}: {
+  onDone: () => void;
+  onSettled?: () => void;
+  freezeAtMs?: number;
+}) {
+  // Reduced motion is read once: the final composition is the first (and only) thing shown.
+  const [reduced] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const [leaving, setLeaving] = useState(false);
+  const [still, setStill] = useState(reduced);
+  const video = useRef<HTMLVideoElement>(null);
   const finished = useRef(false);
+  const settled = useRef(false);
   const doneRef = useRef(onDone);
+  const settledRef = useRef(onSettled);
   useEffect(() => {
     doneRef.current = onDone;
-  }, [onDone]);
+    settledRef.current = onSettled;
+  }, [onDone, onSettled]);
 
-  // Evidence aid (`?introAt=<ms>`): hold the real intro at one instant of its timeline.
   useEffect(() => {
-    if (freezeAtMs === undefined) return;
-    const rootEl = document.querySelector(".intro");
-    const frame = window.requestAnimationFrame(() => {
-      for (const a of document.getAnimations()) {
-        const target = (a.effect as KeyframeEffect | null)?.target;
-        if (target && rootEl?.contains(target)) {
-          a.pause();
-          a.currentTime = freezeAtMs;
-        }
+    mark("intro_start");
+  }, []);
+
+  useEffect(() => {
+    const el = video.current;
+    const timers: number[] = [];
+    const later = (fn: () => void, ms: number) => {
+      timers.push(window.setTimeout(fn, ms));
+    };
+    const settle = () => {
+      if (!settled.current) {
+        settled.current = true;
+        settledRef.current?.();
       }
-      if (freezeAtMs >= INTRO_LEAVE_MS) rootEl?.classList.add("leaving");
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [freezeAtMs]);
-
-  useEffect(() => {
-    if (freezeAtMs !== undefined) return;
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    };
     const finish = () => {
       if (!finished.current) {
         finished.current = true;
+        mark("intro_done");
         doneRef.current();
       }
     };
-    const timers = [
-      window.setTimeout(() => setLeaving(true), reduced ? REDUCED_LEAVE_MS : INTRO_LEAVE_MS),
-      window.setTimeout(finish, reduced ? REDUCED_DONE_MS : INTRO_DONE_MS),
-    ];
-    const skip = () => {
+    const leave = (doneAfterMs: number) => {
+      settle();
+      mark("intro_leaving");
       setLeaving(true);
-      timers.push(window.setTimeout(finish, 180));
+      later(finish, doneAfterMs);
+    };
+
+    // Evidence aid (`?introAt=<ms>`): hold the real video at one instant of its timeline.
+    if (freezeAtMs !== undefined) {
+      settle();
+      if (el) {
+        const seek = () => {
+          el.pause();
+          el.currentTime = freezeAtMs / 1000;
+        };
+        el.addEventListener("loadedmetadata", seek, { once: true });
+        preloadIntroVideo().then((url) => {
+          el.src = url;
+        }, () => undefined);
+        if (freezeAtMs >= INTRO_LEAVE_MS) later(() => setLeaving(true), 0);
+      }
+      return () => timers.forEach((t) => window.clearTimeout(t));
+    }
+
+    // Reduced motion: no video at all, the exact final composition for a moment.
+    if (reduced || !el) {
+      settle();
+      later(() => leave(REDUCED_DONE_MS - REDUCED_LEAVE_MS), REDUCED_LEAVE_MS);
+      return () => timers.forEach((t) => window.clearTimeout(t));
+    }
+
+    let started = false;
+    const fallback = (why: string) => {
+      if (finished.current) return;
+      mark(`intro_fallback_${why}`);
+      el.pause();
+      setStill(true); // the matching final composition, then the app: never another animation
+      leave(INTRO_FADE_MS + 250);
+    };
+    const onPlaying = () => {
+      if (!started) {
+        started = true;
+        mark("intro_video_playing");
+      }
+    };
+    const onTime = () => {
+      if (el.currentTime >= INTRO_SETTLED_S) settle();
+    };
+    const onEnded = () => {
+      snapshotVideo();
+      leave(INTRO_FADE_MS);
+    };
+    const onError = () => fallback("error");
+    el.addEventListener("playing", onPlaying);
+    el.addEventListener("timeupdate", onTime);
+    el.addEventListener("ended", onEnded);
+    el.addEventListener("error", onError);
+    attachVideoProbe(el);
+    later(() => {
+      if (!started) fallback("no_start");
+    }, START_WATCHDOG_MS);
+    later(() => {
+      if (!finished.current && !el.ended) fallback("no_end");
+    }, START_WATCHDOG_MS + INTRO_LEAVE_MS + END_SLACK_MS);
+
+    // The bundled file is read into memory once (started at page load) and played from a blob URL.
+    let cancelled = false;
+    preloadIntroVideo().then(
+      (url) => {
+        if (cancelled || finished.current) return;
+        el.src = url;
+        const play = el.play();
+        if (play) play.catch(() => fallback("play_rejected"));
+      },
+      () => {
+        if (!cancelled) fallback("load_failed");
+      },
+    );
+
+    const skip = () => {
+      el.pause();
+      leave(SKIP_DONE_MS);
     };
     window.addEventListener("keydown", skip, { once: true });
     window.addEventListener("pointerdown", skip, { once: true });
     return () => {
+      cancelled = true;
       timers.forEach((t) => window.clearTimeout(t));
       window.removeEventListener("keydown", skip);
       window.removeEventListener("pointerdown", skip);
+      el.removeEventListener("playing", onPlaying);
+      el.removeEventListener("timeupdate", onTime);
+      el.removeEventListener("ended", onEnded);
+      el.removeEventListener("error", onError);
+      snapshotVideo();
+      el.pause();
+      el.removeAttribute("src");
+      el.load(); // release the decoder
+      releaseIntroVideo();
     };
-  }, [freezeAtMs]);
+  }, [freezeAtMs, reduced]);
 
-  const [lower, upper] = MARK.pieces;
-  const arc = "M -160 760 C 420 700 980 380 1760 40";
   return (
     <div className={`intro ${leaving ? "leaving" : ""}`} aria-hidden="true" data-testid="intro">
-      <div className="intro-grain" />
-      <svg className="intro-beam" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" focusable="false">
-        <defs>
-          <linearGradient id={`g${id}`} gradientUnits="userSpaceOnUse" x1="0" y1="760" x2="1600" y2="40">
-            <stop offset="0" stopColor="#9fb9df" stopOpacity="0" />
-            <stop offset="0.5" stopColor="#c9d6e8" stopOpacity="0.85" />
-            <stop offset="0.82" stopColor="#eef3fb" stopOpacity="1" />
-            <stop offset="1" stopColor="#9fb9df" stopOpacity="0" />
-          </linearGradient>
-          <filter id={`w${id}`} x="-10%" y="-30%" width="120%" height="160%"><feGaussianBlur stdDeviation="22" /></filter>
-          <filter id={`m${id}`} x="-10%" y="-30%" width="120%" height="160%"><feGaussianBlur stdDeviation="7" /></filter>
-          <filter id={`s${id}`} x="-10%" y="-30%" width="120%" height="160%"><feGaussianBlur stdDeviation="1.6" /></filter>
-        </defs>
-        <path className="arc arc-haze" pathLength="1" d={arc} stroke="#7f9cc4" filter={`url(#w${id})`} />
-        <path className="arc arc-glow" pathLength="1" d={arc} stroke={`url(#g${id})`} filter={`url(#m${id})`} />
-        <path className="arc arc-trail" pathLength="1" d={arc} stroke={`url(#g${id})`} filter={`url(#s${id})`} />
-        <path className="arc arc-head" pathLength="1" d={arc} stroke="#f4f8ff" filter={`url(#s${id})`} />
-      </svg>
-      <div className="intro-lockup">
-        <svg className="intro-mark" viewBox={MARK.viewBox} focusable="false">
-          <TitaniumDefs id={id} />
-          <g className="piece piece-lower">
-            <path d={lower} fill={`url(#ti${id})`} />
-            <path d={lower} fill={`url(#sh${id})`} />
-            <path d={lower} fill="#fff" filter={`url(#gr${id})`} opacity="0.35" />
-          </g>
-          <g className="piece piece-upper">
-            <path d={upper} fill={`url(#ti${id})`} />
-            <path d={upper} fill={`url(#sh${id})`} />
-            <path d={upper} fill="#fff" filter={`url(#gr${id})`} opacity="0.35" />
-          </g>
-        </svg>
-        <div className="intro-word">AXIOM</div>
-      </div>
+      <video
+        ref={video}
+        className="intro-video"
+        poster={firstStill}
+        muted
+        playsInline
+        autoPlay
+        preload="auto"
+        disablePictureInPicture
+        disableRemotePlayback
+        tabIndex={-1}
+      />
+      <img className={`intro-still ${still ? "on" : ""}`} src={finalStill} alt="" draggable={false} />
     </div>
   );
 }

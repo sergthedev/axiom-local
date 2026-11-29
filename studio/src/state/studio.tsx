@@ -19,7 +19,10 @@ import type {
   Settings,
   ShellStatus,
 } from "../bridge/types";
+import { ALLOWED_OPS } from "../bridge/ops";
 import { maybeTranslate, translate, type MessageKey } from "../i18n";
+
+export const EXPECTED_PROTOCOL = "axiom.studio/1";
 
 export type Screen = "overview" | "dataset" | "builder" | "results" | "passports" | "settings";
 export type Mode = "manual" | "rules" | "ax01";
@@ -129,6 +132,14 @@ export interface StudioApi {
   selectColumn: (name: string | null) => void;
   propose: (plan: PlanInput) => Promise<void>;
   proposeRules: (text: string) => Promise<void>;
+  /** AX-01: install a pack (folder chosen in a native dialog), load, unload, remove, ask, cancel. */
+  ax01Install: () => Promise<void>;
+  ax01Remove: () => Promise<void>;
+  ax01Load: () => Promise<void>;
+  ax01Unload: () => Promise<void>;
+  ax01Refresh: () => Promise<void>;
+  proposeAx01: (text: string) => Promise<void>;
+  cancelAx01: () => Promise<void>;
   discardPlan: () => Promise<void>;
   editPlan: () => void;
   runPlan: (event?: { isTrusted?: boolean }) => Promise<void>;
@@ -210,6 +221,16 @@ export function StudioProvider({ bridge, children }: { bridge: Bridge; children:
       const shell = await bridge.status().catch(() => null);
       dispatch({ engine: shell && shell.state === "starting" ? "starting" : "failed", shell });
       return false;
+    }
+    // Versioned handshake: refuse a service that does not speak what this interface needs.
+    const supported = hello.protocol === EXPECTED_PROTOCOL && ALLOWED_OPS.every((op) => hello.capabilities?.operations.includes(op));
+    if (!supported) {
+      dispatch((s) => ({
+        hello,
+        engine: "failed",
+        notices: [...s.notices.slice(-3), { id: ++noticeSeq, tone: "error", text: translate(s.settings.language, "err.incompatible_service") }],
+      }));
+      return true; // answered, but not usable: do not keep retrying
     }
     dispatch({ hello, settings: hello.settings, persistent: hello.persistence.available, engine: "ready" });
     const [list, ax01] = await Promise.all([
@@ -431,6 +452,66 @@ export function StudioProvider({ bridge, children }: { bridge: Bridge; children:
     [ask, applyReview],
   );
 
+  /* ------------------------------------------------------------------ AX-01 (optional local model) */
+
+  const ax01Refresh = useCallback(async () => {
+    const status = await ask<Ax01Status>("ax01_status", {}, undefined, true);
+    if (status) dispatch({ ax01: status });
+  }, [ask]);
+
+  /** A model operation: it can take many seconds, so the status is polled meanwhile (real state, no guess). */
+  const withAx01Poll = useCallback(
+    async <T,>(work: () => Promise<T>): Promise<T> => {
+      const timer = window.setInterval(() => void ax01Refresh(), 1000);
+      try {
+        return await work();
+      } finally {
+        window.clearInterval(timer);
+        await ax01Refresh();
+      }
+    },
+    [ax01Refresh],
+  );
+
+  const ax01Install = useCallback(async () => {
+    const grant = await bridge.pickPackFolder();
+    if (!grant) return;
+    await withAx01Poll(() => ask<{ installed: boolean }>("ax01_install", {}, grant.file_id));
+  }, [bridge, ask, withAx01Poll]);
+  const ax01Remove = useCallback(async () => {
+    await ask("ax01_remove");
+    await ax01Refresh();
+  }, [ask, ax01Refresh]);
+  const ax01Load = useCallback(async () => {
+    // an error reply is shown as a notice; the panel shows the service's own error state either way
+    await withAx01Poll(() => ask("ax01_load"));
+  }, [ask, withAx01Poll]);
+  const ax01Unload = useCallback(async () => {
+    await withAx01Poll(() => ask("ax01_unload"));
+  }, [ask, withAx01Poll]);
+
+  const proposeAx01 = useCallback(
+    async (text: string) => {
+      const s = stateRef.current;
+      if (!s.activeId) return;
+      dispatch({ reviewing: true });
+      const review = await withAx01Poll(() => ask<Review>("ax01_propose", { dataset_id: s.activeId!, request: text }));
+      if (!review) {
+        dispatch({ reviewing: false });
+        return;
+      }
+      if (review.status === "cancelled") {
+        dispatch({ reviewing: false, review: null });
+        return;
+      }
+      applyReview(review, { operation: "inspect", columns: [] }, "ax01", s.activeId);
+    },
+    [ask, applyReview, withAx01Poll],
+  );
+  const cancelAx01 = useCallback(async () => {
+    await ask("ax01_cancel", {}, undefined, true);
+  }, [ask]);
+
   const discardPlan = useCallback(async () => {
     const s = stateRef.current;
     const token = s.review?.review.confirmation?.token;
@@ -564,12 +645,14 @@ export function StudioProvider({ bridge, children }: { bridge: Bridge; children:
     () => ({
       state, bridge, t, describeFailure, go, openCsv, openSample, importGrant, updateDraft, cancelImport,
       confirmImport, activateDataset, closeDataset, selectColumn, propose, proposeRules, discardPlan, editPlan,
+      ax01Install, ax01Remove, ax01Load, ax01Unload, ax01Refresh, proposeAx01, cancelAx01,
       runPlan, createPassport, replayPassport, exportArtifact, openRecent, openSavedPassport, setSettings,
       restartEngine, dismissNotice, notify, loadEngineStatus, setCurrent,
     }),
     [
       state, bridge, t, describeFailure, go, openCsv, openSample, importGrant, updateDraft, cancelImport,
       confirmImport, activateDataset, closeDataset, selectColumn, propose, proposeRules, discardPlan, editPlan,
+      ax01Install, ax01Remove, ax01Load, ax01Unload, ax01Refresh, proposeAx01, cancelAx01,
       runPlan, createPassport, replayPassport, exportArtifact, openRecent, openSavedPassport, setSettings,
       restartEngine, dismissNotice, notify, loadEngineStatus, setCurrent,
     ],

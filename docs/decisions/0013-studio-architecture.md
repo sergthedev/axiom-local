@@ -79,3 +79,7 @@ inspector, tree navigation, editorial overview, import sheet with inline errors,
 audit-document passport, ordered settings) without changing the bridge, the Guard flow or any engine behaviour.
 Details and the locked/proposed distinction: [docs/studio/DESIGN_LOCK.md](../studio/DESIGN_LOCK.md). Still proposed:
 wordmark font, finish, timing and all styling; pending the owner's visual review.
+
+## Revision 2 (2026-11-29, STUDIO-002)
+
+Item 11 (AX-01 interface only), the development-launch-only limitation and the intro implementation are superseded by [ADR 0014](0014-studio-packaging-ax01-integration-and-update-contract.md). The bridge, the Guard flow and every engine behaviour are unchanged.

@@ -1,10 +1,12 @@
-# AXIOM Studio (STUDIO-001, first slice)
+# AXIOM Studio (STUDIO-001 first slice, STUDIO-002 integration)
 
 A desktop interface for the deterministic Core and the Guard: open a CSV, review the schema, build a plan, review
-the exact Guard preview, confirm once, see the engine's result, create a passport. **Development launch only.**
-No distributable build, no signing, no Windows runtime and no AX-01 model exist. Rationale: [ADR 0013](../decisions/0013-studio-architecture.md).
+the exact Guard preview, confirm once, see the engine's result, create a passport. STUDIO-002 adds a standalone macOS
+app (local, ad-hoc signed, not notarized) and an optional local AX-01 worker. No Windows runtime exists. Rationale:
+[ADR 0013](../decisions/0013-studio-architecture.md), [ADR 0014](../decisions/0014-studio-packaging-ax01-integration-and-update-contract.md).
+Build, install and update: [BUILD_AND_UPDATE.md](BUILD_AND_UPDATE.md).
 
-## Run it (macOS, Apple Silicon)
+## Run it from source (development; the packaged app needs none of this)
 
 Prerequisites: Python 3.12 + [uv](https://docs.astral.sh/uv/), Node 22+, Rust (`brew install rustup && rustup default stable`).
 
@@ -23,7 +25,7 @@ Browser-only iteration against the same engine (development bridge, not the desk
 ```bash
 uv run pytest && uv run ruff check . && uv run ruff format --check .   # Core + Studio service
 cd studio && npm run lint && npm run typecheck && npm test && npm run build
-cd studio/src-tauri && cargo test
+cd studio/src-tauri && cargo test --locked
 cd studio && npm run evidence                                        # regenerate documentation screenshots
 ```
 
@@ -31,7 +33,7 @@ cd studio && npm run evidence                                        # regenerat
 
 | Area | Status |
 |------|--------|
-| Signature intro (SVG/CSS, ~2 s, skippable, reduced motion) | implemented |
+| Signature intro (pre-rendered 60 fps video of the approved Obsidian V2 reference, 3.4 s, skippable, reduced motion, still fallback) | implemented; decoder counters measured natively, not visually approved |
 | Shell: tabs, collapsible and resizable navigation and inspector, command palette, status bar, EN/TR, dark/light | implemented |
 | Import: native dialog, drop, explicit schema review, no guessing, structured Core errors | implemented |
 | Dataset explorer: identity hashes, schema, missing counts, paginated preview | implemented |
@@ -39,8 +41,9 @@ cd studio && npm run evidence                                        # regenerat
 | Rules mode through the same Guard | implemented (rule baseline, see ADR) |
 | Results with plots, limitations, JSON export (file hash equals result identity) | implemented |
 | Passport creation, fresh-process replay, saved passports | implemented |
-| AX-01 panel | contract only, "Not connected" |
-| Packaging, Windows, accessibility audit, large-file performance work | not done |
+| AX-01 (optional local model: install pack, explicit load/unload, request through the Guard preview) | implemented; one bounded live session recorded; accuracy unmeasured |
+| Standalone macOS app (arm64, ad-hoc signed) | implemented, launched from a moved copy; not notarized |
+| Windows, notarization, accessibility audit, large-file performance work | not done |
 
 ## Design
 
@@ -48,5 +51,5 @@ The mark geometry is locked to the recovered original; styling is proposed and u
 
 ## Evidence
 
-[docs/evidence/studio-001/](../evidence/studio-001/README.md) and the [before/after comparison](../evidence/studio-001/COMPARISON.md). The screenshots there were captured from the real
+[docs/evidence/studio-002/](../evidence/studio-002/README.md) (native intro measurement, packaging checks, AX-01 live smoke), [docs/evidence/studio-001/](../evidence/studio-001/README.md) and the [before/after comparison](../evidence/studio-001/COMPARISON.md). The screenshots there were captured from the real
 interface and the real engine through the **development bridge in headless Chrome**, not from the Tauri window.

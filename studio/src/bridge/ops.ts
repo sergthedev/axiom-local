@@ -4,6 +4,7 @@ export const ALLOWED_OPS = [
   "list_datasets", "activate_dataset", "close_dataset", "preview_rows", "histogram",
   "propose_plan", "propose_rules", "edit_plan", "cancel_preview", "confirm_run", "get_analysis",
   "plot_data", "create_passport", "replay_passport", "export_artifact", "list_recent",
-  "open_saved", "open_passport", "ax01_status",
+  "open_saved", "open_passport", "ax01_status", "ax01_install", "ax01_remove", "ax01_load",
+  "ax01_unload", "ax01_propose", "ax01_cancel",
 ] as const;
 export type Op = (typeof ALLOWED_OPS)[number];

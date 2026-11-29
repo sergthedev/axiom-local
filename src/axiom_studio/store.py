@@ -13,10 +13,15 @@ import contextlib
 import json
 import os
 import re
+import shutil
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+STORAGE_SCHEMA = "axiom.studio-store/1"
+STORAGE_FILE = "storage.json"
+LEGACY_FILES = ("settings.json", "recent.json")  # the unversioned layout of STUDIO-001 (schema 0)
 MAX_RECENT = 50
 MAX_FILE_BYTES = 64 << 20
 _SHA = re.compile(r"[0-9a-f]{64}", re.ASCII)
@@ -76,12 +81,106 @@ def validate_settings(patch: dict[str, Any]) -> dict[str, Any]:
     return clean
 
 
+def _utc_stamp() -> str:
+    from datetime import UTC, datetime
+
+    return datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+
+
+def _migrate_0_to_1(root: Path) -> None:
+    """Schema 0 (no marker) to 1: the file layout is identical; the version marker is what is new.
+
+    Settings and the recent list are copied to ``backups/<utc>-schema0/`` first (results and
+    passports are content-addressed and immutable, so they are never touched). The marker is
+    written last, atomically:
+    until it exists the data is exactly as it was.
+    """
+    legacy = [name for name in LEGACY_FILES if (root / name).is_file()]
+    if legacy:
+        backup = root / "backups" / f"{_utc_stamp()}-schema0"
+        staging = backup.with_name(backup.name + ".partial")
+        staging.mkdir(parents=True, exist_ok=False)
+        try:
+            for name in legacy:
+                atomic_write(staging / name, (root / name).read_bytes())
+            os.replace(staging, backup)
+        except BaseException:
+            shutil.rmtree(staging, ignore_errors=True)
+            raise
+    _write_marker(root)
+
+
+def _write_marker(root: Path) -> None:
+    body = json.dumps({"schema": STORAGE_SCHEMA}, indent=2).encode("utf-8") + b"\n"
+    atomic_write(root / STORAGE_FILE, body)
+
+
+#: Migrations by the schema they start from. Each one is atomic or leaves the data as it was.
+MIGRATIONS: dict[int, Callable[[Path], None]] = {0: _migrate_0_to_1}
+CURRENT_SCHEMA = 1
+
+
+def detect_schema(root: Path) -> int | str:
+    """The stored schema number, 0 for the unversioned layout, or a string reason when unusable."""
+    marker = root / STORAGE_FILE
+    if not marker.exists():
+        return 0
+    try:
+        data = json.loads(marker.read_bytes()[:MAX_FILE_BYTES])
+    except (OSError, ValueError):
+        return "storage_unreadable"
+    schema = data.get("schema") if isinstance(data, dict) else None
+    if not isinstance(schema, str) or not schema.startswith("axiom.studio-store/"):
+        return "storage_unrecognised"
+    try:
+        return int(schema.rsplit("/", 1)[1])
+    except ValueError:
+        return "storage_unrecognised"
+
+
 class Store:
     def __init__(self, root: str | os.PathLike[str] | None) -> None:
         self.root = Path(root) if root else None
         self._settings = dict(DEFAULT_SETTINGS)
+        #: Set when the data folder cannot be used safely (newer schema, unreadable marker, failed
+        #: migration). Persistence is then off: nothing is read as authoritative or written.
+        self.incompatible: dict[str, Any] | None = None
+        self.migrated_from: int | None = None
+        if self.root is not None:
+            self._open_layout()
         if self.root is not None:
             self._load_settings()
+
+    def _open_layout(self) -> None:
+        assert self.root is not None
+        root = self.root
+        try:
+            root.mkdir(parents=True, exist_ok=True)
+            found = detect_schema(root)
+            if isinstance(found, str):
+                raise StoreError(found, "the storage marker cannot be used")
+            if found > CURRENT_SCHEMA:
+                raise StoreError(
+                    "storage_newer",
+                    f"data folder uses schema {found}; this build supports up to {CURRENT_SCHEMA}",
+                )
+            start = found
+            for step in range(found, CURRENT_SCHEMA):
+                MIGRATIONS[step](root)
+            if start < CURRENT_SCHEMA:
+                self.migrated_from = start
+        except (OSError, StoreError, KeyError) as exc:
+            code = exc.code if isinstance(exc, StoreError) else "storage_migration_failed"
+            self.incompatible = {"code": code, "supported": CURRENT_SCHEMA}
+            self.root = None  # fail safe: no reads or writes against a layout we cannot vouch for
+
+    def storage_info(self) -> dict[str, Any]:
+        return {
+            "schema": STORAGE_SCHEMA,
+            "available": self.available,
+            "migrated_from": self.migrated_from,
+            "incompatible": self.incompatible,
+        }
 
     @property
     def available(self) -> bool:

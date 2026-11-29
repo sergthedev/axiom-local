@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { startTransition, useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { CommandPalette, InspectorPanel, NavPanel, StatusBar, TitleBar } from "./components/Shell";
 import { NoticeStack } from "./components/ui";
 import { Intro } from "./intro/Intro";
@@ -10,6 +10,8 @@ import { ResultsScreen } from "./screens/ResultsScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
 import { useStudio, type Screen } from "./state/studio";
 import { isMac } from "./lib/format";
+import { mark, probeActive } from "./perf/frameProbe";
+import { reportProbe } from "./perf/native";
 import { useWidth } from "./lib/useWidth";
 
 const SCREENS: Record<Screen, () => React.JSX.Element> = {
@@ -44,11 +46,30 @@ export function App({ skipIntro = false, introFreezeMs }: { skipIntro?: boolean;
   const api = useStudio();
   const { state, go, openCsv, setSettings, t } = api;
   const [intro, setIntro] = useState(!skipIntro);
+  // The heavy workspace mounts only once the intro's mark has landed (the rest of the intro is compositor-only).
+  const [workspace, setWorkspace] = useState(skipIntro);
   const [palette, setPalette] = useState(false);
   const [drawer, setDrawer] = useState(false);
   const width = useWidth();
   useTheme();
-  const finishIntro = useCallback(() => setIntro(false), []);
+  const settleIntro = useCallback(() => {
+    mark("workspace_requested");
+    startTransition(() => setWorkspace(true));
+  }, []);
+  useLayoutEffect(() => {
+    if (!workspace) return;
+    mark("workspace_committed");
+    const raf = window.requestAnimationFrame(() => mark("workspace_first_frame"));
+    return () => window.cancelAnimationFrame(raf);
+  }, [workspace]);
+  const finishIntro = useCallback(() => {
+    setWorkspace(true);
+    setIntro(false);
+    if (probeActive()) window.setTimeout(() => void reportProbe(), 1500);
+  }, []);
+  useEffect(() => {
+    if (state.engine === "ready") mark("engine_ready");
+  }, [state.engine]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -72,7 +93,8 @@ export function App({ skipIntro = false, introFreezeMs }: { skipIntro?: boolean;
   const Current = SCREENS[state.screen];
   return (
     <>
-      <div className={`app ${intro ? "" : "app-in"}`} data-screen={state.screen}>
+      {workspace && (
+      <div className="app" data-screen={state.screen}>
         <div className="backdrop" aria-hidden>
           <svg className="arc" viewBox="0 0 1600 900" preserveAspectRatio="none">
             <path d="M -120 1010 C 380 820 1010 330 1720 -80" fill="none" stroke="var(--arc)" strokeWidth="1.5" />
@@ -95,7 +117,8 @@ export function App({ skipIntro = false, introFreezeMs }: { skipIntro?: boolean;
         <NoticeStack />
         <CommandPalette open={palette} onClose={() => setPalette(false)} />
       </div>
-      {intro && <Intro onDone={finishIntro} freezeAtMs={introFreezeMs} />}
+      )}
+      {intro && <Intro onDone={finishIntro} onSettled={settleIntro} freezeAtMs={introFreezeMs} />}
     </>
   );
 }

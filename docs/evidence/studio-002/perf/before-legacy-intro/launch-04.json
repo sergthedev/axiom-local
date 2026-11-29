@@ -1,0 +1,53 @@
+{
+  "intro_intervals_ms": [
+    339,
+    306,
+    354,
+    18,
+    331,
+    278,
+    277
+  ],
+  "intro_window": {
+    "frames": 7,
+    "max_ms": 354,
+    "mean_ms": 271.86,
+    "median_ms": 306,
+    "over_20_ms": 6,
+    "over_33_ms": 6,
+    "over_50_ms": 6,
+    "p95_ms": 354,
+    "p99_ms": 354
+  },
+  "marks": {
+    "engine_ready": 629,
+    "intro_done": 2113,
+    "intro_leaving": 1763,
+    "intro_start": 62,
+    "probe_started": 50
+  },
+  "process_to_page_origin_ms": 232,
+  "reduced_motion": false,
+  "schema": "axiom.studio-perf/1",
+  "user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)",
+  "viewport": {
+    "dpr": 2,
+    "height": 820,
+    "width": 1360
+  },
+  "whole_run": {
+    "frames": 70,
+    "max_ms": 355,
+    "mean_ms": 50.47,
+    "median_ms": 17,
+    "over_20_ms": 8,
+    "over_33_ms": 8,
+    "over_50_ms": 8,
+    "p95_ms": 331,
+    "p99_ms": 355
+  },
+  "launch": {
+    "index": 4,
+    "label": "warm"
+  }
+}
