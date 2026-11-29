@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { Bridge, Unsubscribe } from "./bridge";
-import type { Granted, Reply, ShellStatus } from "./types";
+import type { BuildInfo, Granted, Reply, ShellStatus } from "./types";
 
 const STATUS_EVENT = "axiom://service-status";
 const DROP_EVENT = "axiom://file-dropped";
@@ -29,6 +29,7 @@ export function createTauriBridge(): Bridge {
     pickSave: (suggestedName) => invoke<Granted | null>("pick_save", { suggestedName }),
     pickPackFolder: () => invoke<Granted | null>("pick_pack_folder"),
     grantSample: () => invoke<Granted | null>("grant_sample"),
+    buildInfo: () => invoke<BuildInfo>("build_info").then((b) => (b.available ? b : null)).catch(() => null),
     status: () => invoke<ShellStatus>("service_status"),
     restart: () => invoke<ShellStatus>("service_restart"),
     onStatus: (cb) => subscribe<ShellStatus>(STATUS_EVENT, cb),

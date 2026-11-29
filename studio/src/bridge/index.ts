@@ -18,6 +18,7 @@ export function createBridge(): Bridge {
     pickSave: async () => null,
     pickPackFolder: async () => null,
     grantSample: async () => null,
+    buildInfo: async () => null,
     status: async () => ({ state: "failed", detail: "no_bridge", restarts: 0, last_messages: [] }),
     restart: async () => ({ state: "failed", detail: "no_bridge", restarts: 0, last_messages: [] }),
     onStatus: () => () => undefined,

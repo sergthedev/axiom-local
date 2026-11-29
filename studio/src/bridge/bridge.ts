@@ -1,4 +1,4 @@
-import type { Granted, Reply, ShellStatus } from "./types";
+import type { BuildInfo, Granted, Reply, ShellStatus } from "./types";
 import type { Op } from "./ops";
 
 export type Unsubscribe = () => void;
@@ -12,6 +12,8 @@ export interface Bridge {
   /** Native "choose folder" dialog for an AX-01 model pack; the web view only ever holds an opaque grant. */
   pickPackFolder(): Promise<Granted | null>;
   grantSample(): Promise<Granted | null>;
+  /** The packaged app's build record; null when the bridge has none (development). */
+  buildInfo(): Promise<BuildInfo | null>;
   status(): Promise<ShellStatus>;
   restart(): Promise<ShellStatus>;
   onStatus(cb: (s: ShellStatus) => void): Unsubscribe;

@@ -1,5 +1,6 @@
 import { Ax01Controls } from "./Ax01";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import type { BuildInfo } from "../bridge/types";
 import { Mark } from "../components/Mark";
 import { SubBrand } from "../components/SubBrand";
 import { Badge, KeyValue, Segmented } from "../components/ui";
@@ -24,6 +25,16 @@ export function SettingsScreen() {
   const eng = state.engineStatus;
   // Outside a source checkout (the packaged app) the Core reports "unavailable" markers, not strings.
   const commit = textOrNull(eng?.code?.commit);
+  const [build, setBuild] = useState<BuildInfo | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void bridge.buildInfo().then((b) => {
+      if (!cancelled) setBuild(b);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [bridge]);
   useEffect(() => {
     if (state.engine === "ready") void loadEngineStatus();
   }, [state.engine, loadEngineStatus]);
@@ -80,6 +91,15 @@ export function SettingsScreen() {
             <p className="faint small">{t("app.proposedMark")}</p>
           </div>
         </div>
+        {build && (
+          <KeyValue
+            rows={[
+              [t("settings.build"), <span key="b" className="mono small">{build.app_version} · {(build.source_commit ?? "").slice(0, 12)}{build.source_dirty ? " (+)" : ""} · {build.built_utc}</span>],
+              [t("settings.buildSigning"), <span key="s" className="small">{build.signing}</span>],
+              [t("settings.buildIntro"), <span key="i" className="mono small">{(build.intro_video_sha256 ?? "").slice(0, 16)}…</span>],
+            ]}
+          />
+        )}
         <p className="muted small pad-top">{t("settings.licences")}</p>
         <p className="faint small">{t("settings.devNote")}</p>
       </section>

@@ -1,6 +1,6 @@
 import type { Bridge } from "../bridge";
 import { ALLOWED_OPS, type Op } from "../bridge/ops";
-import type { Granted, Reply, ShellStatus } from "../bridge/types";
+import type { BuildInfo, Granted, Reply, ShellStatus } from "../bridge/types";
 
 /**
  * TEST DOUBLE ONLY. Records calls and returns whatever a test scripts. It exists to test the
@@ -32,6 +32,7 @@ export class FakeBridge implements Bridge {
   }
   pickCsv = async () => this.picked;
   pickSave = async () => ({ file_id: "s1", name: "out.json" });
+  buildInfo = async (): Promise<BuildInfo | null> => null;
   pickPackFolder = async () => ({ file_id: "p1", name: "ax01-pack" });
   grantSample = async () => ({ file_id: "gs", name: "synthetic_regions.csv" });
   status = async (): Promise<ShellStatus> => ({ state: "running", detail: "", restarts: 0, last_messages: [] });

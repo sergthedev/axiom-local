@@ -472,3 +472,16 @@ export interface Granted {
   file_id: string;
   name: string;
 }
+
+/** `Contents/Resources/BUILD.json` of the packaged app (absent in development launches). */
+export interface BuildInfo {
+  available: boolean;
+  app?: string;
+  app_version?: string;
+  built_utc?: string;
+  source_commit?: string;
+  source_dirty?: boolean;
+  architecture?: string;
+  signing?: string;
+  intro_video_sha256?: string;
+}
