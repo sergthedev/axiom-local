@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from _ax01_helpers import fake_factory, make_registry_and_pack, no_sample
+from _ax01_helpers import fake_factory, make_registry_and_pack, no_sample, posix_only
 from axiom_studio.ax01.manifest import (
     PackError,
     installed_pack_dir,
@@ -50,6 +50,7 @@ def test_registry_and_manifest_hold_no_user_path() -> None:
     assert "/Users/" not in text and "/home/" not in text and "C:\\" not in text
 
 
+@posix_only
 def test_a_valid_pack_verifies(tmp_path: Path) -> None:
     reg, pack = make_registry_and_pack(tmp_path)
     report, entry = verify_pack(pack, reg)
@@ -68,6 +69,7 @@ def test_a_valid_pack_verifies(tmp_path: Path) -> None:
         "bad_runtime_tree",
     ],
 )
+@posix_only
 def test_a_damaged_pack_is_refused(tmp_path: Path, damage: str) -> None:
     reg, pack = make_registry_and_pack(tmp_path)
     model = pack / "model"
@@ -91,6 +93,7 @@ def test_a_damaged_pack_is_refused(tmp_path: Path, damage: str) -> None:
     assert err.value.code == "pack_verification_failed"
 
 
+@posix_only
 def test_a_manifest_that_differs_from_the_registry_is_refused(tmp_path: Path) -> None:
     reg, pack = make_registry_and_pack(tmp_path)
     manifest = json.loads((pack / "manifest.json").read_text())
@@ -102,6 +105,7 @@ def test_a_manifest_that_differs_from_the_registry_is_refused(tmp_path: Path) ->
     assert any("decoding differs" in p for p in report.problems)
 
 
+@posix_only
 def test_unknown_pack_version_and_schema_are_refused(tmp_path: Path) -> None:
     reg, pack = make_registry_and_pack(tmp_path)
     manifest = json.loads((pack / "manifest.json").read_text())
@@ -160,6 +164,7 @@ def provider(tmp_path: Path, reg: dict, mode: str = "ok") -> Ax01Provider:
     )
 
 
+@posix_only
 def test_install_copies_verifies_and_records_atomically(tmp_path: Path) -> None:
     reg, pack = make_registry_and_pack(tmp_path)
     p = provider(tmp_path, reg)
@@ -179,6 +184,7 @@ def test_install_copies_verifies_and_records_atomically(tmp_path: Path) -> None:
     assert not list((tmp_path / "data/ax01/packs").glob(".old-*"))
 
 
+@posix_only
 def test_a_pack_that_fails_verification_installs_nothing(tmp_path: Path) -> None:
     reg, pack = make_registry_and_pack(tmp_path)
     (pack / "model" / "config.json").write_bytes(b"fake model config.jsoX")
@@ -193,6 +199,7 @@ def test_a_pack_that_fails_verification_installs_nothing(tmp_path: Path) -> None
     )
 
 
+@posix_only
 def test_remove_deletes_only_the_installed_copy(tmp_path: Path) -> None:
     reg, pack = make_registry_and_pack(tmp_path)
     p = provider(tmp_path, reg)
@@ -202,6 +209,7 @@ def test_remove_deletes_only_the_installed_copy(tmp_path: Path) -> None:
     assert p.remove() == {"removed": False}
 
 
+@posix_only
 def test_a_tampered_installed_copy_is_refused_at_load_time(tmp_path: Path) -> None:
     reg, pack = make_registry_and_pack(tmp_path)
     p = provider(tmp_path, reg)

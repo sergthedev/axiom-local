@@ -10,4 +10,4 @@ histograms) are derived from the loaded dataset and are labelled as such.
 """
 
 PROTOCOL_VERSION = "axiom.studio/1"
-SERVICE_VERSION = "0.1.0"
+SERVICE_VERSION = "0.2.0"

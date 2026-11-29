@@ -504,5 +504,6 @@ export const tr: Dict = {
   "err.constant_feature": "Bir özellik her satırda aynı değere sahip; standartlaştırılamaz.",
   "err.empty_request": "İstediğiniz analizi anlatın.",
   "err.unknown_file": "Bu dosyaya sizin tarafınızdan izin verilmedi.",
+  "err.incompatible_service": "Analiz motoru arayüz protokolünün farklı bir sürümünü konuşuyor. Uygulamayı veya motoru güncelleyin.",
   "err.integrity_mismatch": "Kayıtlı dosya, kayıtlı kimliğiyle eşleşmiyor.",
 };

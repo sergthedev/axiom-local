@@ -68,6 +68,8 @@ pub struct Sidecar {
 pub struct Launch {
     pub python: PathBuf,
     pub data_dir: Option<PathBuf>,
+    /// Bounded, content-free diagnostics of the service (`~/Library/Logs/<identifier>`); None disables it.
+    pub log_dir: Option<PathBuf>,
     pub cwd: PathBuf,
 }
 
@@ -103,18 +105,21 @@ impl Sidecar {
 
     pub fn start(&self, launch: &Launch) {
         self.stop();
-        if !launch.python.is_file() {
+        if launch.python.as_os_str().is_empty() || !launch.python.is_file() {
             self.set_status(State::Failed, "python_not_found");
             return;
         }
         let mut cmd = Command::new(&launch.python);
-        cmd.args(["-I", "-m", "axiom_studio"])
+        // -I: no user site, no PYTHON* variables, no script directory; -B: never write bytecode into the bundle
+        cmd.args(["-I", "-B", "-m", "axiom_studio"])
             .current_dir(&launch.cwd)
             .env_clear()
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        for key in ["PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "USER"] {
+        // A fixed PATH: the service never depends on the launching shell (Finder starts apps with a minimal one).
+        cmd.env("PATH", "/usr/bin:/bin:/usr/sbin:/sbin");
+        for key in ["HOME", "TMPDIR", "LANG", "LC_ALL", "USER"] {
             if let Ok(value) = std::env::var(key) {
                 cmd.env(key, value);
             }
@@ -160,10 +165,13 @@ impl Sidecar {
             }
         });
         let status = self.status.clone();
+        let log_path = launch.log_dir.as_ref().map(|d| d.join("service.log"));
         thread::spawn(move || {
             for line in BufReader::new(stderr.take(1 << 20)).lines().map_while(Result::ok) {
+                let short: String = line.chars().take(200).collect();
+                append_log(log_path.as_deref(), &short);
                 let mut s = status.lock().unwrap();
-                s.last_messages.push(line.chars().take(200).collect());
+                s.last_messages.push(short);
                 let excess = s.last_messages.len().saturating_sub(STDERR_KEEP);
                 s.last_messages.drain(..excess);
             }
@@ -224,6 +232,23 @@ impl Sidecar {
             return error_value("service_unavailable", "the analysis engine is not running");
         }
         rx.recv().unwrap_or_else(|_| error_value("service_exited", "the analysis engine stopped"))
+    }
+}
+
+const LOG_MAX_BYTES: u64 = 256 * 1024;
+
+/// Append one diagnostic line to the service log, rotating once at 256 KiB. Diagnostics are the
+/// service's own stderr lines (codes and types, never data); a failure to log is ignored.
+fn append_log(path: Option<&std::path::Path>, line: &str) {
+    let Some(path) = path else { return };
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    if std::fs::metadata(path).map(|m| m.len() > LOG_MAX_BYTES).unwrap_or(false) {
+        let _ = std::fs::rename(path, path.with_extension("log.1"));
+    }
+    if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+        let _ = writeln!(file, "{line}");
     }
 }
 
@@ -379,9 +404,43 @@ mod tests {
         }
     }
 
+    /// The interpreter under test: `AXIOM_STUDIO_TEST_PYTHON` (for example the runtime inside a built
+    /// .app, to test the packaged path) or the repository's locked virtual environment.
     fn repo_python() -> Option<PathBuf> {
-        let python = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../.venv/bin/python");
+        let python = std::env::var_os("AXIOM_STUDIO_TEST_PYTHON")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../.venv/bin/python"));
         python.is_file().then_some(python)
+    }
+
+    #[test]
+    fn a_missing_or_empty_interpreter_is_reported_and_nothing_else_is_tried() {
+        let sidecar = idle_sidecar();
+        for python in [PathBuf::new(), PathBuf::from("/nonexistent/python3.12")] {
+            let launch = Launch { python, data_dir: None, log_dir: None, cwd: std::env::temp_dir() };
+            sidecar.start(&launch);
+            let status = sidecar.status();
+            assert_eq!(status.state, State::Failed);
+            assert_eq!(status.detail, "python_not_found");
+            assert_eq!(code_of(&sidecar.call("hello", json!({}))), "service_unavailable");
+        }
+    }
+
+    #[test]
+    fn the_service_log_is_bounded_and_rotates_once() {
+        let dir = std::env::temp_dir().join(format!("axiom-log-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let log = dir.join("service.log");
+        append_log(Some(&log), "first line");
+        assert_eq!(std::fs::read_to_string(&log).unwrap(), "first line\n");
+        let filler = "x".repeat(1000);
+        for _ in 0..300 {
+            append_log(Some(&log), &filler);
+        }
+        assert!(log.metadata().unwrap().len() <= LOG_MAX_BYTES + 2000);
+        assert!(log.with_extension("log.1").is_file());
+        append_log(None, "ignored");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// The real bridge: spawn the real Python service and make an actual call through it.
@@ -392,7 +451,7 @@ mod tests {
             return;
         };
         let sidecar = idle_sidecar();
-        let launch = Launch { python, data_dir: None, cwd: std::env::temp_dir() };
+        let launch = Launch { python, data_dir: None, log_dir: None, cwd: std::env::temp_dir() };
         sidecar.start(&launch);
         let hello = sidecar.call("hello", json!({}));
         assert_eq!(hello["ok"], true, "{hello}");

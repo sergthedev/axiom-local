@@ -19,7 +19,10 @@ import type {
   Settings,
   ShellStatus,
 } from "../bridge/types";
+import { ALLOWED_OPS } from "../bridge/ops";
 import { maybeTranslate, translate, type MessageKey } from "../i18n";
+
+export const EXPECTED_PROTOCOL = "axiom.studio/1";
 
 export type Screen = "overview" | "dataset" | "builder" | "results" | "passports" | "settings";
 export type Mode = "manual" | "rules" | "ax01";
@@ -218,6 +221,16 @@ export function StudioProvider({ bridge, children }: { bridge: Bridge; children:
       const shell = await bridge.status().catch(() => null);
       dispatch({ engine: shell && shell.state === "starting" ? "starting" : "failed", shell });
       return false;
+    }
+    // Versioned handshake: refuse a service that does not speak what this interface needs.
+    const supported = hello.protocol === EXPECTED_PROTOCOL && ALLOWED_OPS.every((op) => hello.capabilities?.operations.includes(op));
+    if (!supported) {
+      dispatch((s) => ({
+        hello,
+        engine: "failed",
+        notices: [...s.notices.slice(-3), { id: ++noticeSeq, tone: "error", text: translate(s.settings.language, "err.incompatible_service") }],
+      }));
+      return true; // answered, but not usable: do not keep retrying
     }
     dispatch({ hello, settings: hello.settings, persistent: hello.persistence.available, engine: "ready" });
     const [list, ax01] = await Promise.all([

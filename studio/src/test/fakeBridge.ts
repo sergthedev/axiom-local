@@ -1,5 +1,5 @@
 import type { Bridge } from "../bridge";
-import type { Op } from "../bridge/ops";
+import { ALLOWED_OPS, type Op } from "../bridge/ops";
 import type { Granted, Reply, ShellStatus } from "../bridge/types";
 
 /**
@@ -61,6 +61,7 @@ export const HELLO = {
   plan_policy: "axiom.policy/1",
   plan_schema: "axiom.plan/1",
   persistence: { available: true },
+  capabilities: { schema: "axiom.studio-capabilities/1", operations: [...ALLOWED_OPS], ax01_worker_protocol: "axiom.ax01-worker/1", storage: { schema: "axiom.studio-store/1", available: true, migrated_from: null, incompatible: null }, components: {} },
   modes: { manual: { state: "available" }, rules: { state: "available", version: "axiom.rules/0.1" }, ax01: { state: "not_installed", reason: "not_installed" } },
   limits: { max_bytes: 1, max_rows: 1, max_columns: 1, max_k: 64 },
   settings: { theme: "dark", language: "en", left_collapsed: false, inspector_collapsed: false, left_width: 232, inspector_width: 312 },

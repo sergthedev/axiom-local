@@ -40,14 +40,35 @@ fn error_value(code: &str, message: &str) -> Value {
            "error": {"code": code, "message": message, "type": "ShellError", "details": {}}})
 }
 
-fn resolve_launch(app: &AppHandle) -> Launch {
-    // Development launch: the repository's locked virtual environment (`uv sync --locked`).
+/// The packaged Core runtime: `Contents/Resources/runtime/bin/python3.12` inside this application bundle.
+/// The path is built from the bundle's own resource folder and one fixed relative name; it never depends
+/// on the working directory, the source tree, a shell PATH, uv, npm, cargo or a system Python.
+fn bundled_python(app: &AppHandle) -> Option<PathBuf> {
+    let python = app.path().resource_dir().ok()?.join("runtime").join("bin").join("python3.12");
+    python.is_file().then_some(python)
+}
+
+/// Development launch, compiled into debug builds only: an explicit environment variable or the
+/// repository's locked virtual environment. A release build cannot take this path at all.
+#[cfg(debug_assertions)]
+fn dev_python() -> Option<PathBuf> {
     let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("..");
     let python = std::env::var_os("AXIOM_STUDIO_PYTHON")
         .map(PathBuf::from)
         .unwrap_or_else(|| repo.join(".venv").join("bin").join("python"));
+    python.is_file().then_some(python)
+}
+
+#[cfg(not(debug_assertions))]
+fn dev_python() -> Option<PathBuf> {
+    None
+}
+
+fn resolve_launch(app: &AppHandle) -> Launch {
+    let python = bundled_python(app).or_else(dev_python).unwrap_or_default();
     let data_dir = app.path().app_data_dir().ok();
-    Launch { python, data_dir, cwd: std::env::temp_dir() }
+    let log_dir = app.path().app_log_dir().ok();
+    Launch { python, data_dir, log_dir, cwd: std::env::temp_dir() }
 }
 
 /// Forward one allow-listed operation to the sidecar. File operations take a grant id, never a path.
@@ -166,20 +187,18 @@ async fn pick_save(
     .map_err(|_| "internal bridge error".to_string())
 }
 
-/// Grant the repository's synthetic example dataset (development launch only; a packaged build would
-/// bundle it as a resource). Returns null when the file is not present.
+/// Grant the synthetic example dataset bundled with the application (`Contents/Resources/examples`).
+/// In a debug build the repository copy is used when no bundle exists. Returns null when not present.
 #[tauri::command]
-fn grant_sample(state: State<'_, Arc<AppState>>) -> Option<Granted> {
-    let sample = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("..")
-        .join("..")
-        .join("examples")
-        .join("synthetic_regions.csv")
-        .canonicalize()
-        .ok()?;
-    if !sample.is_file() {
-        return None;
-    }
+fn grant_sample(app: AppHandle, state: State<'_, Arc<AppState>>) -> Option<Granted> {
+    let bundled = app.path().resource_dir().ok().map(|d| d.join("examples").join("synthetic_regions.csv"));
+    #[cfg(debug_assertions)]
+    let fallback = Some(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("..").join("examples").join("synthetic_regions.csv"),
+    );
+    #[cfg(not(debug_assertions))]
+    let fallback: Option<PathBuf> = None;
+    let sample = [bundled, fallback].into_iter().flatten().find(|p| p.is_file())?.canonicalize().ok()?;
     let name = display_name(&sample);
     let file_id = state.grants.insert(GrantKind::Open, sample);
     Some(Granted { file_id, name })

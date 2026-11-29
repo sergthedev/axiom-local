@@ -358,3 +358,18 @@ describe("drag and drop", () => {
     expect(await screen.findByText(/Only .csv text files/)).toBeInTheDocument();
   });
 });
+
+describe("versioned handshake", () => {
+  it("refuses a service that lacks an operation the interface needs and says so", async () => {
+    const bridge = new FakeBridge().on("hello", () => ok({ ...HELLO, capabilities: { ...HELLO.capabilities, operations: ["hello"] } }));
+    render(<StudioProvider bridge={bridge}><Spy /><App skipIntro /></StudioProvider>);
+    await waitFor(() => expect(holder.api!.state.engine).toBe("failed"));
+    expect(await screen.findByText(/different version of the interface protocol/)).toBeInTheDocument();
+    expect(bridge.count("load_dataset")).toBe(0);
+  });
+  it("refuses another protocol version", async () => {
+    const bridge = new FakeBridge().on("hello", () => ok({ ...HELLO, protocol: "axiom.studio/2" }));
+    render(<StudioProvider bridge={bridge}><Spy /><App skipIntro /></StudioProvider>);
+    await waitFor(() => expect(holder.api!.state.engine).toBe("failed"));
+  });
+});

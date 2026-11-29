@@ -502,6 +502,7 @@ export const en = {
   "err.constant_feature": "A feature has the same value in every row, so it cannot be standardised.",
   "err.empty_request": "Describe the analysis you want.",
   "err.unknown_file": "That file was not granted by you.",
+  "err.incompatible_service": "The analysis engine speaks a different version of the interface protocol. Update the application or the engine.",
   "err.integrity_mismatch": "The saved file does not match its recorded identity.",
 } as const;
 

@@ -268,6 +268,7 @@ class Service:
             "plan_policy": POLICY_VERSION,
             "plan_schema": PLAN_VERSION,
             "persistence": {"available": self.store.available},
+            "capabilities": self._capabilities(),
             "modes": {
                 "manual": {"state": "available"},
                 "rules": {"state": "available", "version": RULES_VERSION},
@@ -280,6 +281,29 @@ class Service:
                 "max_k": self.limits.max_k,
             },
             "settings": self.store.settings(),
+        }
+
+    def _capabilities(self) -> dict[str, Any]:
+        """Versioned handshake: what this service speaks and what each component is."""
+        from axiom_router.prompt import PROMPT_VERSION
+
+        from .ax01 import WORKER_PROTOCOL
+
+        return {
+            "schema": "axiom.studio-capabilities/1",
+            "operations": sorted(op for op in self.operations if op != "shutdown"),
+            "ax01_worker_protocol": WORKER_PROTOCOL,
+            "storage": self.store.storage_info(),
+            "components": {
+                "service": SERVICE_VERSION,
+                "core": axiom_version,
+                "guard_policy": GUARD_POLICY_VERSION,
+                "plan_policy": POLICY_VERSION,
+                "prompt_contract": PROMPT_VERSION,
+                "ax01_packs": [
+                    f"{p['pack_id']} {p['pack_version']}" for p in self.ax01.registry["packs"]
+                ],
+            },
         }
 
     def op_engine_status(self, params: dict[str, Any]) -> dict[str, Any]:

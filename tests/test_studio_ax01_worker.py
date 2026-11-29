@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from _ax01_helpers import FAKE_WORKER, fake_factory, make_registry_and_pack, no_sample
+from _ax01_helpers import FAKE_WORKER, fake_factory, make_registry_and_pack, no_sample, posix_only
 from axiom_router.prompt import SYSTEM_INSTRUCTION, chat_messages
 from axiom_studio.ax01.client import WorkerClient, WorkerError
 from axiom_studio.ax01.manifest import PackError
@@ -43,6 +43,9 @@ MESSAGES = [
     {"role": "system", "content": SYSTEM_INSTRUCTION},
     {"role": "user", "content": '{"version":"axiom.prompt/1","schema":{},"request":"x"}'},
 ]
+
+
+pytestmark = posix_only
 
 
 def client(mode: str = "ok", **env: str) -> WorkerClient:

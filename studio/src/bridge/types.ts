@@ -30,6 +30,13 @@ export interface Hello {
   plan_policy: string;
   plan_schema: string;
   persistence: { available: boolean };
+  capabilities?: {
+    schema: string;
+    operations: string[];
+    ax01_worker_protocol: string;
+    storage: { schema: string; available: boolean; migrated_from: number | null; incompatible: { code: string; supported: number } | null };
+    components: Record<string, string | string[]>;
+  };
   modes: {
     manual: { state: string };
     rules: { state: string; version: string };

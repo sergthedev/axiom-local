@@ -2,7 +2,7 @@
 
 The limits are the frozen conservative ones of the TR04 harness (MLX peak 10 GB, process resident set
 11 GB, swap growth 2 GB, critical memory pressure) on a 16 GB Apple Silicon Mac. Samples come from the
-operating system (`ps`, `sysctl`, `pmset`) with fixed arguments. A probe that cannot be read, or a value
+operating system (`ps`, `sysctl`, `pmset` by absolute path) with fixed arguments. A probe that cannot be read, or a value
 that is not finite, is a stop condition, never ignored. Sampling has limits of its own: the interval is
 about one second, so a short spike between samples is not seen; the MLX peak is reported by the worker
 itself and is checked after each request.
@@ -78,12 +78,14 @@ def sample_os(pid: int | None, runner: Callable[..., str] = _run) -> dict[str, A
     """One OS sample. ``pid=None`` is the baseline before a worker exists (no resident size)."""
     return {
         "t": time.time(),
-        "rss_gb": None if pid is None else parse_rss_gb(runner("ps", "-o", "rss=", "-p", str(pid))),
-        "swap_used_gb": parse_swapusage(runner("sysctl", "-n", "vm.swapusage")),
+        "rss_gb": None
+        if pid is None
+        else parse_rss_gb(runner("/bin/ps", "-o", "rss=", "-p", str(pid))),
+        "swap_used_gb": parse_swapusage(runner("/usr/sbin/sysctl", "-n", "vm.swapusage")),
         "pressure_level": parse_pressure_level(
-            runner("sysctl", "-n", "kern.memorystatus_vm_pressure_level")
+            runner("/usr/sbin/sysctl", "-n", "kern.memorystatus_vm_pressure_level")
         ),
-        "thermal_throttled": parse_thermal(runner("pmset", "-g", "therm")),
+        "thermal_throttled": parse_thermal(runner("/usr/bin/pmset", "-g", "therm")),
     }
 
 

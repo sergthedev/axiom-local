@@ -1,8 +1,8 @@
 {
   "name": "axiom-studio",
   "private": true,
-  "version": "0.1.0",
-  "description": "AXIOM Studio desktop interface (STUDIO-001)",
+  "version": "0.2.0",
+  "description": "AXIOM Studio desktop interface",
   "license": "MIT",
   "type": "module",
   "engines": {

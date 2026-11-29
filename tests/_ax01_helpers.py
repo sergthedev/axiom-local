@@ -10,11 +10,17 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from axiom_router.prompt import PROMPT_VERSION, SYSTEM_INSTRUCTION
 from axiom_studio.ax01 import WORKER_PROTOCOL
 from axiom_studio.ax01.client import WorkerClient
 from axiom_studio.ax01.manifest import tree_sha256
 
+#: AX-01 supervision (process groups, symbolic links, MLX) is macOS/POSIX only.
+posix_only = pytest.mark.skipif(
+    sys.platform == "win32", reason="AX-01 worker supervision is POSIX/macOS only (no Windows MLX)"
+)
 FAKE_WORKER = Path(__file__).parent / "fixtures" / "fake_ax01_worker.py"
 MODEL_FILES = ("config.json", "tokenizer.json", "model.safetensors")
 ADAPTER_FILES = ("adapters.safetensors", "adapter_config.json")

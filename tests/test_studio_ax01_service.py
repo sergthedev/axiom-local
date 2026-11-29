@@ -14,13 +14,16 @@ from typing import Any
 
 import pytest
 
-from _ax01_helpers import fake_factory, make_registry_and_pack, no_sample
+from _ax01_helpers import fake_factory, make_registry_and_pack, no_sample, posix_only
 from axiom_router import GuardError
 from axiom_studio.ax01.provider import Ax01Provider
 from axiom_studio.service import Service, ServiceError
 from test_studio_service import EXAMPLE, PEARSON, PROFILE, load
 
 PLAN_ASK = "pearson correlation of education_years and gdp_per_capita"
+
+
+pytestmark = posix_only
 
 
 def make_service(tmp_path: Path, mode: str = "ok", **env: str) -> Service:
