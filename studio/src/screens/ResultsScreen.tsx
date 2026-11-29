@@ -1,5 +1,5 @@
 import { BarChart3, Download, ShieldCheck } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type {
   AnalysisPayload,
   ClusterResult,
@@ -11,7 +11,8 @@ import type {
   Stats,
 } from "../bridge/types";
 import { HistogramBars, Legend, RangeRows, ScatterPlot } from "../components/charts";
-import { Badge, Button, Card, EmptyState } from "../components/ui";
+import { Badge, Button, Card, EmptyState, Segmented } from "../components/ui";
+import { orderGroups, type GroupOrder } from "../lib/display";
 import { formatInteger, formatNumber, fullNumber } from "../lib/format";
 import { useStudio } from "../state/studio";
 import { InsightsPanel } from "./Insights";
@@ -31,15 +32,15 @@ export function ResultsScreen() {
   const lang = state.settings.language;
   const op = analysis.operation;
   return (
-    <div className="screen results">
+    <div className="screen results" key={analysis.analysis_id}>
       <header className="results-head">
         <div>
           <h1>{t(`op.${op}` as "op.inspect")}</h1>
           <p className="context">
             <span className="selectable">{analysis.dataset_name || "—"}</span>
-            <span>
+            <span className="provenance">
               {analysis.provenance === "executed" ? t("results.computed") : t("results.saved").split(".")[0]}
-              {analysis.compute_seconds !== null && ` · ${t("results.seconds", { s: formatNumber(analysis.compute_seconds, lang, 2) })}`}
+              {analysis.compute_seconds !== null && <><span className="sep" aria-hidden> · </span>{t("results.seconds", { s: formatNumber(analysis.compute_seconds, lang, 2) })}</>}
             </span>
           </p>
         </div>
@@ -179,14 +180,31 @@ function CompareView({ analysis }: { analysis: AnalysisPayload }) {
   const { t, state } = useStudio();
   const lang = state.settings.language;
   const r = analysis.core.result as unknown as CompareResult;
+  // A view-only order: the chart and the table follow it; the Core result (and its hash) is untouched.
+  const [order, setOrder] = useState<GroupOrder>("name");
+  const groups = useMemo(() => orderGroups(r.groups, order, lang), [r.groups, order, lang]);
+  const count = r.n_groups === 1 ? t("results.oneGroup") : t("results.nGroups", { n: formatInteger(r.n_groups, lang) });
   return (
     <>
-      <Card title={`${r.measure} · ${r.group_by}`} aside={<span className="faint num">{r.n_groups} {t("results.group").toLowerCase()}</span>}>
+      <Card
+        title={`${r.measure} · ${r.group_by}`}
+        aside={
+          <div className="row-gap">
+            <span className="faint num">{count}</span>
+            <Segmented
+              label={t("results.order")}
+              value={order}
+              onChange={setOrder}
+              options={(["name", "mean", "median", "size"] as GroupOrder[]).map((o) => ({ value: o, label: t(`results.order.${o}` as "results.order.name") }))}
+            />
+          </div>
+        }
+      >
         <RangeRows
-          rows={r.groups.slice(0, 40).map((g) => ({ key: g.key, label: g.key, stats: g.stats, detail: `n=${g.n_valid}` }))}
+          rows={groups.slice(0, 40).map((g) => ({ key: g.key, label: g.key, stats: g.stats, detail: `n=${g.n_valid}` }))}
           ariaLabel={`${r.measure} by ${r.group_by}: ${t("results.groupsHint")}`}
         />
-        <p className="faint small">{t("results.groupsHint")}</p>
+        <p className="faint small">{t("results.groupsHint")} {t("results.orderNote")}</p>
         {r.groups.length > 40 && <p className="faint small">{t("results.groupsCapped", { shown: 40, total: r.groups.length })}</p>}
       </Card>
       <Card>
@@ -201,7 +219,7 @@ function CompareView({ analysis }: { analysis: AnalysisPayload }) {
               </tr>
             </thead>
             <tbody>
-              {r.groups.map((g) => (
+              {groups.map((g) => (
                 <tr key={g.key}>
                   <td className="selectable">{g.key}</td>
                   <td className="r num">{g.n_valid}</td>
