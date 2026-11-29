@@ -429,7 +429,7 @@ def test_dataset_cap_and_ax01_status(svc: Service) -> None:
         load(svc)
     assert err.value.code == "too_many_datasets"
     status = svc.dispatch("ax01_status", {})
-    assert status["state"] == "unavailable" and status["reason"] == "not_connected"
+    assert status["state"] in {"not_installed", "unsupported"} and status["pack"] is None
 
 
 def test_unexpected_parameters_and_paths_are_refused(svc: Service) -> None:

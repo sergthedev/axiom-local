@@ -13,6 +13,8 @@ const MAX_GRANTS: usize = 64;
 pub enum GrantKind {
     Open,
     Save,
+    /// A folder the person picked (an AX-01 model pack to install).
+    Dir,
 }
 
 struct Grant {

@@ -132,10 +132,8 @@ def test_service_process_answers_hello_and_exits_on_shutdown() -> None:
     try:
         hello = proc.call("hello")
         assert hello["ok"] and hello["result"]["protocol"] == "axiom.studio/1"
-        assert hello["result"]["modes"]["ax01"] == {
-            "state": "unavailable",
-            "reason": "not_connected",
-        }
+        # no pack is installed in a fresh process; Windows (no MLX) reports it as unsupported
+        assert hello["result"]["modes"]["ax01"]["state"] in {"not_installed", "unsupported"}
         assert hello["result"]["persistence"] == {"available": False}
         assert proc.call("shutdown")["result"] == {"stopping": True}
     finally:

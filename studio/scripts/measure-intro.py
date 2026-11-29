@@ -18,7 +18,6 @@ import os
 import signal
 import subprocess
 import sys
-import tempfile
 import time
 from pathlib import Path
 
@@ -27,7 +26,13 @@ def one_launch(exe: Path, out: Path, timeout: float) -> dict | None:
     env = {k: v for k, v in os.environ.items() if k in ("PATH", "HOME", "TMPDIR", "LANG", "USER")}
     env["AXIOM_STUDIO_PERF_OUT"] = str(out)
     started = time.time()
-    proc = subprocess.Popen([str(exe)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    proc = subprocess.Popen(
+        [str(exe)],
+        env=env,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
     report = None
     try:
         while time.time() - started < timeout:
@@ -70,8 +75,9 @@ def main() -> int:
             out.write_text(json.dumps(rep, indent=2))
             w = rep.get("intro_window") or {}
             print(
-                f"launch {i + 1} ({label}): frames={w.get('frames')} median={w.get('median_ms')} p95={w.get('p95_ms')} "
-                f"p99={w.get('p99_ms')} max={w.get('max_ms')} >20={w.get('over_20_ms')} >33={w.get('over_33_ms')} "
+                f"launch {i + 1} ({label}): frames={w.get('frames')} median={w.get('median_ms')} "
+                f"p95={w.get('p95_ms')} p99={w.get('p99_ms')} max={w.get('max_ms')} "
+                f">20={w.get('over_20_ms')} >33={w.get('over_33_ms')} "
                 f">50={w.get('over_50_ms')} marks={rep.get('marks')}"
             )
             runs.append(rep)

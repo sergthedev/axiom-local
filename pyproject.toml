@@ -36,3 +36,9 @@ src = ["src", "tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
+
+[tool.ruff.lint.per-file-ignores]
+# Long prose lines in docstrings and comments of the AX-01 integration and the Studio build tooling
+# (code lines stay formatted).
+"src/axiom_studio/ax01/*.py" = ["E501"]
+"studio/scripts/*.py" = ["E501"]

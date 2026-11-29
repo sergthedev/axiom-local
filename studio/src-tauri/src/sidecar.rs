@@ -28,7 +28,8 @@ pub const ALLOWED_OPS: &[&str] = &[
     "list_datasets", "activate_dataset", "close_dataset", "preview_rows", "histogram",
     "propose_plan", "propose_rules", "edit_plan", "cancel_preview", "confirm_run", "get_analysis",
     "plot_data", "create_passport", "replay_passport", "export_artifact", "list_recent",
-    "open_saved", "open_passport", "ax01_status",
+    "open_saved", "open_passport", "ax01_status", "ax01_install", "ax01_remove", "ax01_load",
+    "ax01_unload", "ax01_propose", "ax01_cancel",
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Debug)]
@@ -396,7 +397,7 @@ mod tests {
         let hello = sidecar.call("hello", json!({}));
         assert_eq!(hello["ok"], true, "{hello}");
         assert_eq!(hello["result"]["protocol"], "axiom.studio/1");
-        assert_eq!(hello["result"]["modes"]["ax01"]["state"], "unavailable");
+        assert_eq!(hello["result"]["modes"]["ax01"]["state"], "not_installed");
         // The service refuses what the shell would never send, too.
         let refused = sidecar.call("preview_rows", json!({"dataset_id": "nope", "offset": 0, "limit": 1}));
         assert_eq!(code_of(&refused), "unknown_dataset");

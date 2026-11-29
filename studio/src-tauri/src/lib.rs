@@ -71,6 +71,7 @@ async fn service_call(
         let grant_kind = match op.as_str() {
             "probe_csv" | "load_dataset" => Some(GrantKind::Open),
             "export_artifact" => Some(GrantKind::Save),
+            "ax01_install" => Some(GrantKind::Dir),
             _ => None,
         };
         match (grant_kind, file_id) {
@@ -104,6 +105,28 @@ async fn pick_csv(app: AppHandle, state: State<'_, Arc<AppState>>) -> Result<Opt
         let path = picked.and_then(|p| p.into_path().ok())?;
         let name = display_name(&path);
         let file_id = state.grants.insert(GrantKind::Open, path);
+        Some(Granted { file_id, name })
+    })
+    .await
+    .map_err(|_| "internal bridge error".to_string())
+}
+
+/// Native "choose folder" dialog for an AX-01 model pack. Returns an opaque grant, or null if cancelled.
+#[tauri::command]
+async fn pick_pack_folder(app: AppHandle, state: State<'_, Arc<AppState>>) -> Result<Option<Granted>, String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let picked = app
+            .dialog()
+            .file()
+            .set_title("Choose an AX-01 model pack folder")
+            .blocking_pick_folder();
+        let path = picked.and_then(|p| p.into_path().ok())?;
+        if !path.is_dir() {
+            return None;
+        }
+        let name = display_name(&path);
+        let file_id = state.grants.insert(GrantKind::Dir, path);
         Some(Granted { file_id, name })
     })
     .await
@@ -244,6 +267,7 @@ pub fn run() {
             service_call,
             pick_csv,
             pick_save,
+            pick_pack_folder,
             grant_sample,
             service_status,
             service_restart,

@@ -44,11 +44,14 @@ from axiom.passport import (
 from axiom.plan import POLICY_VERSION, parse_plan_object
 from axiom.replay import AnalysisFailed, VerifyError, analyze, replay
 from axiom_router import GUARD_POLICY_VERSION, Guard, GuardError, Review, ReviewStatus
-from axiom_router.prompt import RouterInputError
+from axiom_router.prompt import RouterInputError, chat_messages
 from axiom_router.rules import RULES_VERSION, RuleRouter
 from axiom_router.schema import display_name, project_schema
 
 from . import PROTOCOL_VERSION, SERVICE_VERSION
+from .ax01.client import WorkerError
+from .ax01.manifest import PackError
+from .ax01.provider import Ax01Provider
 from .csvprobe import file_problem, probe_file
 from .store import Store, StoreError
 
@@ -89,6 +92,8 @@ def _jsonable(value: Any) -> Any:
 def error_fields(exc: BaseException) -> tuple[str, str, str, dict[str, Any]]:
     """Map any exception to ``(code, message, type, details)`` without leaking internals."""
     if isinstance(exc, (AxiomError, ServiceError)):
+        return exc.code, exc.message, type(exc).__name__, _jsonable(exc.details)
+    if isinstance(exc, (PackError, WorkerError)):
         return exc.code, exc.message, type(exc).__name__, _jsonable(exc.details)
     if isinstance(exc, (RouterInputError, StoreError, PassportError, VerifyError)):
         return (
@@ -176,6 +181,7 @@ class Service:
         data_dir: str | os.PathLike[str] | None = None,
         *,
         limits: Limits = DEFAULT_LIMITS,
+        ax01: Ax01Provider | None = None,
     ) -> None:
         self.limits = limits
         self.store = Store(data_dir)
@@ -186,6 +192,9 @@ class Service:
         self._views: OrderedDict[str, dict[str, Any]] = OrderedDict()
         self._analyses: OrderedDict[str, AnalysisRecord] = OrderedDict()
         self._rules = RuleRouter()
+        self.ax01 = Ax01Provider(Path(data_dir) if data_dir else None) if ax01 is None else ax01
+        self._inflight: Any = None  # the Guard request context of the AX-01 request being served
+        self._inflight_cancelled = False
         # name -> (handler, heavy). Heavy operations touch files or compute and run off the reader.
         self.operations: dict[str, tuple[Any, bool]] = {
             "hello": (self.op_hello, False),
@@ -213,8 +222,20 @@ class Service:
             "open_saved": (self.op_open_saved, True),
             "open_passport": (self.op_open_passport, True),
             "ax01_status": (self.op_ax01_status, False),
+            "ax01_install": (self.op_ax01_install, False),
+            "ax01_remove": (self.op_ax01_remove, False),
+            "ax01_load": (self.op_ax01_load, False),
+            "ax01_unload": (self.op_ax01_unload, False),
+            "ax01_propose": (self.op_ax01_propose, False),
+            "ax01_cancel": (self.op_ax01_cancel, False),
             "shutdown": (self.op_shutdown, False),
         }
+        # Work lanes. Light operations answer on the reader thread; heavy ones (files, computation)
+        # run one at a time on the heavy worker; model operations run on their own worker, so
+        # loading or asking the model never delays the Core, and cancel and status are always light.
+        self.model_ops = frozenset(
+            {"ax01_install", "ax01_remove", "ax01_load", "ax01_unload", "ax01_propose"}
+        )
         self.shutdown_requested = False
 
     # ------------------------------------------------------------------ dispatch
@@ -225,6 +246,15 @@ class Service:
 
     def is_heavy(self, op: str) -> bool:
         return self.operations[op][1]
+
+    def lane(self, op: str) -> str:
+        if op in self.model_ops:
+            return "model"
+        return "heavy" if self.operations[op][1] else "light"
+
+    def close(self) -> None:
+        """End every owned child process (the AX-01 worker). Safe to call more than once."""
+        self.ax01.shutdown()
 
     # ------------------------------------------------------------------ status and settings
 
@@ -241,7 +271,7 @@ class Service:
             "modes": {
                 "manual": {"state": "available"},
                 "rules": {"state": "available", "version": RULES_VERSION},
-                "ax01": {"state": "unavailable", "reason": "not_connected"},
+                "ax01": self._ax01_mode(),
             },
             "limits": {
                 "max_bytes": self.limits.max_bytes,
@@ -288,14 +318,137 @@ class Service:
             ) from exc
         return {"settings": settings, "persistent": self.store.available}
 
+    def _ax01_mode(self) -> dict[str, Any]:
+        status = self.ax01.status()
+        return {
+            "state": status["state"],
+            "reason": (status["error"] or {}).get("code", status["state"]),
+        }
+
+    # ------------------------------------------------------------------ AX-01 (optional model)
+
     def op_ax01_status(self, params: dict[str, Any]) -> dict[str, Any]:
         _only(params, set())
+        return self.ax01.status()
+
+    def op_ax01_install(self, params: dict[str, Any]) -> dict[str, Any]:
+        _only(params, {"path"})
+        out = self.ax01.install(Path(_path_param(params)))
+        return {**out, "status": self.ax01.status()}
+
+    def op_ax01_remove(self, params: dict[str, Any]) -> dict[str, Any]:
+        _only(params, set())
+        out = self.ax01.remove()
+        return {**out, "status": self.ax01.status()}
+
+    def op_ax01_load(self, params: dict[str, Any]) -> dict[str, Any]:
+        _only(params, set())
+        self.ax01.load()
+        return self.ax01.status()
+
+    def op_ax01_unload(self, params: dict[str, Any]) -> dict[str, Any]:
+        _only(params, set())
+        self.cancel_ax01_request()
+        out = self.ax01.unload()
+        return {**out, "status": self.ax01.status()}
+
+    def cancel_ax01_request(self) -> bool:
+        """Withdraw the request being served; a late answer is refused as stale by the Guard."""
+        with self._lock:
+            context, guard = self._inflight, self._guard
+            if context is None or guard is None:
+                return False
+            self._inflight_cancelled = True
+        guard.cancel_request(context)
+        self.ax01.cancel()
+        return True
+
+    def op_ax01_cancel(self, params: dict[str, Any]) -> dict[str, Any]:
+        _only(params, set())
+        return {"cancelled": self.cancel_ax01_request()}
+
+    def op_ax01_propose(self, params: dict[str, Any]) -> dict[str, Any]:
+        """Ask AX-01 for a candidate and give it to the Guard exactly as a router answer.
+
+        The model receives the Guard's router input (the request and the schema projection) and
+        nothing else: no rows, paths, dataset identity or confirmation token. The answer is reviewed
+        against the request context captured *before* inference; a late, duplicate or cross-dataset
+        answer is refused as stale. Nothing here executes a plan: a valid PLAN becomes a preview
+        that only the person can confirm.
+        """
+        _only(params, {"dataset_id", "request"})
+        guard, _ = self._require_guard(_id_param(params, "dataset_id"))
+        if not self.ax01.ready:
+            raise ServiceError("ax01_not_ready", "AX-01 is not loaded", state=self.ax01.state)
+        context = guard.begin_request(
+            params["request"]
+        )  # RouterInputError for empty/over-long text
+        with self._lock:
+            self._inflight, self._inflight_cancelled = context, False
+        extra: dict[str, Any] = {
+            "router": self._ax01_identity(),
+            "router_input": {
+                "request": context.router_input.request,
+                "schema": context.router_input.schema,
+            },
+        }
+        failure: tuple[ReviewStatus, str] | None = None
+        raw: Any = None
+        try:
+            result = self.ax01.generate(chat_messages(context.router_input))
+            status = result.get("status")
+            raw = result.get("raw_output")
+            extra["metrics"] = {
+                k: result.get(k)
+                for k in (
+                    "elapsed_ms",
+                    "prompt_tokens",
+                    "generation_tokens",
+                    "finish_reason",
+                    "generation_tps",
+                    "mlx_peak_bytes",
+                )
+            }
+            if status == "timeout":
+                failure = (ReviewStatus.ROUTER_TIMEOUT, "timeout")
+            elif status == "output_too_large":
+                failure = (ReviewStatus.ROUTER_ERROR, "output_too_large")
+            elif status != "ok" and status != "cancelled":
+                failure = (ReviewStatus.ROUTER_ERROR, "unexpected_status")
+            elif status == "ok" and not isinstance(raw, str):
+                failure = (ReviewStatus.ROUTER_ERROR, "invalid_reply")
+        except WorkerError as exc:
+            kind = (
+                ReviewStatus.ROUTER_TIMEOUT
+                if exc.code == "worker_timeout"
+                else ReviewStatus.ROUTER_ERROR
+            )
+            failure = (kind, exc.code)
+        except PackError as exc:
+            failure = (ReviewStatus.ROUTER_UNAVAILABLE, exc.code)
+        with self._lock:
+            cancelled = self._inflight_cancelled
+            self._inflight = None
+        if cancelled or (failure is None and result.get("status") == "cancelled"):
+            guard.cancel_request(context)
+            return {"status": "cancelled", "code": None, "reason": None, "details": {},
+                    "confirmation": None, **extra}  # fmt: skip
+        if failure is not None:
+            review = guard.router_failure(context, failure[0], failure[1])
+            return self._review(review, extra)
+        review = guard.review_candidate_text(context, raw, source="model")
+        extra["candidate_text"] = raw
+        return self._review(review, extra)
+
+    def _ax01_identity(self) -> dict[str, Any]:
+        pack = self.ax01.status()["pack"] or {}
         return {
-            "state": "unavailable",
-            "reason": "not_connected",
-            "detail": "No model is installed, loaded or contacted. This build contains the "
-            "interface contract only.",
-            "states": ["plan", "clarify", "reject", "invalid", "timeout", "unavailable"],
+            "name": "ax01",
+            "pack_id": pack.get("pack_id"),
+            "pack_version": pack.get("pack_version"),
+            "model_revision": (pack.get("model") or {}).get("revision"),
+            "adapter_sha256": (pack.get("adapter") or {}).get("sha256"),
+            "prompt": (pack.get("prompt") or {}).get("version"),
         }
 
     def op_shutdown(self, params: dict[str, Any]) -> dict[str, Any]:
@@ -407,6 +560,7 @@ class Service:
             else:
                 self._guard.set_dataset(ld.dataset)  # every open preview and request goes stale
             self._active = ld.id
+        self.cancel_ax01_request()
 
     def _dataset(self, dataset_id: str) -> LoadedDataset:
         ld = self._datasets.get(dataset_id)
@@ -436,6 +590,7 @@ class Service:
             ld = self._dataset(_id_param(params, "dataset_id"))
             del self._datasets[ld.id]
             if self._active == ld.id:
+                self.cancel_ax01_request()  # an answer for the closed dataset must never be used
                 self._active = None
                 self._guard = None  # previews of the closed dataset can never be confirmed
                 self._views.clear()
