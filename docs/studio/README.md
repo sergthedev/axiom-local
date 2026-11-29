@@ -42,7 +42,11 @@ cd studio && npm run evidence                                        # regenerat
 | AX-01 panel | contract only, "Not connected" |
 | Packaging, Windows, accessibility audit, large-file performance work | not done |
 
+## Design
+
+The mark geometry is locked to the recovered original; styling is proposed and under owner review: [DESIGN_LOCK.md](DESIGN_LOCK.md). Regenerate brand assets with `uv run python studio/scripts/make-brand-assets.py`.
+
 ## Evidence
 
-[docs/evidence/studio-001/](../evidence/studio-001/README.md). The screenshots there were captured from the real
+[docs/evidence/studio-001/](../evidence/studio-001/README.md) and the [before/after comparison](../evidence/studio-001/COMPARISON.md). The screenshots there were captured from the real
 interface and the real engine through the **development bridge in headless Chrome**, not from the Tauri window.

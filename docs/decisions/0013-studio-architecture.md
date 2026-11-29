@@ -68,3 +68,14 @@ owner approved the build-time installs for this sprint on 2026-11-29.
   preview and is never executed without confirmation.
 - Tests: `tests/test_studio_*.py` (61), Rust unit and sidecar tests (13), frontend tests (30). A desktop-window
   UI test was not automated.
+
+## Revision 1 (2026-11-29, visual correction, PR #18 comment 7255191640)
+
+The owner rejected the first visuals. The mark geometry is now the **recovered original** (two asymmetric paths on a
+`0 0 112 88` canvas) held in one checked-in master, `studio/src/brand/axiom-mark.svg`, and read by every consumer; the
+first-pass polygons were wrong and are removed. The intro follows the owner's storyboard (curved sweep, two separate
+pieces, wordmark after assembly, about 2.05 s). The interface layout, tokens and screens were reworked (contextual
+inspector, tree navigation, editorial overview, import sheet with inline errors, data-table explorer, results canvas,
+audit-document passport, ordered settings) without changing the bridge, the Guard flow or any engine behaviour.
+Details and the locked/proposed distinction: [docs/studio/DESIGN_LOCK.md](../studio/DESIGN_LOCK.md). Still proposed:
+wordmark font, finish, timing and all styling; pending the owner's visual review.

@@ -1,6 +1,8 @@
 # STUDIO-001 evidence
 
-## Screenshots (`screenshots/browser-dev-bridge/`)
+**Update (R1 redesign):** the first-pass evidence below is the rejected "before". New evidence and a before/after table: [COMPARISON.md](COMPARISON.md); intro frames, recording and logo sheets are under `screenshots/r1-after/`.
+
+## First-pass screenshots, rejected (`screenshots/browser-dev-bridge/`)
 
 Captured by `studio/scripts/capture-evidence.mjs` (headless Chrome 158, 1440x900 at 2x, JPEG) from the production
 interface served by `vite dev`, whose development bridge starts the same Python service as the desktop shell. All

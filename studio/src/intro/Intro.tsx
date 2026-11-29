@@ -1,20 +1,34 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { MARK } from "../brand/geometry";
+import { TitaniumDefs } from "../components/Mark";
 import "../styles/intro.css";
 
 /**
- * The AXIOM signature intro (about 2 s, plays once at launch, never loops).
- * Obsidian + fine grain -> a curved light beam sweeps bottom-left to upper-right and stays as a
- * soft arc -> two brushed-titanium pieces converge into the mark -> wordmark fades in -> hand-off
- * to the workspace. Pure SVG and CSS; no video, no progress bar, no status text. Any key or click
- * skips it, so it can never trap the person; real engine readiness is shown in the workspace.
+ * The AXIOM signature intro: one shot per launch, about 2 s, pure SVG and CSS.
+ *
+ * Timeline (ms): 0-180 near-black with stationary grain; 180-850 a soft curved light sweep rises
+ * from below-left to above-right behind the logo plane and leaves a subdued motionless arc;
+ * 620-1350 the two locked mark pieces arrive separately (lower-left, upper-right) and land on their
+ * exact original coordinates; 1350-1700 the wordmark appears after assembly; 1700-2050 hand-off to
+ * the workspace. No progress bar, status text, loop or flash. Any key or click skips it; reduced
+ * motion shows the final composition briefly. Timers and listeners are removed on unmount.
+ * Choreography and finish are proposed art direction pending owner review; the geometry is locked.
  */
+export const INTRO_LEAVE_MS = 1700;
+export const INTRO_DONE_MS = 2050;
+const REDUCED_LEAVE_MS = 550;
+const REDUCED_DONE_MS = 750;
+
 export function Intro({ onDone, freezeAtMs }: { onDone: () => void; freezeAtMs?: number }) {
   const id = useId().replace(/:/g, "");
   const [leaving, setLeaving] = useState(false);
-  const done = useRef(false);
+  const finished = useRef(false);
+  const doneRef = useRef(onDone);
+  useEffect(() => {
+    doneRef.current = onDone;
+  }, [onDone]);
 
-  // Evidence aid (`?introAt=<ms>`): hold the real intro at one instant of its timeline, so a still
-  // frame of the actual animation can be captured. Normal launches never pass this.
+  // Evidence aid (`?introAt=<ms>`): hold the real intro at one instant of its timeline.
   useEffect(() => {
     if (freezeAtMs === undefined) return;
     const rootEl = document.querySelector(".intro");
@@ -26,6 +40,7 @@ export function Intro({ onDone, freezeAtMs }: { onDone: () => void; freezeAtMs?:
           a.currentTime = freezeAtMs;
         }
       }
+      if (freezeAtMs >= INTRO_LEAVE_MS) rootEl?.classList.add("leaving");
     });
     return () => window.cancelAnimationFrame(frame);
   }, [freezeAtMs]);
@@ -33,83 +48,63 @@ export function Intro({ onDone, freezeAtMs }: { onDone: () => void; freezeAtMs?:
   useEffect(() => {
     if (freezeAtMs !== undefined) return;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const leave = window.setTimeout(() => setLeaving(true), reduced ? 650 : 1850);
-    const finish = window.setTimeout(() => {
-      if (!done.current) {
-        done.current = true;
-        onDone();
+    const finish = () => {
+      if (!finished.current) {
+        finished.current = true;
+        doneRef.current();
       }
-    }, reduced ? 800 : 2250);
+    };
+    const timers = [
+      window.setTimeout(() => setLeaving(true), reduced ? REDUCED_LEAVE_MS : INTRO_LEAVE_MS),
+      window.setTimeout(finish, reduced ? REDUCED_DONE_MS : INTRO_DONE_MS),
+    ];
     const skip = () => {
       setLeaving(true);
-      window.setTimeout(() => {
-        if (!done.current) {
-          done.current = true;
-          onDone();
-        }
-      }, 180);
+      timers.push(window.setTimeout(finish, 180));
     };
     window.addEventListener("keydown", skip, { once: true });
     window.addEventListener("pointerdown", skip, { once: true });
     return () => {
-      window.clearTimeout(leave);
-      window.clearTimeout(finish);
+      timers.forEach((t) => window.clearTimeout(t));
       window.removeEventListener("keydown", skip);
       window.removeEventListener("pointerdown", skip);
     };
-  }, [onDone, freezeAtMs]);
+  }, [freezeAtMs]);
 
+  const [lower, upper] = MARK.pieces;
+  const arc = "M -160 760 C 420 700 980 380 1760 40";
   return (
     <div className={`intro ${leaving ? "leaving" : ""}`} aria-hidden="true" data-testid="intro">
       <div className="intro-grain" />
-      <svg className="intro-beam" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
+      <svg className="intro-beam" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" focusable="false">
         <defs>
-          <linearGradient id={`g${id}`} gradientUnits="userSpaceOnUse" x1="0" y1="900" x2="1600" y2="0">
+          <linearGradient id={`g${id}`} gradientUnits="userSpaceOnUse" x1="0" y1="760" x2="1600" y2="40">
             <stop offset="0" stopColor="#9fb9df" stopOpacity="0" />
-            <stop offset="0.45" stopColor="#bcd0ee" stopOpacity="0.9" />
-            <stop offset="0.75" stopColor="#eef3fb" stopOpacity="1" />
+            <stop offset="0.5" stopColor="#c9d6e8" stopOpacity="0.85" />
+            <stop offset="0.82" stopColor="#eef3fb" stopOpacity="1" />
             <stop offset="1" stopColor="#9fb9df" stopOpacity="0" />
           </linearGradient>
-          <filter id={`b${id}`} x="-10%" y="-10%" width="120%" height="120%">
-            <feGaussianBlur stdDeviation="9" />
-          </filter>
-          <filter id={`s${id}`} x="-10%" y="-10%" width="120%" height="120%">
-            <feGaussianBlur stdDeviation="2.2" />
-          </filter>
+          <filter id={`w${id}`} x="-10%" y="-30%" width="120%" height="160%"><feGaussianBlur stdDeviation="22" /></filter>
+          <filter id={`m${id}`} x="-10%" y="-30%" width="120%" height="160%"><feGaussianBlur stdDeviation="7" /></filter>
+          <filter id={`s${id}`} x="-10%" y="-30%" width="120%" height="160%"><feGaussianBlur stdDeviation="1.6" /></filter>
         </defs>
-        <path className="arc-glow" pathLength="1" d="M -120 1010 C 380 820 1010 330 1720 -80" stroke={`url(#g${id})`} filter={`url(#b${id})`} />
-        <path className="arc-trail" pathLength="1" d="M -120 1010 C 380 820 1010 330 1720 -80" stroke={`url(#g${id})`} filter={`url(#s${id})`} />
-        <path className="arc-head" pathLength="1" d="M -120 1010 C 380 820 1010 330 1720 -80" stroke="#f4f8ff" filter={`url(#s${id})`} />
+        <path className="arc arc-haze" pathLength="1" d={arc} stroke="#7f9cc4" filter={`url(#w${id})`} />
+        <path className="arc arc-glow" pathLength="1" d={arc} stroke={`url(#g${id})`} filter={`url(#m${id})`} />
+        <path className="arc arc-trail" pathLength="1" d={arc} stroke={`url(#g${id})`} filter={`url(#s${id})`} />
+        <path className="arc arc-head" pathLength="1" d={arc} stroke="#f4f8ff" filter={`url(#s${id})`} />
       </svg>
       <div className="intro-lockup">
-        <svg className="intro-mark" viewBox="0 0 1024 1024" focusable="false">
-          <defs>
-            <linearGradient id={`l${id}`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stopColor="#dde4ee" />
-              <stop offset="0.55" stopColor="#a9b4c4" />
-              <stop offset="1" stopColor="#6c7686" />
-            </linearGradient>
-            <linearGradient id={`r${id}`} x1="1" y1="0" x2="0" y2="1">
-              <stop offset="0" stopColor="#c8d0dc" />
-              <stop offset="0.5" stopColor="#8e99ab" />
-              <stop offset="1" stopColor="#566073" />
-            </linearGradient>
-            <filter id={`t${id}`} x="0" y="0" width="100%" height="100%">
-              <feTurbulence type="fractalNoise" baseFrequency="0.0035 0.55" numOctaves="2" seed="7" result="n" />
-              <feColorMatrix in="n" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.6 -0.14" result="a" />
-              <feComposite in="a" in2="SourceAlpha" operator="in" result="m" />
-              <feBlend in="SourceGraphic" in2="m" mode="soft-light" />
-            </filter>
-          </defs>
-          <g className="piece piece-left">
-            <g filter={`url(#t${id})`}>
-              <polygon points="512,170 228,800 470,800" fill={`url(#l${id})`} />
-            </g>
+        <svg className="intro-mark" viewBox={MARK.viewBox} focusable="false">
+          <TitaniumDefs id={id} />
+          <g className="piece piece-lower">
+            <path d={lower} fill={`url(#ti${id})`} />
+            <path d={lower} fill={`url(#sh${id})`} />
+            <path d={lower} fill="#fff" filter={`url(#gr${id})`} opacity="0.35" />
           </g>
-          <g className="piece piece-right">
-            <g filter={`url(#t${id})`}>
-              <polygon points="542,170 796,800 560,800" fill={`url(#r${id})`} />
-            </g>
+          <g className="piece piece-upper">
+            <path d={upper} fill={`url(#ti${id})`} />
+            <path d={upper} fill={`url(#sh${id})`} />
+            <path d={upper} fill="#fff" filter={`url(#gr${id})`} opacity="0.35" />
           </g>
         </svg>
         <div className="intro-word">AXIOM</div>

@@ -564,3 +564,12 @@ for a comprehensive final audit of AXIOM Verify.
   (`tauri dev`) and the sidecar round trip tested, but not screenshotted; screenshots are from headless Chrome.
 - Limitations: development launch only; no packaging or Windows runtime; one machine.
 
+## 2026-11-29 — STUDIO-001-R1: visual redesign after owner rejection (PR #18)
+
+- Input: comment 7255191640 (visual lock). Branch head before the change: `9d6f86c`. `src/axiom`, `src/axiom_router` unchanged; no experiment, model or training work.
+- Replaced the wrong first-pass mark and intro polygons with the recovered paths via one master SVG; added the brand asset generator, flat and titanium variants, `.icns`/`.ico`; rebuilt the intro to the owner's timeline; reworked tokens, shell and every screen.
+- Added tests: exact geometry in every SVG and in the rendered Mark and intro, no copies of path data in sources, one-shot intro, timer and listener cleanup, reduced motion. Updated existing tests only where visible copy changed.
+- Defect found: `studio/src/lib/` was ignored by the root `.gitignore` rule `lib/` and had never been committed, so PR #18's first head could not be built from a clean clone (CI only runs the Python suite, so it stayed green). Fixed in `studio/.gitignore`; verified with a clean export build.
+- Evidence: after screenshots at four viewport sizes, seven intro frames, a launch recording and logo sheets; baseline 1280x800 set captured from a clean export of `9d6f86c` (with the missing helper file supplied for the capture only).
+- Limits: no Tauri-window capture; presentation (finish, wordmark font, timing) is proposed and awaits the owner's visual review.
+

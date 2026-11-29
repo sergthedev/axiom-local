@@ -1,12 +1,19 @@
-import { ArrowRight, Cpu, Pencil, Play, Search, ShieldCheck, TriangleAlert, Trash2 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { ArrowRight, Cpu, Group, Orbit, Pencil, Play, ScanSearch, Search, ShieldCheck, Spline, TriangleAlert, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ConfirmationView, DatasetSummary, OperationName, PlanInput, Review } from "../bridge/types";
 import { Badge, Button, Card, EmptyState, Field, Hash, KeyValue, Kbd, Segmented, Tooltip } from "../components/ui";
+import { SubBrand } from "../components/SubBrand";
 import { formatInteger, modKey } from "../lib/format";
 import { maybeTranslate } from "../i18n";
 import { useStudio, type Mode } from "../state/studio";
 
 const OPS: OperationName[] = ["inspect", "relate", "compare", "cluster"];
+const OP_ICON: Record<OperationName, ReactNode> = {
+  inspect: <ScanSearch size={17} aria-hidden />,
+  relate: <Spline size={17} aria-hidden />,
+  compare: <Group size={17} aria-hidden />,
+  cluster: <Orbit size={17} aria-hidden />,
+};
 
 interface FormState {
   op: OperationName;
@@ -99,6 +106,13 @@ function Builder({ dataset }: { dataset: DatasetSummary }) {
   const groupCol = text.find((c) => c.name === form.groupBy);
   const groupHint = form.op === "compare" && groupCol?.n_distinct != null && groupCol.n_distinct > dataset.n_rows * 0.5 ? t("builder.manyGroups", { n: groupCol.n_distinct }) : null;
 
+  const sideRef = useRef<HTMLDivElement>(null);
+  const token = review?.review.confirmation?.token;
+  useEffect(() => {
+    // In a single-column layout the review sits below the form: bring it into view when it appears.
+    if (token && !review?.editing) sideRef.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+  }, [token, review?.editing]);
+
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((f) => ({ ...f, [key]: value }));
 
   const { plan, problem } = useMemo(() => buildPlan(form, dataset, (k) => t(k), state.hello?.limits.max_k ?? 64), [form, dataset, t, state.hello]);
@@ -149,20 +163,23 @@ function Builder({ dataset }: { dataset: DatasetSummary }) {
       <div className="builder-grid">
         <div className="builder-form">
           {mode === "manual" && (
-            <Card title={t("builder.operation")}>
-              <div className="op-grid" role="radiogroup" aria-label={t("builder.operation")}>
-                {OPS.map((op) => (
-                  <button key={op} type="button" role="radio" aria-checked={form.op === op} className="op-card" onClick={() => set("op", op)}>
-                    <span className="op-name">{t(`op.${op}` as "op.inspect")}</span>
-                    <span className="op-desc">{t(`op.${op}.desc` as "op.inspect.desc")}</span>
-                  </button>
-                ))}
-              </div>
-            </Card>
+            <div className="methods" role="radiogroup" aria-label={t("builder.operation")}>
+              <p className="step-title">{t("builder.stepMethod")}</p>
+              {OPS.map((op) => (
+                <button key={op} type="button" role="radio" aria-checked={form.op === op} className="method" onClick={() => set("op", op)}>
+                  <span className="method-ico">{OP_ICON[op]}</span>
+                  <span>
+                    <span className="method-name">{t(`op.${op}` as "op.inspect")}</span>
+                    <br />
+                    <span className="method-desc">{t(`op.${op}.desc` as "op.inspect.desc")}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
           )}
 
           {mode === "manual" && (
-            <Card title={t("builder.columns")}>
+            <Card title={t("builder.stepInputs")}>
               {form.op === "inspect" && (
                 <ColumnChecklist
                   columns={dataset.columns}
@@ -256,7 +273,7 @@ function Builder({ dataset }: { dataset: DatasetSummary }) {
           )}
         </div>
 
-        <div className="builder-side">
+        <div className="builder-side" ref={sideRef}>
           {state.reviewing && !review && <Card><p className="muted">{t("builder.reviewing")}</p></Card>}
           {review && review.review.status !== "awaiting_confirmation" && <ReviewIssue review={review.review} />}
           {showPreview && review.review.confirmation && (
@@ -270,18 +287,13 @@ function Builder({ dataset }: { dataset: DatasetSummary }) {
             />
           )}
           {!review && !state.reviewing && (
-            <Card className="placeholder-card">
-              <div className="placeholder">
-                <ShieldCheck size={20} aria-hidden className="muted" />
-                <h2>{t("preview.title")}</h2>
-                <p className="muted">{t("preview.lede")}</p>
-                <p className="faint small">{t("builder.needsSelection")}</p>
-              </div>
-            </Card>
+            <div className="placeholder">
+              <ShieldCheck size={18} aria-hidden />
+              <h2>{t("preview.title")}</h2>
+              <p>{t("preview.lede")}</p>
+            </div>
           )}
-          {review?.editing && (
-            <Card className="placeholder-card"><p className="muted">{t("preview.stale")}</p></Card>
-          )}
+          {review?.editing && <div className="placeholder"><p>{t("preview.stale")}</p></div>}
         </div>
       </div>
     </div>
@@ -355,14 +367,16 @@ function PlanPreview({ view, dataset, running, onRun, onEdit, onDiscard }: { vie
   const lang = state.settings.language;
   const params = Object.entries(view.parameters);
   return (
-    <Card title={t("preview.title")} className="preview-card">
+    <section className="review-panel" aria-label={t("preview.title")}>
+      <h2>{t("preview.title")}</h2>
+      <div className="guard-line"><SubBrand name="guard" size={13} /><Badge tone="info" icon={<ShieldCheck size={12} aria-hidden />}>{t("inspector.guardPending")}</Badge></div>
       <p className="muted">{t("preview.lede")}</p>
       <div className="action-row action-row-top">
-        <Button variant="ghost" icon={<Trash2 size={14} aria-hidden />} onClick={onDiscard} disabled={running}>{t("preview.cancel")}</Button>
-        <Button icon={<Pencil size={14} aria-hidden />} onClick={onEdit} disabled={running}>{t("preview.edit")}</Button>
+        <Button size="sm" variant="ghost" icon={<Trash2 size={14} aria-hidden />} onClick={onDiscard} disabled={running}>{t("preview.cancel")}</Button>
+        <Button size="sm" icon={<Pencil size={14} aria-hidden />} onClick={onEdit} disabled={running}>{t("preview.edit")}</Button>
         <span className="grow" />
         <Tooltip label={t("preview.noCancelRunning")}>
-          <Button variant="primary" icon={<Play size={14} aria-hidden />} busy={running} onClick={onRun}>
+          <Button size="sm" variant="primary" icon={<Play size={14} aria-hidden />} busy={running} onClick={onRun}>
             {running ? t("preview.running") : t("preview.run")}
           </Button>
         </Tooltip>
@@ -394,7 +408,7 @@ function PlanPreview({ view, dataset, running, onRun, onEdit, onDiscard }: { vie
         ]}
       />
       <p className="faint small pad-top">{t("preview.expires", { minutes: Math.round(view.ttl_seconds / 60) })}</p>
-    </Card>
+    </section>
   );
 }
 
@@ -424,8 +438,7 @@ export function Ax01Panel() {
   return (
     <div className="ax01">
       <div className="ax01-head">
-        <Cpu size={16} aria-hidden />
-        <h2>{t("ax01.title")}</h2>
+        <SubBrand name="ax01" size={15} />
         <Badge tone="warning">{t("ax01.status")}</Badge>
       </div>
       <p className="muted">{state.ax01?.detail ?? t("ax01.detail")}</p>

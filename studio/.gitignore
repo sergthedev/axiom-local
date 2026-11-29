@@ -6,3 +6,7 @@ src-tauri/gen/
 .vite/
 coverage/
 .dev-data/
+
+# the root .gitignore ignores "lib/"; Studio source lives in src/lib
+!src/lib/
+!src/lib/**

@@ -1,8 +1,8 @@
-import { ChevronLeft, ChevronRight, FileUp, FlaskConical, Table2, TriangleAlert } from "lucide-react";
+import { ChevronLeft, ChevronRight, FileUp, FlaskConical, Hash as HashIcon, Search, Table2, Type as TypeIcon, TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ColumnKind, DatasetSummary, PreviewRows, Probe } from "../bridge/types";
-import { Badge, Button, Card, EmptyState, Field, Hash, IconButton, KeyValue, Segmented } from "../components/ui";
-import { formatBytes, formatInteger, fullNumber, formatNumber } from "../lib/format";
+import { Badge, Button, EmptyState, Field, Hash, IconButton, Segmented } from "../components/ui";
+import { formatBytes, formatInteger, fullNumber, formatNumber, shortHash } from "../lib/format";
 import { maybeTranslate } from "../i18n";
 import { useStudio } from "../state/studio";
 
@@ -40,7 +40,7 @@ function NoDataset() {
   );
 }
 
-/* ------------------------------------------------------------------ explicit schema review */
+/* ------------------------------------------------------------------ explicit schema review (a sheet) */
 
 function ImportReview() {
   const { state, t, updateDraft, cancelImport, confirmImport, bridge } = useStudio();
@@ -50,63 +50,43 @@ function ImportReview() {
   const needs = new Set(probe.needs_choice);
   const decimalCommaBlocked = draft.delimiter !== ";";
   const blocked = needs.size > 0 || !!probe.header_error || !draft.delimiter || !draft.decimal;
+  const err = draft.error;
+  const errColumn = typeof err?.details.column === "string" ? err.details.column : null;
+  const errRow = typeof err?.details.record_ordinal === "number" ? err.details.record_ordinal : null;
   return (
     <div className="screen">
-      <div className="screen-head">
-        <div>
-          <p className="eyebrow">{t("nav.dataset")}</p>
-          <h1>{t("import.title")}</h1>
-          <p className="lede">{t("import.lede")}</p>
+      <div className="sheet">
+        <div className="sheet-head">
+          <div>
+            <h2 className="selectable">{probe.name}</h2>
+            <p className="muted small">{formatBytes(probe.file_size, lang)} · {t("import.lede")}</p>
+          </div>
+          <span className="faint small">{t("import.sampleCount", { n: formatInteger(probe.sample_records, lang) })}</span>
         </div>
-      </div>
 
-      <Card title={probe.name} aside={<span className="faint num">{formatBytes(probe.file_size, lang)}</span>} className="import-settings">
-        <div className="settings-grid">
-          <Field label={t("import.encoding")} hint={t("import.otherEncoding")}>
+        <div className="format-row">
+          <Field label={t("import.encoding")}>
             <div>
-              <Segmented
-                label={t("import.encoding")}
-                value={probe.encoding}
-                onChange={() => undefined}
-                options={[
-                  { value: "utf-8", label: t("import.utf8"), disabled: probe.encoding !== "utf-8" },
-                  { value: "utf-8-sig", label: t("import.utf8sig"), disabled: probe.encoding !== "utf-8-sig" },
-                ]}
-              />
+              <Segmented label={t("import.encoding")} value={probe.encoding} onChange={() => undefined}
+                options={[{ value: "utf-8", label: t("import.utf8"), disabled: probe.encoding !== "utf-8", hint: t("import.otherEncoding") }, { value: "utf-8-sig", label: t("import.utf8sig"), disabled: probe.encoding !== "utf-8-sig", hint: t("import.otherEncoding") }]} />
             </div>
           </Field>
           <Field label={t("import.delimiter")} error={needs.has("delimiter") ? t("import.chooseDelimiter") : undefined}>
             <div className={needs.has("delimiter") ? "needs-choice" : undefined}>
-              <Segmented
-                label={t("import.delimiter")}
-                value={draft.delimiter}
-                onChange={(v) => void updateDraft({ delimiter: v })}
-                options={[
-                  { value: ",", label: t("import.comma") },
-                  { value: ";", label: t("import.semicolon") },
-                ]}
-              />
+              <Segmented label={t("import.delimiter")} value={draft.delimiter} onChange={(v) => void updateDraft({ delimiter: v })}
+                options={[{ value: ",", label: t("import.comma") }, { value: ";", label: t("import.semicolon") }]} />
             </div>
           </Field>
           <Field label={t("import.decimal")} error={needs.has("decimal") ? t("import.chooseDecimal") : undefined}>
             <div className={needs.has("decimal") ? "needs-choice" : undefined}>
-              <Segmented
-                label={t("import.decimal")}
-                value={draft.decimal}
-                onChange={(v) => void updateDraft({ decimal: v })}
-                options={[
-                  { value: ".", label: t("import.dot") },
-                  { value: ",", label: t("import.decimalComma"), disabled: decimalCommaBlocked, hint: decimalCommaBlocked ? t("import.decimalCommaNeedsSemicolon") : undefined },
-                ]}
-              />
+              <Segmented label={t("import.decimal")} value={draft.decimal} onChange={(v) => void updateDraft({ decimal: v })}
+                options={[{ value: ".", label: t("import.dot") }, { value: ",", label: t("import.decimalComma"), disabled: decimalCommaBlocked, hint: decimalCommaBlocked ? t("import.decimalCommaNeedsSemicolon") : undefined }]} />
             </div>
           </Field>
         </div>
 
         {probe.header_error && (
-          <p className="inline-alert" role="alert">
-            <TriangleAlert size={14} aria-hidden /> {t("import.headerError")}: <span className="mono">{probe.header_error.code}</span>
-          </p>
+          <p className="inline-alert bad" role="alert"><TriangleAlert size={14} aria-hidden /> {t("import.headerError")}: <span className="mono">{probe.header_error.code}</span></p>
         )}
         {probe.notes.length > 0 && (
           <ul className="notes">
@@ -119,69 +99,68 @@ function ImportReview() {
             ))}
           </ul>
         )}
-      </Card>
 
-      <Card title={t("import.columns")} aside={<span className="faint">{t("import.sampleCount", { n: formatInteger(probe.sample_records, lang) })}</span>}>
-        <div className="table-wrap">
-          <table className="table" aria-busy={draft.busy || undefined}>
+        <p className="step-title">{t("import.preview")}</p>
+        <div className="table-wrap" tabIndex={0} aria-label={t("import.preview")}>
+          <table className="table table-compact preview-table" aria-busy={draft.busy || undefined}>
             <thead>
               <tr>
-                <th>{t("import.colName")}</th>
-                <th>{t("import.colType")}</th>
-                <th>{t("import.colExamples")}</th>
-                <th className="r">{t("import.colEmpty")}</th>
+                <th className="r ord">#</th>
+                {probe.columns.map((c) => {
+                  const kind: ColumnKind = draft.kinds[c.name] ?? c.proposed_kind;
+                  const bad = errColumn === c.name;
+                  return (
+                    <th key={c.index} className={bad ? "bad-col" : undefined}>
+                      <div className={`col-head ${bad ? "has-error" : ""}`}>
+                        <span className="name">{c.name}</span>
+                        <Segmented label={`${c.name}: ${t("import.colType")}`} value={kind} onChange={(v) => void updateDraft({ kind: [c.name, v] })}
+                          options={[{ value: "numeric", label: t("import.numeric") }, { value: "text", label: t("import.text") }]} />
+                        {bad && <span className="col-error" role="alert">{errRow !== null ? `${t("import.errorAt", { row: errRow })}: ` : ""}{maybeTranslate(lang, `err.${err!.code}`) ?? err!.message}. {t("import.fixColumn")}</span>}
+                        {!bad && c.caution && <span className="faint small" style={{ fontWeight: 400, whiteSpace: "normal" }}>{maybeTranslate(lang, `import.caution.${c.caution}`) ?? c.caution}</span>}
+                      </div>
+                    </th>
+                  );
+                })}
               </tr>
             </thead>
             <tbody>
-              {probe.columns.map((c) => {
-                const kind: ColumnKind = draft.kinds[c.name] ?? c.proposed_kind;
-                return (
-                  <tr key={c.index}>
-                    <td className="mono">{c.name}</td>
-                    <td>
-                      <Segmented
-                        label={`${c.name}: ${t("import.colType")}`}
-                        value={kind}
-                        onChange={(v) => void updateDraft({ kind: [c.name, v] })}
-                        options={[
-                          { value: "numeric", label: t("import.numeric") },
-                          { value: "text", label: t("import.text") },
-                        ]}
-                      />
-                      {c.caution && <div className="faint small">{maybeTranslate(lang, `import.caution.${c.caution}`) ?? c.caution}</div>}
-                    </td>
-                    <td className="mono examples">{c.examples.join("  ·  ")}</td>
-                    <td className="r num">{c.n_empty}</td>
-                  </tr>
-                );
-              })}
+              {probe.sample_rows.map((row, i) => (
+                <tr key={i}>
+                  <td className="r ord faint num">{i + 1}</td>
+                  {probe.columns.map((c, j) => {
+                    const cell = row[j] ?? "";
+                    const bad = errColumn === c.name;
+                    return <td key={j} className={`mono ${bad ? "bad-col" : ""} ${bad && errRow === i + 1 ? "mark-cell" : ""}`}>{cell === "" ? <span className="faint">·</span> : cell}</td>;
+                  })}
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
         {probe.sample_truncated && <p className="faint small pad-top">{t("import.sampleOnly", { n: formatInteger(probe.sample_records, lang) })}</p>}
-      </Card>
 
-      <div className="action-bar">
-        {blocked && <span className="muted">{t("import.needsChoice")}</span>}
-        <span className="grow" />
-        <Button variant="ghost" onClick={cancelImport} disabled={draft.busy}>
-          {t("import.cancel")}
-        </Button>
-        <Button variant="primary" busy={draft.busy} disabled={blocked || bridge.kind === "none"} onClick={() => void confirmImport()}>
-          {draft.busy ? t("import.loading") : t("import.confirm")}
-        </Button>
+        <div className="action-row">
+          {blocked && <span className="muted">{t("import.needsChoice")}</span>}
+          <span className="grow" />
+          <Button variant="ghost" onClick={cancelImport} disabled={draft.busy}>{t("import.cancel")}</Button>
+          <Button variant="primary" busy={draft.busy} disabled={blocked || bridge.kind === "none"} onClick={() => void confirmImport()}>
+            {draft.busy ? t("import.loading") : t("import.confirm")}
+          </Button>
+        </div>
       </div>
     </div>
   );
 }
 
-/* ------------------------------------------------------------------ explorer */
+/* ------------------------------------------------------------------ explorer: the data table is the page */
 
 function Explorer({ dataset }: { dataset: DatasetSummary }) {
   const { state, t, go, closeDataset, selectColumn, bridge } = useStudio();
   const lang = state.settings.language;
   const [offset, setOffset] = useState(0);
   const [page, setPage] = useState<PreviewRows | null>(null);
+  const [filter, setFilter] = useState("");
+  const [jump, setJump] = useState("");
 
   useEffect(() => {
     let alive = true;
@@ -195,99 +174,62 @@ function Explorer({ dataset }: { dataset: DatasetSummary }) {
 
   const from = page ? page.first_ordinal : 1;
   const to = page ? page.first_ordinal + page.rows.length - 1 : 0;
+  const q = filter.trim().toLocaleLowerCase(lang === "tr" ? "tr" : "en");
+  const visible = dataset.columns.map((c, index) => ({ c, index })).filter(({ c }) => !q || c.name.toLocaleLowerCase(lang === "tr" ? "tr" : "en").includes(q));
+  const missing = dataset.columns.reduce((a, c) => a + c.n_missing, 0);
+  const goto = () => {
+    const n = Number(jump);
+    if (Number.isInteger(n) && n >= 1 && n <= dataset.n_rows) setOffset(Math.floor((n - 1) / PAGE) * PAGE);
+  };
   return (
     <div className="screen explorer">
-      <div className="screen-head">
+      <div className="explorer-head">
         <div>
-          <p className="eyebrow">{t("nav.dataset")}</p>
           <h1 className="selectable">{dataset.name}</h1>
-          <p className="lede">{t("dataset.sourceUntouched")}</p>
-        </div>
-        <div className="row-gap">
-          <Button variant="ghost" onClick={() => void closeDataset(dataset.dataset_id)}>
-            {t("dataset.close")}
-          </Button>
-          <Button variant="primary" onClick={() => go("builder")}>
-            {t("dataset.analyse")}
-          </Button>
-        </div>
-      </div>
-
-      <div className="stat-strip">
-        <div className="stat"><span className="stat-n num">{formatInteger(dataset.n_rows, lang)}</span><span className="stat-l">{t("dataset.rows")}</span></div>
-        <div className="stat"><span className="stat-n num">{formatInteger(dataset.n_columns, lang)}</span><span className="stat-l">{t("dataset.columns")}</span></div>
-        <div className="stat"><span className="stat-n num">{formatBytes(dataset.n_bytes, lang)}</span><span className="stat-l">{t("dataset.size")}</span></div>
-        <div className="stat"><span className="stat-n num">{formatInteger(dataset.columns.reduce((a, c) => a + c.n_missing, 0), lang)}</span><span className="stat-l">{t("dataset.missing")}</span></div>
-      </div>
-
-      {dataset.collisions.length > 0 && (
-        <p className="inline-alert" role="status"><TriangleAlert size={14} aria-hidden /> {t("dataset.collisions")}</p>
-      )}
-
-      <div className="grid-explorer">
-        <Card title={t("dataset.schema")}>
-          <div className="table-wrap">
-            <table className="table table-compact">
-              <thead>
-                <tr><th>{t("import.colName")}</th><th>{t("import.colType")}</th><th className="r">{t("dataset.missing")}</th></tr>
-              </thead>
-              <tbody>
-                {dataset.columns.map((c) => (
-                  <tr key={c.id} className={`clickable ${state.selectedColumn === c.name ? "selected" : ""}`} onClick={() => selectColumn(c.name)}>
-                    <td>
-                      <button type="button" className="row-button mono" onClick={() => selectColumn(c.name)} aria-pressed={state.selectedColumn === c.name}>
-                        {c.display_name}
-                      </button>
-                    </td>
-                    <td><Badge tone="neutral" icon={<span className="kind-dot" data-kind={c.kind} aria-hidden />}>{c.kind === "numeric" ? t("import.numeric") : t("import.text")}</Badge></td>
-                    <td className="r num">
-                      {c.n_missing > 0 ? (
-                        <span className="missing-cell">
-                          <span className="missing-bar" aria-hidden><span style={{ width: `${Math.max(3, (c.n_missing / Math.max(1, dataset.n_rows)) * 100)}%` }} /></span>
-                          {c.n_missing}
-                        </span>
-                      ) : (
-                        <span className="faint">0</span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="facts">
+            <span className="num">{t("common.rows", { n: formatInteger(dataset.n_rows, lang) })}</span>
+            <span className="dotsep num">{dataset.n_columns} {t("dataset.columns").toLowerCase()}</span>
+            <span className="dotsep num">{formatBytes(dataset.n_bytes, lang)}</span>
+            <span className="dotsep num">{formatInteger(missing, lang)} {t("dataset.missing").toLowerCase()}</span>
           </div>
-          <p className="faint small pad-top">{t("dataset.blank", { n: dataset.n_blank_lines, m: dataset.n_all_empty_records })}</p>
-        </Card>
-
-        <Card title={t("dataset.identity")}>
-          <KeyValue
-            rows={[
-              [t("dataset.rawHash"), <Hash key="a" value={dataset.raw_sha256} label={t("dataset.rawHash")} />],
-              [t("dataset.logicalHash"), <Hash key="b" value={dataset.dataset_sha256} label={t("dataset.logicalHash")} />],
-              [t("dataset.schemaHash"), <Hash key="c" value={dataset.schema_sha256} label={t("dataset.schemaHash")} />],
-              [t("dataset.readAs"), <span key="d" className="mono">{dataset.profile.encoding} · {dataset.profile.delimiter === "," ? t("import.comma") : t("import.semicolon")} · {dataset.profile.decimal === "." ? t("import.dot") : t("import.decimalComma")}</span>],
-            ]}
-          />
-          <p className="faint small pad-top">{t("dataset.switchNote")}</p>
-        </Card>
+          <div className="facts"><span className="faint small">{t("dataset.rawHash")}</span><Hash value={dataset.raw_sha256} label={t("dataset.rawHash")} /></div>
+        </div>
+        <div className="row-gap" style={{ flex: "none" }}>
+          <Button variant="ghost" onClick={() => void closeDataset(dataset.dataset_id)}>{t("dataset.close")}</Button>
+          <Button variant="primary" onClick={() => go("builder")}>{t("dataset.analyse")}</Button>
+        </div>
       </div>
 
-      <Card
-        title={t("dataset.preview")}
-        aside={
-          <div className="pager">
-            <span className="faint num">{page ? t("dataset.page", { from: formatInteger(from, lang), to: formatInteger(to, lang), total: formatInteger(dataset.n_rows, lang) }) : t("common.loading")}</span>
-            <IconButton label={t("dataset.prev")} icon={<ChevronLeft size={15} aria-hidden />} disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))} />
-            <IconButton label={t("dataset.next")} icon={<ChevronRight size={15} aria-hidden />} disabled={offset + PAGE >= dataset.n_rows} onClick={() => setOffset(offset + PAGE)} />
-          </div>
-        }
-      >
-        <div className="table-wrap preview-wrap" tabIndex={0} aria-label={t("dataset.preview")}>
-          <table className="table table-compact preview">
+      {dataset.collisions.length > 0 && <p className="inline-alert" role="status"><TriangleAlert size={14} aria-hidden /> {t("dataset.collisions")}</p>}
+
+      <div className="toolbar">
+        <div className="search">
+          <Search size={13} aria-hidden />
+          <input className="input" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t("dataset.filterColumns")} aria-label={t("dataset.filterColumns")} />
+        </div>
+        <input className="input num" style={{ width: 110 }} value={jump} inputMode="numeric" onChange={(e) => setJump(e.target.value)} onKeyDown={(e) => e.key === "Enter" && goto()} placeholder={t("dataset.goToRow")} aria-label={t("dataset.goToRow")} />
+        <div className="pager">
+          <span className="faint num">{page ? t("dataset.page", { from: formatInteger(from, lang), to: formatInteger(to, lang), total: formatInteger(dataset.n_rows, lang) }) : t("common.loading")}</span>
+          <IconButton label={t("dataset.prev")} icon={<ChevronLeft size={15} aria-hidden />} disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))} />
+          <IconButton label={t("dataset.next")} icon={<ChevronRight size={15} aria-hidden />} disabled={offset + PAGE >= dataset.n_rows} onClick={() => setOffset(offset + PAGE)} />
+        </div>
+      </div>
+
+      <div className="table-wrap data-wrap" tabIndex={0} aria-label={t("dataset.preview")}>
+        {visible.length === 0 ? (
+          <p className="empty-line" style={{ padding: 16 }}>{t("dataset.noMatch")}</p>
+        ) : (
+          <table className="table table-compact data-table">
             <thead>
               <tr>
                 <th className="r ord">#</th>
-                {dataset.columns.map((c) => (
-                  <th key={c.id} className={c.kind === "numeric" ? "r" : undefined}>{c.display_name}</th>
+                {visible.map(({ c }) => (
+                  <th key={c.id} className={`${c.kind === "numeric" ? "r" : ""} ${state.selectedColumn === c.name ? "sel" : ""}`}>
+                    <button type="button" aria-pressed={state.selectedColumn === c.name} onClick={() => selectColumn(state.selectedColumn === c.name ? null : c.name)} title={`${c.display_name} · ${c.kind === "numeric" ? t("import.numeric") : t("import.text")}`}>
+                      {c.kind === "numeric" ? <HashIcon size={12} className="type-ico numeric" aria-hidden /> : <TypeIcon size={12} className="type-ico" aria-hidden />}
+                      <span>{c.display_name}</span>
+                    </button>
+                  </th>
                 ))}
               </tr>
             </thead>
@@ -295,11 +237,11 @@ function Explorer({ dataset }: { dataset: DatasetSummary }) {
               {page?.rows.map((row, i) => (
                 <tr key={page.first_ordinal + i}>
                   <td className="r ord faint num">{page.first_ordinal + i}</td>
-                  {row.map((cell, j) => {
-                    const col = dataset.columns[j]!;
+                  {visible.map(({ c, index }) => {
+                    const cell = row[index];
                     return (
-                      <td key={j} className={col.kind === "numeric" ? "r num" : undefined} title={typeof cell === "number" ? fullNumber(cell) : undefined}>
-                        {cell === null ? <span className="faint" aria-label={t("results.missing")}>·</span> : typeof cell === "number" ? formatNumber(cell, lang, 10) : cell}
+                      <td key={c.id} className={`${c.kind === "numeric" ? "r num" : ""} ${state.selectedColumn === c.name ? "sel" : ""}`} title={typeof cell === "number" ? fullNumber(cell) : undefined}>
+                        {cell === null || cell === undefined ? <span className="faint" aria-label={t("results.missing")}>·</span> : typeof cell === "number" ? formatNumber(cell, lang, 10) : cell}
                       </td>
                     );
                   })}
@@ -307,9 +249,9 @@ function Explorer({ dataset }: { dataset: DatasetSummary }) {
               ))}
             </tbody>
           </table>
-        </div>
-        <p className="faint small pad-top">{t("dataset.valuesAsParsed")}</p>
-      </Card>
+        )}
+      </div>
+      <p className="faint small pad-top">{t("dataset.valuesAsParsed")} <span className="mono">{shortHash(dataset.dataset_sha256)}</span></p>
     </div>
   );
 }

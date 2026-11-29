@@ -24,6 +24,7 @@ from axiom.limits import DEFAULT_LIMITS, Limits
 SAMPLE_BYTES = 256 * 1024
 SAMPLE_RECORDS = 500
 EXAMPLES_PER_COLUMN = 3
+SAMPLE_ROWS_SHOWN = 8
 ALLOWED_SUFFIXES = (".csv", ".txt")
 _BOM = b"\xef\xbb\xbf"
 _DOT = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
@@ -267,7 +268,9 @@ def probe_file(
                 "caution": caution,
             }
         )
+    sample_rows = [[cell[:40] for cell in row] for row in rows[:SAMPLE_ROWS_SHOWN]]
     return {
+        "sample_rows": sample_rows,
         "file_size": size,
         "encoding": encoding,
         "bom": data.startswith(_BOM),

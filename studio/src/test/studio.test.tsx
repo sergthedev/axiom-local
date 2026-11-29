@@ -28,7 +28,7 @@ async function mount(bridge: FakeBridge) {
 }
 const probe = (over: Record<string, unknown> = {}) => ({
   name: "data.csv", file_size: 100, encoding: "utf-8", bom: false, delimiter: ",", decimal: ".", needs_choice: [],
-  header_error: null, n_columns: 3, sample_records: 10, sample_truncated: false, notes: [],
+  header_error: null, n_columns: 3, sample_rows: [["a", "1.5", "2.5"]], sample_records: 10, sample_truncated: false, notes: [],
   columns: [
     { index: 0, name: "group", proposed_kind: "text", n_sampled: 10, n_empty: 0, examples: ["a"], caution: null },
     { index: 1, name: "x", proposed_kind: "numeric", n_sampled: 10, n_empty: 1, examples: ["1.5"], caution: null },
@@ -52,7 +52,7 @@ describe("engine readiness is shown separately and truthfully", () => {
   it("reports ready only after the service answered hello", async () => {
     const bridge = scriptedBridge();
     await mount(bridge);
-    expect(screen.getAllByText(/Engine: Ready/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Backend: Ready/).length).toBeGreaterThan(0);
     expect(bridge.count("hello")).toBe(1);
   });
   it("shows the engine as failed when the service never answers, and never invents data", async () => {
@@ -60,7 +60,7 @@ describe("engine readiness is shown separately and truthfully", () => {
     bridge.status = async () => ({ state: "failed", detail: "python_not_found", restarts: 0, last_messages: [] });
     render(<StudioProvider bridge={bridge}><Spy /><App skipIntro /></StudioProvider>);
     await waitFor(() => expect(holder.api!.state.engine).toBe("failed"));
-    expect(screen.getAllByText(/Engine: Unavailable/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Backend: Unavailable/).length).toBeGreaterThan(0);
     expect(holder.api!.state.datasets).toEqual([]);
     expect(holder.api!.state.analyses).toEqual([]);
   });
@@ -166,7 +166,7 @@ describe("the Guard preview and the single confirmation", () => {
     await act(async () => { release(); await first; });
     await waitFor(() => expect(holder.api!.state.screen).toBe("results"));
     expect(screen.getByText("0.5")).toBeInTheDocument();
-    expect(screen.getAllByText(/does not establish causation/).length).toBe(2); // the card and the engine warning
+    expect(screen.getAllByText(/does not establish causation/).length).toBeGreaterThanOrEqual(1); // headline (and the engine warning in the inspector when it is open)
     expect(holder.api!.state.review).toBeNull();
   });
 
@@ -232,7 +232,7 @@ describe("language and theme", () => {
     const bridge = scriptedBridge();
     await mount(bridge);
     await act(async () => holder.api!.setSettings({ language: "tr" }));
-    expect(screen.getByText(/Analiz motoru|Motor: Hazır/)).toBeInTheDocument();
+    expect(screen.getByText(/Arka uç: Hazır/)).toBeInTheDocument();
     expect(bridge.calls.find((c) => c.op === "set_settings")!.params).toEqual({ patch: { language: "tr" } });
     expect(document.documentElement.lang).toBe("tr");
     expect(HELLO.settings.language).toBe("en");

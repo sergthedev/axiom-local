@@ -138,3 +138,11 @@ def test_explicit_choices_override_the_proposal_and_resolve_ambiguity(tmp_path: 
     assert err.value.code == "invalid_choice"
     comma = probe_file(write(tmp_path, "a,b\n1,2\n", "f.csv"), choose_decimal=",")
     assert "decimal" in comma["needs_choice"]  # a decimal comma needs the semicolon delimiter
+
+
+def test_a_few_raw_sample_rows_are_returned_for_the_preview(tmp_path: Path) -> None:
+    proposal = probe_file(
+        write(tmp_path, "a,b\n" + "\n".join(f"{i},x{i}" for i in range(20)) + "\n")
+    )
+    assert proposal["sample_rows"][0] == ["0", "x0"]
+    assert len(proposal["sample_rows"]) == 8  # a bounded preview, as text exactly as in the file

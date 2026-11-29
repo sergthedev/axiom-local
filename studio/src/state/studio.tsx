@@ -32,6 +32,7 @@ export interface ImportDraft {
   decimal: "." | "," | null;
   kinds: Record<string, ColumnKind>;
   busy: boolean;
+  error?: ServiceFailure | null;
 }
 
 export interface ReviewState {
@@ -293,7 +294,7 @@ export function StudioProvider({ bridge, children }: { bridge: Bridge; children:
       if (!draft) return;
       if (patch.kind) {
         const [name, kind] = patch.kind;
-        dispatch({ draft: { ...draft, kinds: { ...draft.kinds, [name]: kind } } });
+        dispatch({ draft: { ...draft, kinds: { ...draft.kinds, [name]: kind }, error: null } });
         return;
       }
       const delimiter = patch.delimiter ?? draft.delimiter;
@@ -330,12 +331,21 @@ export function StudioProvider({ bridge, children }: { bridge: Bridge; children:
       decimal: draft.decimal,
       columns: draft.probe.columns.map((c) => ({ name: c.name, kind: draft.kinds[c.name] ?? c.proposed_kind })),
     };
-    const summary = await ask<DatasetSummary>("load_dataset", { profile }, draft.grant.file_id).finally(() => {
+    let failure: ServiceFailure | null = null;
+    let summary: DatasetSummary | null = null;
+    try {
+      const reply = await bridge.call<DatasetSummary>("load_dataset", { profile }, draft.grant.file_id);
+      if (reply.ok) summary = reply.result;
+      else failure = reply.error;
+    } catch {
+      failure = { code: "service_unavailable", message: "bridge failure", type: "ShellError", details: {} };
+    } finally {
       locks.current.load = false;
-    });
+    }
     const current = stateRef.current.draft;
     if (!summary) {
-      if (current) dispatch({ draft: { ...current, busy: false } });
+      if (failure) fail(failure); // shown as a notice and beside the affected column
+      if (current) dispatch({ draft: { ...current, busy: false, error: failure } });
       return;
     }
     const list = await ask<DatasetList>("list_datasets", {}, undefined, true);
@@ -347,7 +357,7 @@ export function StudioProvider({ bridge, children }: { bridge: Bridge; children:
       screen: "dataset",
       selectedColumn: null,
     });
-  }, [ask]);
+  }, [bridge, fail, ask]);
 
   const refreshDatasets = useCallback(async () => {
     const list = await ask<DatasetList>("list_datasets", {}, undefined, true);

@@ -1,4 +1,4 @@
-import { Download, FileCheck2, ScrollText, ShieldCheck, TriangleAlert, BarChart3 } from "lucide-react";
+import { BarChart3, Download, ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 import type {
   AnalysisPayload,
@@ -11,7 +11,7 @@ import type {
   Stats,
 } from "../bridge/types";
 import { HistogramBars, Legend, RangeRows, ScatterPlot } from "../components/charts";
-import { Badge, Button, Card, EmptyState, Hash, KeyValue } from "../components/ui";
+import { Badge, Button, Card, EmptyState } from "../components/ui";
 import { formatInteger, formatNumber, fullNumber } from "../lib/format";
 import { useStudio } from "../state/studio";
 
@@ -31,69 +31,31 @@ export function ResultsScreen() {
   const op = analysis.operation;
   return (
     <div className="screen results">
-      <div className="screen-head">
+      <header className="results-head">
         <div>
-          <p className="eyebrow">{analysis.dataset_name}</p>
           <h1>{t(`op.${op}` as "op.inspect")}</h1>
-          <p className="lede">
-            {analysis.provenance === "executed" ? t("results.computed") : t("results.saved")}
-            {analysis.compute_seconds !== null && ` · ${t("results.seconds", { s: formatNumber(analysis.compute_seconds, lang, 2) })}`}
+          <p className="context">
+            <span className="selectable">{analysis.dataset_name || "—"}</span>
+            <span>
+              {analysis.provenance === "executed" ? t("results.computed") : t("results.saved").split(".")[0]}
+              {analysis.compute_seconds !== null && ` · ${t("results.seconds", { s: formatNumber(analysis.compute_seconds, lang, 2) })}`}
+            </span>
           </p>
         </div>
-        <div className="row-gap">
-          <Button icon={<Download size={14} aria-hidden />} onClick={() => void exportArtifact(analysis.analysis_id, "result")}>{t("results.export")}</Button>
+        <div className="row-gap" style={{ flex: "none" }}>
+          <Button size="sm" icon={<Download size={14} aria-hidden />} onClick={() => void exportArtifact(analysis.analysis_id, "result")}>{t("results.export")}</Button>
           {analysis.passport ? (
-            <Button icon={<ShieldCheck size={14} aria-hidden />} onClick={() => go("passports")}>{t("results.viewPassport")}</Button>
+            <Button size="sm" icon={<ShieldCheck size={14} aria-hidden />} onClick={() => go("passports")}>{t("results.viewPassport")}</Button>
           ) : (
-            <Button icon={<ShieldCheck size={14} aria-hidden />} disabled={analysis.provenance !== "executed"} onClick={() => void createPassport(analysis.analysis_id)}>{t("results.passport")}</Button>
+            <Button size="sm" icon={<ShieldCheck size={14} aria-hidden />} disabled={analysis.provenance !== "executed"} onClick={() => void createPassport(analysis.analysis_id)}>{t("results.passport")}</Button>
           )}
         </div>
-      </div>
-
-      <div className="identity-strip">
-        <Badge tone={analysis.provenance === "executed" ? "success" : "info"} icon={<FileCheck2 size={12} aria-hidden />}>
-          {analysis.provenance === "executed" ? t("results.computed") : t("results.saved").split(".")[0]}
-        </Badge>
-        <span className="faint">{analysis.source === "rules" ? t("results.sourceRules") : t("results.sourceManual")}</span>
-        <span className="grow" />
-        <span className="faint small">{t("results.resultHash")}</span>
-        <Hash value={analysis.result_sha256} label={t("results.resultHash")} />
-        {!analysis.saved && analysis.provenance === "executed" && <Badge tone="warning">{analysis.save_error ? t("results.saveFailed", { code: analysis.save_error }) : t("results.notSaved")}</Badge>}
-      </div>
+      </header>
 
       {op === "inspect" && <InspectView analysis={analysis} />}
       {op === "relate" && <RelateView analysis={analysis} />}
       {op === "compare" && <CompareView analysis={analysis} />}
       {op === "cluster" && <ClusterView analysis={analysis} />}
-
-      {analysis.core.warnings.length > 0 && (
-        <Card title={t("results.warnings")}>
-          <ul className="warnings">
-            {analysis.core.warnings.map((w) => (
-              <li key={w.code}>
-                <TriangleAlert size={14} aria-hidden />
-                <span>{w.detail}</span>
-                <span className="mono faint small">{w.code}</span>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
-
-      <Card title={t("results.plan")}>
-        <KeyValue
-          rows={[
-            [t("preview.planDigest"), <Hash key="p" value={analysis.core.inputs.plan_sha256} />],
-            [t("dataset.rawHash"), <Hash key="r" value={analysis.core.inputs.raw_sha256} />],
-            [t("dataset.rows"), <span key="n" className="num">{formatInteger(analysis.core.inputs.n_rows, lang)}</span>],
-            [t("preview.policy"), <span key="v" className="mono faint small">{analysis.core.policy_version} · {analysis.core.schema_version} · {analysis.core.serializer}</span>],
-          ]}
-        />
-        <details className="advanced pad-top">
-          <summary><ScrollText size={13} aria-hidden /> JSON</summary>
-          <pre className="mono-block selectable">{JSON.stringify(analysis.core.plan, null, 2)}</pre>
-        </details>
-      </Card>
     </div>
   );
 }
@@ -187,25 +149,15 @@ function RelateView({ analysis }: { analysis: AnalysisPayload }) {
   const plot = usePlot(analysis);
   return (
     <>
-      <div className="relate-top">
-        <Card className="coef-card">
-          <p className="eyebrow">{r.method === "pearson" ? t("results.pearson") : t("results.spearman")}</p>
-          <p className="coef num" title={fullNumber(r.coefficient)}>{r.coefficient === null ? t("results.undefined") : formatNumber(r.coefficient, lang, 6)}</p>
-          {r.undefined && <p className="muted mono small">{r.undefined.code}</p>}
-          <p className="muted small">{t("results.notCausal")}</p>
-        </Card>
-        <Card>
-          <KeyValue
-            rows={[
-              ["X", <span key="x" className="mono selectable">{r.x}</span>],
-              ["Y", <span key="y" className="mono selectable">{r.y}</span>],
-              [t("results.rowsUsed", { used: formatInteger(r.n_used, lang), total: formatInteger(r.n_rows_total, lang) }), <span key="u" className="num">{formatInteger(r.n_used, lang)}</span>],
-              [t("results.excluded", { n: r.n_excluded, x: r.excluded_missing_x_only, y: r.excluded_missing_y_only, b: r.excluded_missing_both }), <span key="e" className="num">{r.n_excluded}</span>],
-            ]}
-          />
-        </Card>
+      <div className="headline">
+        <span className="coef num" title={fullNumber(r.coefficient)}>{r.coefficient === null ? t("results.undefined") : formatNumber(r.coefficient, lang, 6)}</span>
+        <span className="what">
+          {r.method === "pearson" ? t("results.pearson") : t("results.spearman")} · {t("results.rowsUsed", { used: formatInteger(r.n_used, lang), total: formatInteger(r.n_rows_total, lang) })}
+          <br />
+          <span className="faint small">{t("results.notCausal")}{r.undefined ? ` · ${r.undefined.code}` : ""}</span>
+        </span>
       </div>
-      <Card title={`${r.x} × ${r.y}`}>
+      <Card title={`${r.x} × ${r.y}`} className="chart-card">
         {plot?.kind === "scatter" ? (
           <>
             <ScatterPlot xLabel={plot.x} yLabel={plot.y} points={plot.points.map(([x, y]) => ({ x, y }))} ariaLabel={`${t("results.plotDerived")} ${plot.x} / ${plot.y}`} />

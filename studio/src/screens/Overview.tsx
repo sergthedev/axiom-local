@@ -1,92 +1,58 @@
-import { ArrowRight, Cpu, FileUp, FlaskConical, ListChecks, ScanSearch, TriangleAlert } from "lucide-react";
-import { Mark } from "../components/Mark";
-import { Badge, Button, Card, EmptyState, Kbd } from "../components/ui";
+import { ArrowRight, FileUp, FlaskConical, ScanSearch, TriangleAlert } from "lucide-react";
+import { Kbd } from "../components/ui";
 import { formatDateTime, formatInteger, modKey, shortHash } from "../lib/format";
 import { useStudio } from "../state/studio";
 
+/** Editorial welcome: one dominant action, one quiet secondary, real history underneath. */
 export function Overview() {
   const { state, bridge, t, openCsv, openSample, openRecent } = useStudio();
   const lang = state.settings.language;
-  const ready = state.engine === "ready";
-  const ax = state.hello?.modes.ax01;
+  const off = state.engine !== "ready" || bridge.kind === "none";
   return (
     <div className="screen overview">
-      <section className="hero">
-        <div className="hero-mark" aria-hidden>
-          <Mark size={92} brushed />
-        </div>
-        <div className="hero-copy">
-          <p className="eyebrow">{t("welcome.title")}</p>
-          <h1 className="hero-title">{t("welcome.headline")}</h1>
-          <p className="lede">{t("welcome.lede")}</p>
-          <div className="hero-actions">
-            <Button variant="primary" icon={<FileUp size={15} aria-hidden />} disabled={!ready || bridge.kind === "none"} onClick={() => void openCsv()}>
-              {t("welcome.open")}
-            </Button>
-            <Button icon={<FlaskConical size={15} aria-hidden />} disabled={!ready || bridge.kind === "none"} onClick={() => void openSample()}>
-              {t("welcome.sample")}
-            </Button>
-            <span className="faint hero-hint">
-              <Kbd>{modKey}</Kbd> <Kbd>O</Kbd> · {t("welcome.openHint")}
-            </span>
-          </div>
-          <p className="faint small">{t("welcome.sampleHint")}</p>
-          {bridge.kind === "none" && (
-            <p className="inline-alert" role="alert">
-              <TriangleAlert size={14} aria-hidden /> {t("welcome.noBridge")}
-            </p>
-          )}
-        </div>
-      </section>
+      <header className="welcome">
+        <h1>{t("welcome.headline")}</h1>
+        <p className="lede">{t("welcome.lede")}</p>
+      </header>
 
-      <div className="grid-2">
-        <Card title={t("welcome.recent")} aside={state.recent.length ? <span className="faint">{state.recent.length}</span> : null}>
-          {state.recent.length === 0 ? (
-            <EmptyState icon={<ListChecks size={20} />} title={t("welcome.recentEmpty")} hint={state.persistent ? undefined : t("welcome.recentUnsaved")} />
-          ) : (
-            <ul className="recent">
-              {state.recent.slice(0, 8).map((item) => (
-                <li key={item.result_sha256}>
-                  <button type="button" className="recent-item" onClick={() => void openRecent(item)}>
-                    <ScanSearch size={16} aria-hidden className="muted" />
-                    <span className="recent-main">
-                      <span className="recent-title">
-                        {t(`op.${item.operation}` as "op.inspect")} · {item.dataset_name}
-                      </span>
-                      <span className="faint small">
-                        {formatDateTime(item.created_utc, lang)} · {t("common.rows", { n: formatInteger(item.n_rows, lang) })} · <span className="mono">{shortHash(item.result_sha256).slice(0, 10)}</span>
-                      </span>
-                    </span>
-                    <ArrowRight size={14} aria-hidden className="faint" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
+      <button type="button" className="dropzone" disabled={off} onClick={() => void openCsv()}>
+        <span className="drop-icon" aria-hidden><FileUp size={22} /></span>
+        <span>
+          <span className="drop-title">{t("welcome.dropTitle")}</span>
+          <br />
+          <span className="drop-hint">{t("welcome.dropHint")}</span>
+        </span>
+        <span className="drop-kbd"><Kbd>{modKey}</Kbd><Kbd>O</Kbd></span>
+      </button>
+      <button type="button" className="sample-link" disabled={off} onClick={() => void openSample()}>
+        <FlaskConical size={14} aria-hidden /> {t("welcome.sampleLink")} <small>· {t("welcome.sampleHint")}</small>
+      </button>
+      {bridge.kind === "none" && (
+        <p className="inline-alert bad" role="alert"><TriangleAlert size={14} aria-hidden /> {t("welcome.noBridge")}</p>
+      )}
 
-        <Card title={t("welcome.modes")}>
-          <ul className="modes">
-            <li>
-              <span className="mode-name">{t("mode.manual")}</span>
-              <span className="muted">{t("mode.manual.desc")}</span>
-              <Badge tone="success">{t("mode.available")}</Badge>
-            </li>
-            <li>
-              <span className="mode-name">{t("mode.rules")}</span>
-              <span className="muted">{t("mode.rules.desc")}</span>
-              <Badge tone="success">{t("mode.available")}</Badge>
-            </li>
-            <li>
-              <span className="mode-name">
-                <Cpu size={13} aria-hidden /> {t("mode.ax01")}
-              </span>
-              <span className="muted">{t("mode.ax01.desc")}</span>
-              <Badge tone="warning">{ax?.state === "available" ? t("mode.available") : t("mode.unavailable")}</Badge>
-            </li>
+      <section className="recents" aria-label={t("welcome.recent")}>
+        <h2>{t("welcome.recent")}</h2>
+        {state.recent.length === 0 ? (
+          <p className="empty-line">{state.persistent ? t("welcome.recentEmpty") : `${t("welcome.recentEmpty")} ${t("welcome.recentUnsaved")}`}</p>
+        ) : (
+          <ul className="recent">
+            {state.recent.slice(0, 6).map((item) => (
+              <li key={item.result_sha256}>
+                <button type="button" className="recent-item" onClick={() => void openRecent(item)}>
+                  <ScanSearch size={15} aria-hidden className="faint" />
+                  <span className="recent-main">
+                    <span className="recent-title">{t(`op.${item.operation}` as "op.inspect")} · {item.dataset_name}</span>
+                    <span className="faint small">{t("common.rows", { n: formatInteger(item.n_rows, lang) })} · <span className="mono">{shortHash(item.result_sha256).slice(0, 10)}</span></span>
+                  </span>
+                  <span className="faint small">{formatDateTime(item.created_utc, lang)}</span>
+                  <ArrowRight size={14} aria-hidden className="faint" />
+                </button>
+              </li>
+            ))}
           </ul>
-        </Card>
-      </div>
+        )}
+      </section>
     </div>
   );
 }

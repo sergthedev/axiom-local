@@ -76,6 +76,7 @@ export interface Probe {
   sample_records: number;
   sample_truncated: boolean;
   columns: ProbeColumn[];
+  sample_rows: string[][];
   notes: ProbeNote[];
   supported: {
     encodings: string[];

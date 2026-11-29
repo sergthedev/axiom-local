@@ -10,6 +10,7 @@ import { ResultsScreen } from "./screens/ResultsScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
 import { useStudio, type Screen } from "./state/studio";
 import { isMac } from "./lib/format";
+import { useWidth } from "./lib/useWidth";
 
 const SCREENS: Record<Screen, () => React.JSX.Element> = {
   overview: Overview,
@@ -44,6 +45,8 @@ export function App({ skipIntro = false, introFreezeMs }: { skipIntro?: boolean;
   const { state, go, openCsv, setSettings, t } = api;
   const [intro, setIntro] = useState(!skipIntro);
   const [palette, setPalette] = useState(false);
+  const [drawer, setDrawer] = useState(false);
+  const width = useWidth();
   useTheme();
   const finishIntro = useCallback(() => setIntro(false), []);
 
@@ -77,15 +80,15 @@ export function App({ skipIntro = false, introFreezeMs }: { skipIntro?: boolean;
           </svg>
           <div className="grain" />
         </div>
-        <TitleBar onPalette={() => setPalette(true)} />
+        <TitleBar onPalette={() => setPalette(true)} width={width} onDrawer={() => setDrawer((d) => !d)} />
         <div className="workspace">
-          <NavPanel />
+          <NavPanel width={width} />
           <main className="panel solid main" aria-label={t("app.name")}>
             <div className="scroll" id="main-scroll" key={state.screen}>
               <Current />
             </div>
           </main>
-          <InspectorPanel />
+          <InspectorPanel width={width} drawerOpen={drawer} onClose={() => setDrawer(false)} />
         </div>
         <StatusBar />
         {state.dragOver && <div className="drop-overlay" role="presentation">{t("welcome.drop")}</div>}
