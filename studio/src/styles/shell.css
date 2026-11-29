@@ -94,6 +94,4 @@
 .dot.busy { background: var(--ice); animation: pulse 1.4s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: 0.35; } }
 .drop-overlay { position: absolute; inset: 10px; z-index: 40; border-radius: var(--r-panel); display: grid; place-items: center; border: 1.5px dashed var(--ice); background: color-mix(in srgb, var(--bg) 72%, transparent); backdrop-filter: blur(10px); font-size: 16px; font-weight: 600; pointer-events: none; }
-.app-in { animation: app-in 400ms var(--ease) both; }
-@keyframes app-in { from { opacity: 0; } to { opacity: 1; } }
 @media (max-width: 1100px) { .screen { padding: var(--s6) var(--s5) var(--s8); } }

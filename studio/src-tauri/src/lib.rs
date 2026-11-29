@@ -20,11 +20,13 @@ use tauri_plugin_dialog::DialogExt;
 const STATUS_EVENT: &str = "axiom://service-status";
 const DROP_EVENT: &str = "axiom://file-dropped";
 const DRAG_EVENT: &str = "axiom://drag";
+const PERF_ENV: &str = "AXIOM_STUDIO_PERF_OUT";
 
 struct AppState {
     sidecar: Sidecar,
     grants: Grants,
     launch: Launch,
+    started_epoch_ms: u128,
 }
 
 #[derive(Serialize)]
@@ -160,6 +162,23 @@ fn grant_sample(state: State<'_, Arc<AppState>>) -> Option<Granted> {
     Some(Granted { file_id, name })
 }
 
+/// Measurement runs only: the person started the app with `AXIOM_STUDIO_PERF_OUT=<file>`. A normal launch
+/// reports `enabled: false` and `perf_report` refuses, so nothing is recorded or written.
+#[tauri::command]
+fn perf_config(state: State<'_, Arc<AppState>>) -> Value {
+    json!({"enabled": std::env::var_os(PERF_ENV).is_some(), "process_start_epoch_ms": state.started_epoch_ms})
+}
+
+#[tauri::command]
+fn perf_report(report: Value) -> Result<(), String> {
+    let path = std::env::var_os(PERF_ENV).ok_or_else(|| "measurement run not requested".to_string())?;
+    let text = serde_json::to_string_pretty(&report).map_err(|_| "report is not serializable".to_string())?;
+    if text.len() > 512 * 1024 {
+        return Err("report too large".into());
+    }
+    std::fs::write(path, text).map_err(|_| "report could not be written".to_string())
+}
+
 #[tauri::command]
 fn service_status(state: State<'_, Arc<AppState>>) -> Status {
     state.sidecar.status()
@@ -178,15 +197,19 @@ async fn service_restart(state: State<'_, Arc<AppState>>) -> Result<Status, Stri
 }
 
 pub fn run() {
+    let started_epoch_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .setup(|app| {
+        .setup(move |app| {
             let handle = app.handle().clone();
             let on_status: Arc<dyn Fn(Status) + Send + Sync> = Arc::new(move |status| {
                 let _ = handle.emit(STATUS_EVENT, status);
             });
             let launch = resolve_launch(app.handle());
-            let state = Arc::new(AppState { sidecar: Sidecar::new(on_status), grants: Grants::default(), launch });
+            let state = Arc::new(AppState { sidecar: Sidecar::new(on_status), grants: Grants::default(), launch, started_epoch_ms });
             state.sidecar.start(&state.launch);
             app.manage(state);
             Ok(())
@@ -223,7 +246,9 @@ pub fn run() {
             pick_save,
             grant_sample,
             service_status,
-            service_restart
+            service_restart,
+            perf_config,
+            perf_report
         ])
         .build(tauri::generate_context!())
         .expect("failed to build the AXIOM Studio shell")
