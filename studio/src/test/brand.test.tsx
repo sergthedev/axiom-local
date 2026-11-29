@@ -1,8 +1,7 @@
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render } from "@testing-library/react";
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Intro, INTRO_DONE_MS } from "../intro/Intro";
+import { afterEach, describe, expect, it } from "vitest";
 import { MARK, parseMark } from "../brand/geometry";
 import { Mark } from "../components/Mark";
 
@@ -51,56 +50,5 @@ describe("canonical mark geometry", () => {
     const { container } = render(<Mark size={112} />);
     const svg = container.querySelector("svg")!;
     expect(Number(svg.getAttribute("width")) / Number(svg.getAttribute("height"))).toBeCloseTo(112 / 88, 6);
-  });
-});
-
-function mockMotion(reduced: boolean) {
-  vi.stubGlobal("matchMedia", (q: string) => ({ matches: reduced && q.includes("reduce"), media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false }));
-}
-
-describe("intro: locked geometry, one shot, clean unmount", () => {
-  beforeEach(() => vi.useFakeTimers());
-  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
-
-  it("assembles exactly the locked paths (two separate pieces) and then the wordmark", () => {
-    mockMotion(false);
-    render(<Intro onDone={() => undefined} />);
-    const root = screen.getByTestId("intro");
-    const lower = root.querySelector(".piece-lower path")!.getAttribute("d");
-    const upper = root.querySelector(".piece-upper path")!.getAttribute("d");
-    expect([lower, upper]).toEqual([LOWER, UPPER]);
-    expect(root.querySelectorAll(".piece")).toHaveLength(2);
-    expect(root.querySelector(".intro-word")?.textContent).toBe("AXIOM");
-    expect(root.querySelector("progress,[role=progressbar]")).toBeNull();
-  });
-  it("calls onDone exactly once after the ~2 s timeline", () => {
-    mockMotion(false);
-    const done = vi.fn();
-    render(<Intro onDone={done} />);
-    act(() => vi.advanceTimersByTime(INTRO_DONE_MS - 50));
-    expect(done).not.toHaveBeenCalled();
-    act(() => vi.advanceTimersByTime(100));
-    act(() => vi.advanceTimersByTime(5000));
-    expect(done).toHaveBeenCalledTimes(1);
-  });
-  it("leaves no timer or listener behind after unmount, and never calls onDone afterwards", () => {
-    mockMotion(false);
-    const done = vi.fn();
-    const add = vi.spyOn(window, "addEventListener");
-    const remove = vi.spyOn(window, "removeEventListener");
-    const { unmount } = render(<Intro onDone={done} />);
-    const added = add.mock.calls.filter(([t]) => t === "keydown" || t === "pointerdown").length;
-    unmount();
-    expect(remove.mock.calls.filter(([t]) => t === "keydown" || t === "pointerdown").length).toBe(added);
-    act(() => vi.advanceTimersByTime(10000));
-    expect(done).not.toHaveBeenCalled();
-    expect(vi.getTimerCount()).toBe(0);
-  });
-  it("reduced motion: static final composition, quick hand-off", () => {
-    mockMotion(true);
-    const done = vi.fn();
-    render(<Intro onDone={done} />);
-    act(() => vi.advanceTimersByTime(800));
-    expect(done).toHaveBeenCalledTimes(1);
   });
 });

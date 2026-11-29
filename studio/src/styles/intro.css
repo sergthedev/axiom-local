@@ -1,68 +1,24 @@
 /*
- * Signature intro (STUDIO-002 performance design). Timeline in ms: grain 0-150 | sweep 150-850 |
- * pieces 620-1320 | word 1350-1700 | hand-off 1700-2050.
- * RULES (checked by a test): @keyframes touch only opacity and transform; no filter, blur, mix-blend-mode,
- * stroke or layout property is animated; every moving element is a small box on its own layer.
+ * Signature intro (STUDIO-002 intro hotfix): a local pre-rendered video of the owner-approved animation.
+ * The video box keeps the 2:1 aspect of the master and fits inside any window (letterbox or pillarbox) on the
+ * same near-black the master's own corners use; a short mask fades its outer edge into that colour so no seam
+ * shows where the window's aspect differs. No filter, blend mode or script animation is involved.
  */
 .intro {
-  position: fixed; inset: 0; z-index: 200; overflow: hidden; color: #eceef2; cursor: default;
-  display: grid; place-items: center;
-  background: radial-gradient(ellipse 80% 70% at 50% 46%, #10141a 0%, #0b0d11 55%, #090b0e 100%);
+  position: fixed; inset: 0; z-index: 200; overflow: hidden; background: #050607; cursor: default;
   transition: opacity 350ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 .intro.leaving { opacity: 0; pointer-events: none; }
-
-/* faint static grain: one tile, painted once; only its opacity changes */
-.intro-grain {
-  position: absolute; inset: 0; opacity: 0; will-change: opacity;
-  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.9 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");
-  animation: grain-in 150ms ease-out forwards;
+.intro-video, .intro-still {
+  position: absolute; left: 50%; top: 50%; width: min(100vw, 200vh); height: auto; aspect-ratio: 2 / 1;
+  transform: translate(-50%, -50%); display: block; background: #050607; object-fit: fill; user-select: none;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 3%, #000 97%, transparent), linear-gradient(to bottom, transparent, #000 4%, #000 96%, transparent);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(to right, transparent, #000 3%, #000 97%, transparent), linear-gradient(to bottom, transparent, #000 4%, #000 96%, transparent);
+  mask-composite: intersect;
 }
-@keyframes grain-in { to { opacity: 0.05; } }
-
-/* the light: a 1600x900 design stage scaled once to cover the window; its children are placed on the curve */
-.intro-stage {
-  position: absolute; left: 50%; top: 50%; width: 1600px; height: 900px; margin: -450px 0 0 -800px;
-  transform: scale(var(--s, 1)); transform-origin: 50% 50%; pointer-events: none;
-}
-.dab, .head { position: absolute; left: 0; top: 0; transform-origin: 50% 50%; will-change: opacity; }
-.dab { display: block; opacity: 0; border-radius: 50%; animation: dab-core 760ms cubic-bezier(0.2, 0.6, 0.2, 1) both; }
-.dab-core { background: radial-gradient(closest-side, rgba(244, 248, 255, 0.95) 0%, rgba(214, 226, 243, 0.55) 38%, rgba(190, 208, 236, 0) 100%); }
-.dab-glow { background: radial-gradient(closest-side, rgba(170, 196, 232, 0.9) 0%, rgba(150, 178, 220, 0.4) 45%, rgba(130, 160, 205, 0) 100%); }
-.dab-haze { background: radial-gradient(closest-side, rgba(127, 156, 196, 0.8) 0%, rgba(110, 140, 185, 0.3) 50%, rgba(100, 130, 175, 0) 100%); }
-@keyframes dab-core { 0% { opacity: 0; } 16% { opacity: var(--pk); } 100% { opacity: var(--rs); } }
-
-/* the head: a bright streak and core moved along the curve by script-driven transform keyframes */
-.head { width: 0; height: 0; opacity: 0; will-change: transform, opacity; }
-.head-streak, .head-core { position: absolute; display: block; border-radius: 50%; }
-.head-streak { left: -150px; top: -4px; width: 190px; height: 8px; background: radial-gradient(closest-side, rgba(244, 248, 255, 0.95), rgba(214, 226, 243, 0.4) 55%, rgba(214, 226, 243, 0)); }
-.head-core { left: -30px; top: -30px; width: 60px; height: 60px; background: radial-gradient(closest-side, rgba(255, 255, 255, 0.95), rgba(210, 226, 250, 0.45) 40%, rgba(180, 205, 240, 0)); }
-
-.intro-lockup { position: relative; display: flex; flex-direction: column; align-items: center; gap: 30px; margin-top: -3vh; }
-.intro-mark { position: relative; width: 124px; aspect-ratio: 112 / 88; }
-.mark-glow {
-  position: absolute; left: 50%; top: 50%; width: 420px; height: 320px; margin: -160px 0 0 -210px; border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(190, 212, 245, 0.28), rgba(190, 212, 245, 0.08) 55%, rgba(190, 212, 245, 0));
-  opacity: 0; will-change: opacity; animation: glow 520ms ease-out 1200ms both;
-}
-@keyframes glow { 0% { opacity: 0; } 45% { opacity: 1; } 100% { opacity: 0.35; } }
-.piece { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; opacity: 0.003; will-change: transform, opacity; }
-.piece-lower { animation: from-lower 650ms cubic-bezier(0.22, 0.75, 0.2, 1) 620ms both; }
-.piece-upper { animation: from-upper 650ms cubic-bezier(0.22, 0.75, 0.2, 1) 700ms both; }
-@keyframes from-lower { 0% { opacity: 0.003; transform: translate3d(-46px, 30px, 0) rotate(-5deg); } 55% { opacity: 1; } 100% { opacity: 1; transform: translate3d(0, 0, 0) rotate(0deg); } }
-@keyframes from-upper { 0% { opacity: 0.003; transform: translate3d(46px, -34px, 0) rotate(5deg); } 55% { opacity: 1; } 100% { opacity: 1; transform: translate3d(0, 0, 0) rotate(0deg); } }
-.intro-word {
-  font-weight: 500; font-size: 17px; color: #e4e8ee; padding-left: 0.42em; letter-spacing: 0.42em;
-  opacity: 0; will-change: transform, opacity; animation: word 350ms cubic-bezier(0.2, 0.7, 0.2, 1) 1350ms forwards;
-}
-@keyframes word { from { opacity: 0; transform: translate3d(0, 5px, 0); } to { opacity: 1; transform: translate3d(0, 0, 0); } }
-
+.intro-still { opacity: 0; pointer-events: none; }
+.intro-still.on { opacity: 1; }
 @media (prefers-reduced-motion: reduce) {
   .intro, .intro.leaving { transition: opacity 150ms linear; }
-  .intro-grain { animation: none; opacity: 0.05; }
-  .head { display: none; }
-  .dab { animation: none; opacity: var(--rs); }
-  .mark-glow { animation: none; opacity: 0.35; }
-  .piece { animation: none; opacity: 1; }
-  .intro-word { animation: none; opacity: 1; }
 }

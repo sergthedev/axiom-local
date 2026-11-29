@@ -42,3 +42,4 @@ select = ["E", "F", "I", "B", "UP"]
 # (code lines stay formatted).
 "src/axiom_studio/ax01/*.py" = ["E501"]
 "studio/scripts/*.py" = ["E501"]
+"studio/intro-source/*.py" = ["E501"]

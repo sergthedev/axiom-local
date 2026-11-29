@@ -74,10 +74,13 @@ def main() -> int:
             rep["launch"] = {"index": i + 1, "label": label}
             out.write_text(json.dumps(rep, indent=2))
             w = rep.get("intro_window") or {}
+            v = rep.get("video") or {}
             print(
                 f"launch {i + 1} ({label}): frames={w.get('frames')} median={w.get('median_ms')} "
                 f"p95={w.get('p95_ms')} p99={w.get('p99_ms')} max={w.get('max_ms')} "
                 f">20={w.get('over_20_ms')} >33={w.get('over_33_ms')} "
+                f"| video: total={v.get('total_video_frames')} dropped={v.get('dropped_video_frames')} "
+                f"corrupt={v.get('corrupted_video_frames')} presented={v.get('presented_callbacks')} "
                 f">50={w.get('over_50_ms')} marks={rep.get('marks')}"
             )
             runs.append(rep)

@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OBSIDIAN V2 / MATERIAL STUDY 02 - approved intro reference</title>
+<!--
+  OWNER-APPROVED INTRO REFERENCE (STUDIO-002 intro hotfix). The element source below is reproduced UNCHANGED from
+  https://github.com/sergthedev/axiom-local/issues/19#issuecomment-7255880024 (the preview the owner approved).
+  Only this document boilerplate (doctype, head, the body wrapper) was added. It is the comparison oracle and the
+  render source for studio/intro-source/render_frames.mjs; it is not shipped in the application.
+-->
+<style>html,body{margin:0;background:#0b0c0f;color:#c9ced6}body{padding:24px;max-width:860px;margin:0 auto}</style>
+</head>
+<body>
+<div id="stage">
+<svg class="atmosphere" viewBox="0 0 800 420" preserveAspectRatio="none">
+<defs>
+<linearGradient id="arcColor" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#687687" stop-opacity=".15"/><stop offset=".38" stop-color="#bac6d6" stop-opacity=".8"/><stop offset=".62" stop-color="#a4b2c5" stop-opacity=".53"/><stop offset="1" stop-color="#687687" stop-opacity=".03"/></linearGradient>
+<filter id="wide" x="-30%" y="-80%" width="160%" height="260%"><feGaussianBlur stdDeviation="30"/></filter>
+<filter id="soft" x="-20%" y="-60%" width="140%" height="220%"><feGaussianBlur stdDeviation="7"/></filter>
+<filter id="fine"><feGaussianBlur stdDeviation=".6"/></filter>
+<clipPath id="revealClip"><rect class="revealRect" x="-100" y="-100" width="1000" height="650"/></clipPath>
+</defs>
+<g clip-path="url(#revealClip)" class="settled">
+<path d="M-70 490 Q230 5 900 -12" fill="none" stroke="url(#arcColor)" stroke-width="84" opacity=".22" filter="url(#wide)"/>
+<path d="M-70 490 Q230 5 900 -12" fill="none" stroke="url(#arcColor)" stroke-width="19" opacity=".34" filter="url(#soft)"/>
+<path d="M-70 490 Q230 5 900 -12" fill="none" stroke="url(#arcColor)" stroke-width="2.1" opacity=".48" filter="url(#fine)"/>
+</g>
+<path class="head" d="M-70 490 Q230 5 900 -12" pathLength="1" fill="none" stroke="#dce5ef" stroke-width="2.6" stroke-linecap="round" filter="url(#soft)"/>
+</svg>
+<div class="lockup">
+<svg class="mark" viewBox="0 0 112 88">
+<defs>
+<linearGradient id="left" x1=".2" y1="0" x2=".7" y2="1"><stop stop-color="#f6f7f9"/><stop offset=".58" stop-color="#d1d6dc"/><stop offset="1" stop-color="#a5adb8"/></linearGradient>
+<linearGradient id="right" x1=".3" y1="0" x2=".65" y2="1"><stop stop-color="#f5f7f9"/><stop offset=".28" stop-color="#e3e6ea"/><stop offset=".65" stop-color="#a1a9b4"/><stop offset="1" stop-color="#626d7a"/></linearGradient>
+<filter id="metal" x="0" y="0" width="100%" height="100%">
+<feTurbulence type="fractalNoise" baseFrequency=".025 .82" numOctaves="2" seed="5" result="noise"/>
+<feColorMatrix in="noise" type="saturate" values="0"/>
+<feComponentTransfer><feFuncA type="linear" slope=".23"/></feComponentTransfer>
+<feComposite in2="SourceAlpha" operator="in" result="texture"/>
+<feBlend in="SourceGraphic" in2="texture" mode="soft-light"/>
+</filter>
+</defs>
+<g class="piece lower"><path d="M3 88L30 88L53 48L39 26Z" fill="url(#left)" filter="url(#metal)"/></g>
+<g class="piece upper"><path d="M44 21L57 0L109 88L82 88Z" fill="url(#right)" filter="url(#metal)"/></g>
+</svg>
+<div class="word">AXIOM</div>
+<div class="tag">PRECISION OVER PROBABILITY.</div>
+</div>
+</div>
+<div class="controls"><span>OBSIDIAN / MATERIAL STUDY 02</span><button id="play">↻ Tekrar oynat</button></div>
+<style>
+*{box-sizing:border-box}
+#stage{position:relative;isolation:isolate;aspect-ratio:2/1;min-height:190px;overflow:hidden;border-radius:11px;background:radial-gradient(ellipse at 59% 37%,#151a22 0%,#0d1014 34%,#090a0c 62%,#050607 100%);container-type:inline-size}
+.atmosphere{position:absolute;inset:0;width:100%;height:100%}
+.revealRect{transform-origin:left center;transform-box:fill-box}
+.head{opacity:0;stroke-dasharray:.055 1.2;stroke-dashoffset:-1}
+.lockup{position:absolute;inset:0;text-align:center;font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif}
+.mark{position:absolute;top:26%;left:50%;width:15.4%;height:24%;transform:translateX(-50%);overflow:visible}
+.piece{transform-box:fill-box;transform-origin:center}
+.word{position:absolute;top:56.6%;left:0;width:100%;font-weight:400;font-size:clamp(15px,4cqw,32px);letter-spacing:.43em;padding-left:.43em;color:#e7e9ed;line-height:1.2}
+.tag{position:absolute;top:71%;left:0;width:100%;font-size:clamp(5px,1.23cqw,10px);font-weight:400;letter-spacing:.4em;padding-left:.4em;color:#969ca7;white-space:nowrap}
+.playing .revealRect{animation:arc-reveal 1.35s cubic-bezier(.35,.05,.25,1) .15s both}
+.playing .head{animation:head-move 1.35s cubic-bezier(.35,.05,.25,1) .15s both}
+.playing .settled{animation:settle .7s ease-out 1.5s both}
+.playing .lower{animation:lower-in .85s cubic-bezier(.2,.72,.2,1) .95s both}
+.playing .upper{animation:upper-in .85s cubic-bezier(.2,.72,.2,1) 1.03s both}
+.playing .word{animation:fade-in .6s ease-out 1.92s both}
+.playing .tag{animation:fade-in .8s ease-out 2.25s both}
+@keyframes arc-reveal{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes head-move{0%{stroke-dashoffset:.055;opacity:0}12%{opacity:.8}80%{opacity:.65}100%{stroke-dashoffset:-.98;opacity:0}}
+@keyframes settle{from{opacity:1}to{opacity:.87}}
+@keyframes lower-in{from{transform:translate(-36px,28px) rotate(-7deg);opacity:0}to{transform:none;opacity:1}}
+@keyframes upper-in{from{transform:translate(36px,-28px) rotate(7deg);opacity:0}to{transform:none;opacity:1}}
+@keyframes fade-in{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+.controls{display:flex;align-items:center;justify-content:space-between;padding:12px 0;gap:8px;font-family:system-ui;font-size:11px;color:inherit}
+button{font:inherit;font-size:12px;border:1px solid #858d9a55;background:#858d9a15;border-radius:5px;padding:8px 13px;color:inherit;cursor:pointer}
+@media(prefers-reduced-motion:reduce){.playing *{animation:none!important}}
+</style>
+<script>
+const stage=document.getElementById('stage');
+function replay(){stage.classList.remove('playing');void stage.offsetWidth;stage.classList.add('playing')}
+document.getElementById('play').addEventListener('click',replay);
+replay();
+</script>
+</body>
+</html>
