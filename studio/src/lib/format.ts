@@ -44,3 +44,19 @@ export function formatDateTime(iso: string, language: Language): string {
 
 export const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 export const modKey = isMac ? "⌘" : "Ctrl";
+
+/** The Core marks information it could not observe as `{status: "unavailable", reason}` instead of a value. */
+export interface UnavailableMarker {
+  status: "unavailable";
+  reason?: string;
+}
+
+/** A string from a field that may be a value, null, or an "unavailable" marker (never throws). */
+export function textOrNull(value: unknown): string | null {
+  return typeof value === "string" && value.length > 0 ? value : null;
+}
+
+/** A boolean from a field that may be a value, null, or an "unavailable" marker (never throws). */
+export function boolOrNull(value: unknown): boolean | null {
+  return typeof value === "boolean" ? value : null;
+}

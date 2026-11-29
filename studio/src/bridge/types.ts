@@ -53,7 +53,8 @@ export interface EngineStatus {
   os: string;
   machine: string;
   packages: Record<string, string>;
-  code: { commit: string | null; dirty: boolean | null; package_files_sha256: string | null };
+  /** Outside a source checkout (the packaged app) commit and dirty are `{status: "unavailable"}` markers. */
+  code: { commit?: unknown; dirty?: unknown; package_files_sha256?: string | null };
   persistence: { available: boolean };
 }
 
@@ -314,7 +315,7 @@ export interface PassportPayload {
     os: string;
     machine: string;
     packages: Record<string, string>;
-    code: { commit: string | null; dirty: boolean | null };
+    code: { commit?: unknown; dirty?: unknown };
   };
   execution: { mode?: string; workspace?: string; timing_seconds?: Record<string, number> };
   verification: Check[];

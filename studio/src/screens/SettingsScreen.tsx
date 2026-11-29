@@ -3,6 +3,7 @@ import { useEffect, type ReactNode } from "react";
 import { Mark } from "../components/Mark";
 import { SubBrand } from "../components/SubBrand";
 import { Badge, KeyValue, Segmented } from "../components/ui";
+import { boolOrNull, textOrNull } from "../lib/format";
 import { useStudio } from "../state/studio";
 
 function Row({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
@@ -21,6 +22,8 @@ function Row({ label, hint, children }: { label: string; hint?: string; children
 export function SettingsScreen() {
   const { state, t, setSettings, loadEngineStatus, bridge, restartEngine } = useStudio();
   const eng = state.engineStatus;
+  // Outside a source checkout (the packaged app) the Core reports "unavailable" markers, not strings.
+  const commit = textOrNull(eng?.code?.commit);
   useEffect(() => {
     if (state.engine === "ready") void loadEngineStatus();
   }, [state.engine, loadEngineStatus]);
@@ -50,8 +53,8 @@ export function SettingsScreen() {
           [t("settings.version"), <span key="v" className="mono">AXIOM Studio {state.hello?.service_version ?? "—"} · axiom {eng?.axiom_version ?? state.hello?.axiom_version ?? "—"}</span>],
           ["Python", <span key="p" className="mono">{eng ? `${eng.implementation} ${eng.python}` : "—"}</span>],
           [t("passports.os"), <span key="o" className="mono">{eng ? `${eng.os} · ${eng.machine}` : "—"}</span>],
-          [t("passports.packages"), <span key="k" className="mono small">{eng ? Object.entries(eng.packages).map(([k, v]) => `${k} ${v}`).join(" · ") : "—"}</span>],
-          [t("passports.commit"), <span key="c" className="mono">{eng?.code.commit ? `${eng.code.commit.slice(0, 12)}${eng.code.dirty ? " (+)" : ""}` : "unavailable"}</span>],
+          [t("passports.packages"), <span key="k" className="mono small">{eng ? Object.entries(eng.packages ?? {}).map(([k, v]) => `${k} ${v}`).join(" · ") : "—"}</span>],
+          [t("passports.commit"), <span key="c" className="mono">{commit ? `${commit.slice(0, 12)}${boolOrNull(eng?.code?.dirty) ? " (+)" : ""}` : t("common.unavailable")}</span>],
           [<SubBrand key="g" name="guard" size={13} />, <span key="gv" className="mono small">{state.hello?.guard_policy ?? "—"} · {state.hello?.plan_policy ?? "—"}</span>],
           ["Bridge", <span key="b" className="mono">{bridge.kind}</span>],
         ]} />

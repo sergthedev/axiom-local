@@ -1,5 +1,6 @@
 import { startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CommandPalette, InspectorPanel, NavPanel, StatusBar, TitleBar } from "./components/Shell";
+import { ScreenBoundary } from "./components/ScreenBoundary";
 import { NoticeStack } from "./components/ui";
 import { Intro } from "./intro/Intro";
 import { BuilderScreen } from "./screens/BuilderScreen";
@@ -129,7 +130,9 @@ export function App({ skipIntro = false, introFreezeMs }: { skipIntro?: boolean;
           <NavPanel width={width} />
           <main className="panel solid main" aria-label={t("app.name")}>
             <div className="scroll" id="main-scroll" key={state.screen}>
-              <Current />
+              <ScreenBoundary resetKey={state.screen} title={t("err.screen.title")} hint={t("err.screen.hint")} action={t("err.screen.action")} onAction={() => go("overview")}>
+                <Current />
+              </ScreenBoundary>
             </div>
           </main>
           <InspectorPanel width={width} drawerOpen={drawer} onClose={() => setDrawer(false)} />

@@ -31,14 +31,7 @@ export interface SelfTestReport {
   passed: boolean;
 }
 
-const SCREENS: { id: string; en: string; tr: string }[] = [
-  { id: "overview", en: "Overview", tr: "Genel bakış" },
-  { id: "dataset", en: "Dataset", tr: "Veri kümesi" },
-  { id: "builder", en: "Analysis", tr: "Analiz" },
-  { id: "results", en: "Results", tr: "Sonuçlar" },
-  { id: "passports", en: "Passports", tr: "Pasaportlar" },
-  { id: "settings", en: "Settings", tr: "Ayarlar" },
-];
+const SCREENS = ["overview", "dataset", "builder", "results", "passports", "settings"].map((id) => ({ id }));
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -77,11 +70,7 @@ export async function runSelfTest(get: () => StudioApi, mode: string): Promise<S
   };
   const treeAlive = () => (document.getElementById("root")?.childElementCount ?? 0) > 0 && !!document.querySelector(".app");
   const clickNav = (id: string) => {
-    const item = SCREENS.find((s) => s.id === id)!;
-    const el = [...document.querySelectorAll<HTMLElement>(".nav-item")].find((b) => {
-      const text = b.textContent?.trim() ?? "";
-      return text === item.en || text === item.tr || text.startsWith(item.en) || text.startsWith(item.tr);
-    });
+    const el = document.querySelector<HTMLElement>(`.nav-item[data-screen-target="${id}"]`);
     if (!el) throw new Error(`navigation entry for ${id} not found`);
     el.click();
   };

@@ -5,6 +5,7 @@ import { SubBrand } from "../components/SubBrand";
 import { Badge, Button, EmptyState, Hash, KeyValue, StatusBadge } from "../components/ui";
 import { formatDateTime } from "../lib/format";
 import { maybeTranslate } from "../i18n";
+import { boolOrNull, textOrNull } from "../lib/format";
 import { useStudio } from "../state/studio";
 
 interface Opened {
@@ -144,15 +145,15 @@ function Identity({ identity, passportHash }: { identity: Record<string, string>
   return <KeyValue rows={hashes.map(([k, v]) => [<span key={k} className="mono small">{k}</span>, <Hash key={`${k}h`} value={v} label={k} />])} />;
 }
 
-function Environment({ env }: { env: PassportPayload["environment"] }) {
+export function Environment({ env }: { env: PassportPayload["environment"] }) {
   const { t } = useStudio();
   return (
     <KeyValue rows={[
       [t("passports.python"), <span key="p" className="mono">{env.python}</span>],
       [t("passports.os"), <span key="o" className="mono">{env.os} · {env.machine}</span>],
-      [t("passports.commit"), <span key="c" className="mono">{env.code.commit ? env.code.commit.slice(0, 12) : "unavailable"}</span>],
-      [t("passports.dirty"), <span key="d">{env.code.dirty === null ? "unavailable" : env.code.dirty ? t("common.yes") : t("common.no")}</span>],
-      [t("passports.packages"), <span key="k" className="mono small">{Object.entries(env.packages).map(([k, v]) => `${k} ${v}`).join(" · ")}</span>],
+      [t("passports.commit"), <span key="c" className="mono">{textOrNull(env.code?.commit)?.slice(0, 12) ?? t("common.unavailable")}</span>],
+      [t("passports.dirty"), <span key="d">{boolOrNull(env.code?.dirty) === null ? t("common.unavailable") : boolOrNull(env.code?.dirty) ? t("common.yes") : t("common.no")}</span>],
+      [t("passports.packages"), <span key="k" className="mono small">{Object.entries(env.packages ?? {}).map(([k, v]) => `${k} ${v}`).join(" · ")}</span>],
     ]} />
   );
 }

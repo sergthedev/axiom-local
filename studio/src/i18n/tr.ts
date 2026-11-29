@@ -505,5 +505,9 @@ export const tr: Dict = {
   "err.empty_request": "İstediğiniz analizi anlatın.",
   "err.unknown_file": "Bu dosyaya sizin tarafınızdan izin verilmedi.",
   "err.incompatible_service": "Analiz motoru arayüz protokolünün farklı bir sürümünü konuşuyor. Uygulamayı veya motoru güncelleyin.",
+  "common.unavailable": "kullanılamıyor",
+  "err.screen.title": "Bu ekran görüntülenemedi",
+  "err.screen.hint": "Bu ekranda bir şey görüntülenirken başarısız oldu. Uygulamanın geri kalanı etkilenmedi ve verileriniz değişmedi.",
+  "err.screen.action": "Genel Bakış'a git",
   "err.integrity_mismatch": "Kayıtlı dosya, kayıtlı kimliğiyle eşleşmiyor.",
 };

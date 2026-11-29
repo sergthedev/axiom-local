@@ -503,6 +503,10 @@ export const en = {
   "err.empty_request": "Describe the analysis you want.",
   "err.unknown_file": "That file was not granted by you.",
   "err.incompatible_service": "The analysis engine speaks a different version of the interface protocol. Update the application or the engine.",
+  "common.unavailable": "unavailable",
+  "err.screen.title": "This screen could not be displayed",
+  "err.screen.hint": "Something in this screen failed to render. The rest of the application is unaffected and your data was not changed.",
+  "err.screen.action": "Go to Overview",
   "err.integrity_mismatch": "The saved file does not match its recorded identity.",
 } as const;
 
