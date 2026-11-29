@@ -51,7 +51,7 @@ fails on your Mac please tell me; the render path they lead to is the one verifi
 * **Automatic load.** One decision per launch, taken when (a) the intro has handed over, (b) the Core answered its handshake and the
   settings are known, (c) the model status is known; it loads only an installed, verified, not-yet-loaded pack, only if the
   persisted setting (default on) allows, asynchronously on the service's model lane (it never blocks the interface, the Core, Manual
-  or Rules, or the intro), without retry; a manual unload is never undone; quitting ends the worker. 12 frontend tests cover the gating,
+  or Rules, or the intro), without retry; a manual unload is never undone; quitting ends the worker. 14 frontend tests cover the gating,
   idempotency, repeated signals, failed load without retry, unload, concurrent manual load, the toggle, and a worker that disappears.
 * **Readiness is evidence, not a flag.** *Ready* requires the full load path: hash of all 12 files, worker started from the pack's
   own runtime, versioned handshake, offline flags and socket guard confirmed, adapter loaded finite and equal to the saved file
