@@ -1,5 +1,6 @@
-import { startTransition, useCallback, useEffect, useLayoutEffect, useState } from "react";
+import { startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CommandPalette, InspectorPanel, NavPanel, StatusBar, TitleBar } from "./components/Shell";
+import { ScreenBoundary } from "./components/ScreenBoundary";
 import { NoticeStack } from "./components/ui";
 import { Intro } from "./intro/Intro";
 import { BuilderScreen } from "./screens/BuilderScreen";
@@ -12,6 +13,8 @@ import { useStudio, type Screen } from "./state/studio";
 import { isMac } from "./lib/format";
 import { mark, probeActive } from "./perf/frameProbe";
 import { reportProbe } from "./perf/native";
+import { runSelfTest } from "./selftest/runner";
+import { selfTestConfig, selfTestReport } from "./selftest/native";
 import { useWidth } from "./lib/useWidth";
 
 const SCREENS: Record<Screen, () => React.JSX.Element> = {
@@ -44,10 +47,14 @@ function useTheme() {
 
 export function App({ skipIntro = false, introFreezeMs }: { skipIntro?: boolean; introFreezeMs?: number }) {
   const api = useStudio();
-  const { state, go, openCsv, setSettings, t } = api;
+  const { state, go, openCsv, setSettings, markIntroDone, t } = api;
   const [intro, setIntro] = useState(!skipIntro);
+  const [introFinished, setIntroFinished] = useState(skipIntro);
   // The heavy workspace mounts only once the intro's mark has landed (the rest of the intro is compositor-only).
   const [workspace, setWorkspace] = useState(skipIntro);
+  useEffect(() => {
+    if (skipIntro) markIntroDone();
+  }, [skipIntro, markIntroDone]);
   const [palette, setPalette] = useState(false);
   const [drawer, setDrawer] = useState(false);
   const width = useWidth();
@@ -65,11 +72,31 @@ export function App({ skipIntro = false, introFreezeMs }: { skipIntro?: boolean;
   const finishIntro = useCallback(() => {
     setWorkspace(true);
     setIntro(false);
+    setIntroFinished(true);
+    markIntroDone();
     if (probeActive()) window.setTimeout(() => void reportProbe(), 1500);
-  }, []);
+  }, [markIntroDone]);
   useEffect(() => {
     if (state.engine === "ready") mark("engine_ready");
   }, [state.engine]);
+  // Native self-test (diagnostic; only when the person started the app with AXIOM_STUDIO_SELFTEST_OUT): runs once,
+  // after the intro has handed over.
+  const apiRef = useRef(api);
+  useEffect(() => {
+    apiRef.current = api;
+  });
+  useEffect(() => {
+    if (!introFinished) return;
+    let cancelled = false;
+    void (async () => {
+      const cfg = await selfTestConfig();
+      if (!cfg.enabled || cancelled) return;
+      await selfTestReport(await runSelfTest(() => apiRef.current, cfg.mode));
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [introFinished]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -107,7 +134,9 @@ export function App({ skipIntro = false, introFreezeMs }: { skipIntro?: boolean;
           <NavPanel width={width} />
           <main className="panel solid main" aria-label={t("app.name")}>
             <div className="scroll" id="main-scroll" key={state.screen}>
-              <Current />
+              <ScreenBoundary resetKey={state.screen} title={t("err.screen.title")} hint={t("err.screen.hint")} action={t("err.screen.action")} onAction={() => go("overview")}>
+                <Current />
+              </ScreenBoundary>
             </div>
           </main>
           <InspectorPanel width={width} drawerOpen={drawer} onClose={() => setDrawer(false)} />

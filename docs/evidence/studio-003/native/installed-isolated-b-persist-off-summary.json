@@ -1,0 +1,87 @@
+{
+ "label": "installed app, isolated store: persist-off",
+ "passed": true,
+ "steps": [
+  [
+   "engine and workspace ready",
+   true,
+   "engine=ready ax01=installed"
+  ],
+  [
+   "open overview (sidebar click)",
+   true,
+   "heading=\"Verini keşfet.\""
+  ],
+  [
+   "open dataset (sidebar click)",
+   true,
+   "heading=\"\""
+  ],
+  [
+   "open builder (sidebar click)",
+   true,
+   "heading=\"\""
+  ],
+  [
+   "open results (sidebar click)",
+   true,
+   "heading=\"\""
+  ],
+  [
+   "open passports (sidebar click)",
+   true,
+   "heading=\"Pasaportlar\""
+  ],
+  [
+   "open settings (sidebar click)",
+   true,
+   "heading=\"Ayarlar\""
+  ],
+  [
+   "settings: automatic AX-01 load switched off",
+   true,
+   null
+  ],
+  [
+   "AX-01 settles (automatic load result)",
+   true,
+   "no automatic load expected (state verifying)"
+  ]
+ ],
+ "errors": [],
+ "final": {
+  "ax01": "verifying",
+  "ax01_error": null,
+  "ax01_status": {
+   "last_load": null,
+   "limits": {
+    "max_new_tokens": 256,
+    "mlx_peak_gb": 10,
+    "request_timeout_s": 45,
+    "rss_gb": 11,
+    "swap_growth_gb": 2
+   },
+   "requests_made": 0,
+   "verification": null
+  },
+  "ax01_transitions_ms": [
+   [
+    "installed",
+    101
+   ],
+   [
+    "verifying",
+    1020
+   ]
+  ],
+  "engine": "ready",
+  "screen": "settings",
+  "tree_alive": true
+ },
+ "max_simultaneous_workers": 1,
+ "worker_rss_peak_kb": 1316256,
+ "app_processes_seen": 1,
+ "seconds_to_report": 11.3,
+ "leftover_processes_after_quit": [],
+ "quit_wait_s": 0.6
+}

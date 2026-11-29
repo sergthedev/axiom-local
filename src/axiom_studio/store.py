@@ -31,12 +31,13 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "language": "en",
     "left_collapsed": False,
     "inspector_collapsed": False,
+    "ax01_autoload": True,  # owner build: load AX-01 once after the intro and the Core handshake
     "left_width": 232,
     "inspector_width": 312,
 }
 _CHOICES = {"theme": ("dark", "light", "system"), "language": ("en", "tr")}
 _BOUNDS = {"left_width": (200, 420), "inspector_width": (280, 560)}
-_BOOLS = ("left_collapsed", "inspector_collapsed")
+_BOOLS = ("left_collapsed", "inspector_collapsed", "ax01_autoload")
 
 
 class StoreError(Exception):

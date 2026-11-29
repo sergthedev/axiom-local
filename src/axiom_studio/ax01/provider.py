@@ -111,6 +111,9 @@ class Ax01Provider:
         self._hello: dict[str, Any] | None = None
         self._baseline_swap = 0.0
         self.last_load: dict[str, Any] | None = None
+        self.verification: dict[str, Any] | None = (
+            None  # what was actually checked for the loaded model
+        )
         self.last_request: dict[str, Any] | None = None
         self.requests_made = 0
         self._cancelled = threading.Event()
@@ -175,7 +178,50 @@ class Ax01Provider:
             if error is not None or state in ("ready", "installed", "not_installed"):
                 self._error = error
 
+    def _check_alive(self) -> None:
+        """A model that is shown as ready must still have a live worker (crash, kill, resource stop)."""
+        with self._lock:
+            client = self._client
+            if self._state != "ready" or client is None or client.alive:
+                return
+        if self._op.acquire(blocking=False):
+            try:
+                with self._lock:
+                    if (
+                        self._state in ("ready", "busy")
+                        and self._client is client
+                        and not client.alive
+                    ):
+                        reason = client.terminated_reason or "exited"
+                        code = (
+                            "resource_violation"
+                            if reason.startswith("resource:")
+                            else "worker_exited"
+                        )
+                        message = (
+                            reason[9:]
+                            if code == "resource_violation"
+                            else f"exit code {client.exit_code}"
+                        )
+                        self._error = {"code": code, "message": message}
+                        self._state, self._phase = "error", None
+                        monitor, self._monitor, self._client, self._hello = (
+                            self._monitor,
+                            None,
+                            None,
+                            None,
+                        )
+                    else:
+                        return
+                if monitor is not None:
+                    monitor.stop()
+                client.stop()
+                self.verification = None
+            finally:
+                self._op.release()
+
     def status(self) -> dict[str, Any]:
+        self._check_alive()
         with self._lock:
             state = self._state
             entry = self._entry
@@ -227,6 +273,7 @@ class Ax01Provider:
                     "request_timeout_s": self.request_timeout_s,
                     "max_new_tokens": entry["decoding"]["max_new_tokens"] if entry else 256,
                 },
+                "verification": self.verification if state in ("ready", "busy") else None,
                 "last_load": self.last_load,
                 "last_request": self.last_request,
                 "requests_made": self.requests_made,
@@ -469,6 +516,28 @@ class Ax01Provider:
                     "stop_token_ids": result.get("stop_token_ids"),
                     "baseline_swap_gb": self._baseline_swap,
                 }
+                self.verification = {
+                    "files_hashed": report.files_checked,
+                    "bytes_hashed": report.bytes_checked,
+                    "model_revision": entry["model"]["revision"],
+                    "adapter_sha256": entry["adapter"]["files"]["adapters.safetensors"]["sha256"],
+                    "adapter_config_sha256": entry["adapter"]["files"]["adapter_config.json"][
+                        "sha256"
+                    ],
+                    "worker_protocol": hello.get("protocol"),
+                    "worker_python": hello.get("python_full"),
+                    "runtime_packages": {"mlx": hello.get("mlx"), "mlx-lm": hello.get("mlx-lm")},
+                    "offline_confirmed": True,  # the load is refused unless the worker confirmed it
+                    "socket_guard": hello.get("network_guard") is True,
+                    "adapter_tensors": (result.get("adapter") or {}).get("tensors"),
+                    "adapter_parameters": (result.get("adapter") or {}).get("parameters"),
+                    "adapter_all_finite": (result.get("adapter") or {}).get("all_finite"),
+                    "adapter_equals_saved_file": (result.get("adapter") or {}).get(
+                        "loaded_equals_saved"
+                    ),
+                    "stop_token_ids": result.get("stop_token_ids"),
+                    "generated_tokens_during_load": 0,
+                }
                 self._set("ready")
                 return self.last_load
             except BaseException as exc:
@@ -490,6 +559,7 @@ class Ax01Provider:
     def _teardown(self) -> None:
         monitor, client = self._monitor, self._client
         self._monitor = self._client = None
+        self.verification = None
         if monitor is not None:
             monitor.stop()
         if client is not None:

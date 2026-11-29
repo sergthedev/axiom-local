@@ -288,12 +288,13 @@ describe("AX-01 (optional local model)", () => {
   it("loading and unloading are explicit person actions and use the real status the service reports", async () => {
     let state = "installed";
     const bridge = scriptedBridge()
+      .on("hello", () => ok({ ...HELLO, settings: { ...HELLO.settings, ax01_autoload: false } }))
       .on("ax01_status", () => ok(ax01Status(state)))
       .on("ax01_load", () => { state = "ready"; return ok(ax01Status("ready")); })
       .on("ax01_unload", () => { state = "installed"; return ok({ unloaded: true, status: ax01Status("installed") }); });
     await mount(bridge);
     act(() => holder.api!.go("settings"));
-    expect(bridge.count("ax01_load")).toBe(0); // opening the app or settings never loads the model
+    expect(bridge.count("ax01_load")).toBe(0); // with automatic loading off, opening the app or settings never loads the model
     fireEvent.click(await screen.findByRole("button", { name: /Load AX-01/ }));
     await waitFor(() => expect(holder.api!.state.ax01?.state).toBe("ready"));
     fireEvent.click(await screen.findByRole("button", { name: /^Unload$/ }));

@@ -494,3 +494,56 @@ def test_the_real_worker_answers_hello_and_refuses_unknown_operations_and_bad_en
     finally:
         p.stdin.close()
         assert p.wait(timeout=15) == 0  # end of input is a clean stop
+
+
+# ------------------------------------ readiness is verified and stays truthful (STUDIO-003)
+
+
+def test_ready_carries_the_evidence_of_what_was_actually_verified(tmp_path: Path) -> None:
+    p = make_provider(tmp_path)
+    assert p.status()["verification"] is None  # installed is not ready
+    p.load()
+    v = p.status()["verification"]
+    assert v["files_hashed"] == 5 and v["worker_protocol"] == "axiom.ax01-worker/1"
+    assert v["offline_confirmed"] is True and v["socket_guard"] is True
+    assert v["adapter_equals_saved_file"] is True and v["adapter_all_finite"] is True
+    assert v["adapter_tensors"] == 32 and v["stop_token_ids"] == [151643, 151645]
+    assert v["generated_tokens_during_load"] == 0  # loading never generates
+    p.unload()
+    assert p.status()["verification"] is None
+
+
+def test_a_worker_that_disappears_while_ready_is_reported_as_an_error_not_as_ready(
+    tmp_path: Path,
+) -> None:
+    p = make_provider(tmp_path)
+    p.load()
+    pid = p._client.pid  # noqa: SLF001
+    os.killpg(pid, signal.SIGKILL)  # external kill: crash, OOM kill, a person's Activity Monitor
+    deadline = time.time() + 5
+    status = p.status()
+    while status["state"] == "ready" and time.time() < deadline:
+        time.sleep(0.1)
+        status = p.status()
+    assert status["state"] == "error" and status["error"]["code"] == "worker_exited"
+    assert status["verification"] is None and p._client is None  # noqa: SLF001
+    with pytest.raises(PackError):
+        p.generate(MESSAGES)  # no silent restart; the person loads it again explicitly
+
+
+def test_a_resource_stop_while_idle_is_shown_as_a_resource_violation(tmp_path: Path) -> None:
+    hot = {"on": False}
+
+    def sampler(pid: int | None) -> dict:
+        return {**no_sample(pid), "rss_gb": 12.0 if hot["on"] and pid else 1.0}
+
+    p = make_provider(tmp_path, sampler=sampler)
+    p.load()
+    hot["on"] = True
+    deadline = time.time() + 5
+    status = p.status()
+    while status["state"] == "ready" and time.time() < deadline:
+        time.sleep(0.1)
+        status = p.status()
+    assert status["state"] == "error" and status["error"]["code"] == "resource_violation"
+    assert status["error"]["message"] == "rss_limit"

@@ -1,7 +1,7 @@
 import { Cpu, HardDrive, Power, PowerOff, Square, Trash2, TriangleAlert } from "lucide-react";
 import { Badge, Button, Field, Hash, KeyValue } from "../components/ui";
 import { SubBrand } from "../components/SubBrand";
-import { maybeTranslate, type MessageKey } from "../i18n";
+import { maybeTranslate } from "../i18n";
 import type { Ax01Metrics, Ax01State, Ax01Status } from "../bridge/types";
 import { useStudio } from "../state/studio";
 import { formatInteger } from "../lib/format";
@@ -28,7 +28,7 @@ export function ax01Tone(state: Ax01State | undefined): Tone {
 export function useAx01Label() {
   const { state, t } = useStudio();
   const s = state.ax01?.state;
-  return { state: s, label: s ? t(`ax01.s.${s}` as MessageKey) : t("ax01.s.unknown"), tone: ax01Tone(s) };
+  return { state: s, label: s ? (maybeTranslate(state.settings.language, `ax01.s.${s}`) ?? String(s)) : t("ax01.s.unknown"), tone: ax01Tone(s) };
 }
 
 const gb = (bytes: number | null | undefined) => (bytes == null ? "—" : `${(bytes / 1e9).toFixed(2)} GB`);
@@ -64,7 +64,7 @@ export function Ax01Controls({ compact = false, bare = false }: { compact?: bool
         <Badge tone={tone} icon={working ? <span className="spinner" aria-hidden /> : undefined}>{label}</Badge>
       </div>
       <p className="muted" role="status">
-        {t(`ax01.d.${ax.state}` as MessageKey)}
+        {(maybeTranslate(state.settings.language, `ax01.d.${ax.state}`) ?? "")}
         {ax.phase ? ` ${ax.phase}.` : ""}
       </p>
       {err && (
@@ -102,12 +102,24 @@ export function Ax01Controls({ compact = false, bare = false }: { compact?: bool
         <KeyValue
           rows={[
             [t("ax01.pack"), <span key="p" className="mono small">{ax.pack.pack_id} {ax.pack.pack_version}</span>],
-            [t("ax01.model"), <span key="m" className="mono small">{ax.pack.model.repo_id} @ {ax.pack.model.revision.slice(0, 10)}</span>],
-            [t("ax01.adapter"), <Hash key="a" value={ax.pack.adapter.sha256} label={t("ax01.adapter")} />],
-            [t("ax01.runtime"), <span key="r" className="mono small">{Object.entries(ax.pack.runtime.packages).map(([k, v]) => `${k} ${v}`).join(" · ")}</span>],
-            [t("ax01.decoding"), <span key="d" className="mono small">{ax.pack.decoding.sampler} · ≤{ax.pack.decoding.max_new_tokens} · {ax.pack.prompt.version}</span>],
+            [t("ax01.model"), <span key="m" className="mono small">{ax.pack.model?.repo_id} @ {(ax.pack.model?.revision ?? "").slice(0, 10)}</span>],
+            [t("ax01.adapter"), <Hash key="a" value={ax.pack.adapter?.sha256 ?? ""} label={t("ax01.adapter")} />],
+            [t("ax01.runtime"), <span key="r" className="mono small">{Object.entries(ax.pack.runtime?.packages ?? {}).map(([k, v]) => `${k} ${v}`).join(" · ")}</span>],
+            [t("ax01.decoding"), <span key="d" className="mono small">{ax.pack.decoding?.sampler} · ≤{ax.pack.decoding?.max_new_tokens} · {ax.pack.prompt?.version}</span>],
           ]}
         />
+      )}
+      {ax.verification && (
+        <>
+          <h3 className="pad-top">{t("ax01.verified")}</h3>
+          <ul className="contract">
+            <li>{t("ax01.v.files", { n: ax.verification.files_hashed, size: gb(ax.verification.bytes_hashed) })}</li>
+            <li>{t("ax01.v.worker", { protocol: ax.verification.worker_protocol ?? "?", py: ax.verification.worker_python ?? "?" })}</li>
+            <li>{t("ax01.v.adapter", { tensors: ax.verification.adapter_tensors ?? "?", params: ax.verification.adapter_parameters ?? "?" })}</li>
+            <li>{t("ax01.v.stops", { ids: (ax.verification.stop_token_ids ?? []).join(", ") })}</li>
+            <li>{t("ax01.v.noGen")}</li>
+          </ul>
+        </>
       )}
       {ax.pack?.note && <p className="faint small">{t("ax01.exploratory")}</p>}
       {!compact && ax.last_load && (
@@ -128,7 +140,7 @@ export function Ax01Controls({ compact = false, bare = false }: { compact?: bool
           <Metrics m={ax.last_request} />
         </>
       )}
-      <p className="faint small pad-top">{t("ax01.limits", { mlx: ax.limits.mlx_peak_gb, rss: ax.limits.rss_gb, swap: ax.limits.swap_growth_gb })}</p>
+      <p className="faint small pad-top">{t("ax01.limits", { mlx: ax.limits?.mlx_peak_gb ?? 10, rss: ax.limits?.rss_gb ?? 11, swap: ax.limits?.swap_growth_gb ?? 2 })}</p>
     </div>
   );
 }

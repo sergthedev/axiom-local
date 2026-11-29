@@ -97,7 +97,7 @@ export function NavPanel({ width }: { width: number }) {
       <div className="nav-list">
         {NAV.map((item) => (
           <Tooltip key={item.screen} label={`${t(NAV_LABEL[item.screen])} (${modKey}${item.combo})`} side="right">
-            <button type="button" className="nav-item" aria-current={state.screen === item.screen ? "page" : undefined} onClick={() => go(item.screen)}>
+            <button type="button" className="nav-item" data-screen-target={item.screen} aria-current={state.screen === item.screen ? "page" : undefined} onClick={() => go(item.screen)}>
               {item.icon}
               <span>{t(NAV_LABEL[item.screen])}</span>
             </button>
@@ -128,7 +128,7 @@ export function NavPanel({ width }: { width: number }) {
       )}
       <div className="nav-spacer" />
       <Tooltip label={`${t("nav.settings")} (${modKey},)`} side="right">
-        <button type="button" className="nav-item" aria-current={state.screen === "settings" ? "page" : undefined} onClick={() => go("settings")}>
+        <button type="button" className="nav-item" data-screen-target="settings" aria-current={state.screen === "settings" ? "page" : undefined} onClick={() => go("settings")}>
           <SettingsIcon size={16} aria-hidden />
           <span>{t("nav.settings")}</span>
         </button>

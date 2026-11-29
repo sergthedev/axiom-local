@@ -82,6 +82,15 @@ def main() -> int:
     if not built.is_dir():
         raise SystemExit("tauri did not produce the app bundle")
 
+    # The intro video is locked (STUDIO-003): the file Vite bundled must be exactly the one the manifest names.
+    manifest = json.loads((STUDIO / "intro-source" / "MANIFEST.json").read_text())
+    bundled = sorted((STUDIO / "dist" / "assets").glob("intro-*.mp4"))
+    if len(bundled) != 1 or sha256(bundled[0]) != manifest["asset"]["sha256"]:
+        raise SystemExit(
+            "the bundled intro video does not match studio/intro-source/MANIFEST.json; refusing to build"
+        )
+    intro_sha = manifest["asset"]["sha256"]
+
     app = out / APP_NAME
     if app.exists():
         shutil.rmtree(app)
@@ -112,6 +121,7 @@ def main() -> int:
         "built_utc": datetime.now(UTC).isoformat(timespec="seconds"),
         "source_commit": commit,
         "source_dirty": dirty,
+        "intro_video_sha256": intro_sha,
         "architecture": "arm64",
         "signing": "ad hoc (local use only); not notarized",
         "runtime": "relocatable CPython 3.12 with the packages locked in uv.lock",

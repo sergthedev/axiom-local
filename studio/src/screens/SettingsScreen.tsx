@@ -1,8 +1,10 @@
 import { Ax01Controls } from "./Ax01";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import type { BuildInfo } from "../bridge/types";
 import { Mark } from "../components/Mark";
 import { SubBrand } from "../components/SubBrand";
 import { Badge, KeyValue, Segmented } from "../components/ui";
+import { boolOrNull, textOrNull } from "../lib/format";
 import { useStudio } from "../state/studio";
 
 function Row({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
@@ -21,6 +23,18 @@ function Row({ label, hint, children }: { label: string; hint?: string; children
 export function SettingsScreen() {
   const { state, t, setSettings, loadEngineStatus, bridge, restartEngine } = useStudio();
   const eng = state.engineStatus;
+  // Outside a source checkout (the packaged app) the Core reports "unavailable" markers, not strings.
+  const commit = textOrNull(eng?.code?.commit);
+  const [build, setBuild] = useState<BuildInfo | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void bridge.buildInfo().then((b) => {
+      if (!cancelled) setBuild(b);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [bridge]);
   useEffect(() => {
     if (state.engine === "ready") void loadEngineStatus();
   }, [state.engine, loadEngineStatus]);
@@ -50,8 +64,8 @@ export function SettingsScreen() {
           [t("settings.version"), <span key="v" className="mono">AXIOM Studio {state.hello?.service_version ?? "—"} · axiom {eng?.axiom_version ?? state.hello?.axiom_version ?? "—"}</span>],
           ["Python", <span key="p" className="mono">{eng ? `${eng.implementation} ${eng.python}` : "—"}</span>],
           [t("passports.os"), <span key="o" className="mono">{eng ? `${eng.os} · ${eng.machine}` : "—"}</span>],
-          [t("passports.packages"), <span key="k" className="mono small">{eng ? Object.entries(eng.packages).map(([k, v]) => `${k} ${v}`).join(" · ") : "—"}</span>],
-          [t("passports.commit"), <span key="c" className="mono">{eng?.code.commit ? `${eng.code.commit.slice(0, 12)}${eng.code.dirty ? " (+)" : ""}` : "unavailable"}</span>],
+          [t("passports.packages"), <span key="k" className="mono small">{eng ? Object.entries(eng.packages ?? {}).map(([k, v]) => `${k} ${v}`).join(" · ") : "—"}</span>],
+          [t("passports.commit"), <span key="c" className="mono">{commit ? `${commit.slice(0, 12)}${boolOrNull(eng?.code?.dirty) ? " (+)" : ""}` : t("common.unavailable")}</span>],
           [<SubBrand key="g" name="guard" size={13} />, <span key="gv" className="mono small">{state.hello?.guard_policy ?? "—"} · {state.hello?.plan_policy ?? "—"}</span>],
           ["Bridge", <span key="b" className="mono">{bridge.kind}</span>],
         ]} />
@@ -59,6 +73,9 @@ export function SettingsScreen() {
       <section className="set-section">
         <h2><SubBrand name="ax01" size={14} /></h2>
         <p className="muted pad-bottom">{t("settings.modelStatus")}</p>
+        <Row label={t("settings.ax01Auto")} hint={t("settings.ax01AutoHint")}>
+          <Segmented label={t("settings.ax01Auto")} value={state.settings.ax01_autoload ? "on" : "off"} onChange={(v) => void setSettings({ ax01_autoload: v === "on" })} options={[{ value: "on", label: t("common.on") }, { value: "off", label: t("common.off") }]} />
+        </Row>
         <Ax01Controls bare />
       </section>
       <section className="set-section">
@@ -74,6 +91,15 @@ export function SettingsScreen() {
             <p className="faint small">{t("app.proposedMark")}</p>
           </div>
         </div>
+        {build && (
+          <KeyValue
+            rows={[
+              [t("settings.build"), <span key="b" className="mono small">{build.app_version} · {(build.source_commit ?? "").slice(0, 12)}{build.source_dirty ? " (+)" : ""} · {build.built_utc}</span>],
+              [t("settings.buildSigning"), <span key="s" className="small">{build.signing}</span>],
+              [t("settings.buildIntro"), <span key="i" className="mono small">{(build.intro_video_sha256 ?? "").slice(0, 16)}…</span>],
+            ]}
+          />
+        )}
         <p className="muted small pad-top">{t("settings.licences")}</p>
         <p className="faint small">{t("settings.devNote")}</p>
       </section>

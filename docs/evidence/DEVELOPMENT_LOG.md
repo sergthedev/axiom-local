@@ -591,3 +591,12 @@ for a comprehensive final audit of AXIOM Verify.
 - Replaced the dab-based intro component, CSS and path helper with a video player (skip, reduced motion, watchdogs, final-still fallback); rewrote the intro tests; added video playback probes to the measurement tooling; window background and CSP adjusted for the video.
 - Native checks on the packaged app (8 launches, a moved copy through LaunchServices, corrupt and truncated video builds); evidence in `docs/evidence/studio-002/intro-hotfix`.
 - Limits: no native recording; reduced motion and skip not exercised in the native window; visual approval pending.
+
+## 2026-11-29 - STUDIO-003 (Issue #21): Settings repair, automatic AX-01 readiness, one canonical app
+
+- Input: Issue #21 and the owner's authorisation; baseline PR #20 head `49a3492`; branch `feat/studio-003-canonical-app`. `src/axiom` and `src/axiom_router` unchanged; intro asset untouched (hash checked at build); no training, benchmark or model generation.
+- Added a native self-test harness (env-gated) because UI scripting is not permitted; reproduced the Settings failure in the packaged app (`TypeError: commit.slice`), fixed it with defensive field readers, a screen error boundary and 19 tests; verified natively.
+- AX-01: persisted `ax01_autoload` (default on), one automatic load per launch after intro + Core handshake, provider readiness evidence and worker liveness, Settings toggle and verification list (EN/TR), build record in About; recognized/installed the TR04 pack in the real store (data backed up first).
+- Installation: `install_app.py` (check, archive, stage, swap, verify, restore), `install_model_pack.py`, `inventory_apps.py`; installed `/Applications/AXIOM Studio.app`; tested the installed app Finder-style on the real store (two fresh launches) and on isolated stores (persistence, damaged pack, full Core flow).
+- Defects found and fixed on the way: the harness's Turkish "Açık" collision (test code), the installer staging inside `/Applications` leaving stale Launch Services entries (unregistered; script fixed).
+- Open: owner's approval of the clean-up plan; Cmd+, and command palette natively unverified; Dock not touched.

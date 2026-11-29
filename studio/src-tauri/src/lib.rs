@@ -21,6 +21,8 @@ const STATUS_EVENT: &str = "axiom://service-status";
 const DROP_EVENT: &str = "axiom://file-dropped";
 const DRAG_EVENT: &str = "axiom://drag";
 const PERF_ENV: &str = "AXIOM_STUDIO_PERF_OUT";
+const SELFTEST_ENV: &str = "AXIOM_STUDIO_SELFTEST_OUT";
+const SELFTEST_MODE_ENV: &str = "AXIOM_STUDIO_SELFTEST_MODE";
 
 struct AppState {
     sidecar: Sidecar,
@@ -221,6 +223,47 @@ fn perf_report(report: Value) -> Result<(), String> {
     std::fs::write(path, text).map_err(|_| "report could not be written".to_string())
 }
 
+/// The build record written by `build_app.py` into `Contents/Resources/BUILD.json` (commit, build time, intro
+/// asset hash, signing note). Read-only, fixed file name, size-bounded; absent in development launches.
+#[tauri::command]
+fn build_info(app: AppHandle) -> Value {
+    let path = match app.path().resource_dir() {
+        Ok(dir) => dir.join("BUILD.json"),
+        Err(_) => return json!({"available": false}),
+    };
+    match std::fs::read(&path) {
+        Ok(bytes) if bytes.len() <= 16 * 1024 => match serde_json::from_slice::<Value>(&bytes) {
+            Ok(mut value) => {
+                if let Some(object) = value.as_object_mut() {
+                    object.insert("available".into(), Value::Bool(true));
+                }
+                value
+            }
+            Err(_) => json!({"available": false}),
+        },
+        _ => json!({"available": false}),
+    }
+}
+
+/// Native self-test (STUDIO-003), diagnostic only: active when the person started the app with
+/// `AXIOM_STUDIO_SELFTEST_OUT=<file>`. A normal launch reports `enabled: false` and the report command refuses.
+#[tauri::command]
+fn selftest_config() -> Value {
+    let mode = std::env::var(SELFTEST_MODE_ENV).unwrap_or_else(|_| "navigation".into());
+    let mode = if ["navigation", "settings", "full", "persist-off", "persist-check"].contains(&mode.as_str()) { mode } else { "navigation".into() };
+    json!({"enabled": std::env::var_os(SELFTEST_ENV).is_some(), "mode": mode})
+}
+
+#[tauri::command]
+fn selftest_report(report: Value) -> Result<(), String> {
+    let path = std::env::var_os(SELFTEST_ENV).ok_or_else(|| "self-test not requested".to_string())?;
+    let text = serde_json::to_string_pretty(&report).map_err(|_| "report is not serializable".to_string())?;
+    if text.len() > 256 * 1024 {
+        return Err("report too large".into());
+    }
+    std::fs::write(path, text).map_err(|_| "report could not be written".to_string())
+}
+
 #[tauri::command]
 fn service_status(state: State<'_, Arc<AppState>>) -> Status {
     state.sidecar.status()
@@ -291,7 +334,10 @@ pub fn run() {
             service_status,
             service_restart,
             perf_config,
-            perf_report
+            perf_report,
+            selftest_config,
+            selftest_report,
+            build_info
         ])
         .build(tauri::generate_context!())
         .expect("failed to build the AXIOM Studio shell")

@@ -74,6 +74,8 @@ export interface StudioState {
   notices: Notice[];
   selectedColumn: string | null;
   dragOver: boolean;
+  /** The intro has handed over to the workspace (gates the one automatic AX-01 load). */
+  introDone: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -81,6 +83,7 @@ export const DEFAULT_SETTINGS: Settings = {
   language: "en",
   left_collapsed: false,
   inspector_collapsed: false,
+  ax01_autoload: true,
   left_width: 232,
   inspector_width: 312,
 };
@@ -106,6 +109,7 @@ const initial: StudioState = {
   notices: [],
   selectedColumn: null,
   dragOver: false,
+  introDone: false,
 };
 
 type Action = Partial<StudioState> | ((s: StudioState) => Partial<StudioState>);
@@ -138,6 +142,8 @@ export interface StudioApi {
   ax01Load: () => Promise<void>;
   ax01Unload: () => Promise<void>;
   ax01Refresh: () => Promise<void>;
+  /** Called by the shell when the intro has finished (or is skipped): allows the one automatic AX-01 load. */
+  markIntroDone: () => void;
   proposeAx01: (text: string) => Promise<void>;
   cancelAx01: () => Promise<void>;
   discardPlan: () => Promise<void>;
@@ -490,6 +496,8 @@ export function StudioProvider({ bridge, children }: { bridge: Bridge; children:
     await withAx01Poll(() => ask("ax01_unload"));
   }, [ask, withAx01Poll]);
 
+  const markIntroDone = useCallback(() => dispatch({ introDone: true }), []);
+
   const proposeAx01 = useCallback(
     async (text: string) => {
       const s = stateRef.current;
@@ -641,18 +649,38 @@ export function StudioProvider({ bridge, children }: { bridge: Bridge; children:
 
   const setCurrent = useCallback((id: string) => dispatch({ currentId: id }), []);
 
+  // Automatic AX-01 load: ONE decision per launch, taken when the intro has handed over AND the Core has answered its
+  // handshake (settings known) AND the model status is known. It loads only a verified, installed, not-yet-loaded
+  // pack and only if the person's setting allows it; it never retries, and a later manual unload is respected
+  // because no second decision is ever taken. The load itself is asynchronous on the service's model lane.
+  const autoloadDecided = useRef(false);
+  useEffect(() => {
+    if (autoloadDecided.current) return;
+    if (!state.introDone || state.engine !== "ready" || !state.hello || !state.ax01) return;
+    autoloadDecided.current = true;
+    if (state.settings.ax01_autoload && state.ax01.state === "installed") void ax01Load();
+  }, [state.introDone, state.engine, state.hello, state.ax01, state.settings.ax01_autoload, ax01Load]);
+
+  // A loaded model is polled lightly so a worker that disappears is shown as such, not as ready.
+  const modelState = state.ax01?.state;
+  useEffect(() => {
+    if (modelState !== "ready") return;
+    const timer = window.setInterval(() => void ax01Refresh(), 5000);
+    return () => window.clearInterval(timer);
+  }, [modelState, ax01Refresh]);
+
   const api = useMemo<StudioApi>(
     () => ({
       state, bridge, t, describeFailure, go, openCsv, openSample, importGrant, updateDraft, cancelImport,
       confirmImport, activateDataset, closeDataset, selectColumn, propose, proposeRules, discardPlan, editPlan,
-      ax01Install, ax01Remove, ax01Load, ax01Unload, ax01Refresh, proposeAx01, cancelAx01,
+      ax01Install, ax01Remove, ax01Load, ax01Unload, ax01Refresh, markIntroDone, proposeAx01, cancelAx01,
       runPlan, createPassport, replayPassport, exportArtifact, openRecent, openSavedPassport, setSettings,
       restartEngine, dismissNotice, notify, loadEngineStatus, setCurrent,
     }),
     [
       state, bridge, t, describeFailure, go, openCsv, openSample, importGrant, updateDraft, cancelImport,
       confirmImport, activateDataset, closeDataset, selectColumn, propose, proposeRules, discardPlan, editPlan,
-      ax01Install, ax01Remove, ax01Load, ax01Unload, ax01Refresh, proposeAx01, cancelAx01,
+      ax01Install, ax01Remove, ax01Load, ax01Unload, ax01Refresh, markIntroDone, proposeAx01, cancelAx01,
       runPlan, createPassport, replayPassport, exportArtifact, openRecent, openSavedPassport, setSettings,
       restartEngine, dismissNotice, notify, loadEngineStatus, setCurrent,
     ],

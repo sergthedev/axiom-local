@@ -1,0 +1,118 @@
+{
+ "label": "installed app, corrupt pack, full flow",
+ "passed": false,
+ "steps": [
+  [
+   "engine and workspace ready",
+   true,
+   "engine=ready ax01=error"
+  ],
+  [
+   "open overview (sidebar click)",
+   true,
+   "heading=\"Explore your data.\""
+  ],
+  [
+   "open dataset (sidebar click)",
+   true,
+   "heading=\"\""
+  ],
+  [
+   "open builder (sidebar click)",
+   true,
+   "heading=\"\""
+  ],
+  [
+   "open results (sidebar click)",
+   true,
+   "heading=\"\""
+  ],
+  [
+   "open passports (sidebar click)",
+   true,
+   "heading=\"Passports\""
+  ],
+  [
+   "open settings (sidebar click)",
+   true,
+   "heading=\"Settings\""
+  ],
+  [
+   "settings: open again, engine status shown",
+   true,
+   "python=3.12.16"
+  ],
+  [
+   "settings: theme change persists",
+   true,
+   null
+  ],
+  [
+   "settings: language change persists and the screen stays alive",
+   true,
+   null
+  ],
+  [
+   "settings: Settings still opens with the sidebar collapsed (status-bar and command routes unchanged)",
+   true,
+   null
+  ],
+  [
+   "settings restored",
+   true,
+   null
+  ],
+  [
+   "synthetic example through the Guard to a confirmed Core result",
+   true,
+   "source=manual"
+  ],
+  [
+   "passport and fresh-process replay",
+   true,
+   "verdict=exact_match"
+  ],
+  [
+   "passports screen renders the packaged-runtime environment",
+   true,
+   null
+  ],
+  [
+   "AX-01 settles (automatic load result)",
+   false,
+   "model ended in error: pack_verification_failed"
+  ]
+ ],
+ "errors": [],
+ "final": {
+  "ax01": "error",
+  "ax01_error": "pack_verification_failed",
+  "ax01_status": {
+   "last_load": null,
+   "limits": {
+    "max_new_tokens": 256,
+    "mlx_peak_gb": 10,
+    "request_timeout_s": 45,
+    "rss_gb": 11,
+    "swap_growth_gb": 2
+   },
+   "requests_made": 0,
+   "verification": null
+  },
+  "ax01_transitions_ms": [
+   [
+    "error",
+    101
+   ]
+  ],
+  "engine": "ready",
+  "screen": "passports",
+  "tree_alive": true
+ },
+ "max_simultaneous_workers": 0,
+ "worker_rss_peak_kb": 0,
+ "app_processes_seen": 1,
+ "seconds_to_report": 15.5,
+ "leftover_processes_after_quit": [],
+ "quit_wait_s": 0.6
+}
