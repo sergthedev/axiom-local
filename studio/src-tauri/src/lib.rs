@@ -250,7 +250,7 @@ fn build_info(app: AppHandle) -> Value {
 #[tauri::command]
 fn selftest_config() -> Value {
     let mode = std::env::var(SELFTEST_MODE_ENV).unwrap_or_else(|_| "navigation".into());
-    let mode = if ["navigation", "settings", "full"].contains(&mode.as_str()) { mode } else { "navigation".into() };
+    let mode = if ["navigation", "settings", "full", "persist-off", "persist-check"].contains(&mode.as_str()) { mode } else { "navigation".into() };
     json!({"enabled": std::env::var_os(SELFTEST_ENV).is_some(), "mode": mode})
 }
 

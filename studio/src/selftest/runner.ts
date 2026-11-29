@@ -11,6 +11,8 @@ import type { StudioApi } from "../state/studio";
  * Cmd+, and the one-shot "Run analysis" confirmation are therefore not covered here). Modes:
  *   navigation  read-only: open every screen, report render errors and service state (safe on real data)
  *   settings    adds reversible Settings changes (theme, language, auto-load) and verifies persistence
+ *   persist-off  turns the automatic AX-01 load off and leaves it off (isolated store only)
+ *   persist-check  expects it off from the previous launch (no automatic load), then turns it back on
  *   full        adds the synthetic example through import, Guard preview, confirmation, passport and replay
  *               (writes results: use a throwaway HOME)
  * Reports contain step names, outcomes, short error strings and states; no data values or paths.
@@ -106,6 +108,33 @@ export async function runSelfTest(get: () => StudioApi, mode: string): Promise<S
     });
   }
 
+  if (mode === "persist-off") {
+    await step("settings: automatic AX-01 load switched off", async () => {
+      clickNav("settings");
+      await sleep(500);
+      clickByName("radio", /^Off$|^Kapalı$/);
+      await sleep(500);
+      const reply = await get().bridge.call<{ settings: { ax01_autoload: boolean } }>("get_settings", {});
+      if (!reply.ok || reply.result.settings.ax01_autoload !== false) throw new Error("not persisted");
+    });
+  }
+  if (mode === "persist-check") {
+    await step("settings: automatic load is off after reopening, and no automatic load happened", async () => {
+      if (get().state.settings.ax01_autoload !== false) throw new Error("the setting was not restored from disk");
+      await sleep(25000); // long enough for verification and loading to have started if it were going to
+      const st = get().state.ax01?.state;
+      if (st !== "installed") throw new Error(`model state is ${st}, expected installed (no automatic load)`);
+      return "state stayed installed for 25 s after the intro";
+    });
+    await step("settings: automatic load switched back on", async () => {
+      clickNav("settings");
+      await sleep(500);
+      clickByName("radio", /^On$|^Açık$/);
+      await sleep(500);
+      const reply = await get().bridge.call<{ settings: { ax01_autoload: boolean } }>("get_settings", {});
+      if (!reply.ok || reply.result.settings.ax01_autoload !== true) throw new Error("not persisted");
+    });
+  }
   if (mode === "settings" || mode === "full") {
     const original = { ...get().state.settings };
     await step("settings: open again, engine status shown", async () => {
