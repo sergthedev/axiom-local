@@ -2,7 +2,8 @@ import { ChevronLeft, ChevronRight, FileUp, FlaskConical, Hash as HashIcon, Sear
 import { useEffect, useState } from "react";
 import type { ColumnKind, DatasetSummary, PreviewRows, Probe } from "../bridge/types";
 import { Badge, Button, EmptyState, Field, Hash, IconButton, Segmented } from "../components/ui";
-import { formatBytes, formatInteger, fullNumber, formatNumber, shortHash } from "../lib/format";
+import { formatBytes, formatInteger, fullNumber, shortHash } from "../lib/format";
+import { formatCell } from "../lib/display";
 import { maybeTranslate } from "../i18n";
 import { useStudio } from "../state/studio";
 
@@ -241,7 +242,7 @@ function Explorer({ dataset }: { dataset: DatasetSummary }) {
                     const cell = row[index];
                     return (
                       <td key={c.id} className={`${c.kind === "numeric" ? "r num" : ""} ${state.selectedColumn === c.name ? "sel" : ""}`} title={typeof cell === "number" ? fullNumber(cell) : undefined}>
-                        {cell === null || cell === undefined ? <span className="faint" aria-label={t("results.missing")}>·</span> : typeof cell === "number" ? formatNumber(cell, lang, 10) : cell}
+                        {cell === null || cell === undefined ? <span className="faint" aria-label={t("results.missing")}>·</span> : typeof cell === "number" ? formatCell(cell, c.name, lang) : cell}
                       </td>
                     );
                   })}
