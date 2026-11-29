@@ -582,3 +582,12 @@ for a comprehensive final audit of AXIOM Verify.
 - D: storage schema and migration, versioned capabilities, `studio-tests` workflow (frontend and Rust), ADR 0014, build and update guide.
 - Defect found and fixed: the first runtime build wrote packages into the Homebrew Python's site-packages; removed and verified; the script now uses `--target`.
 - Limits: ad-hoc signing only; no native-window recording; Windows not addressed; adapter accuracy unmeasured.
+
+## 2026-11-29 - STUDIO-002 intro-only hotfix (PR #20)
+
+- Input: the owner's rejection of the reconstructed intro and the hotfix specification (PR #20 comment 7256547424). Scope: intro and its assets only; `src/`, AX-01, Core, Guard, storage and other UI untouched; no model load, inference, training or benchmark.
+- Saved the approved reference unchanged (`docs/studio/intro-reference.html`); wrote the deterministic frame renderer, the encoder/verifier and `build_intro.py` (`studio/intro-source`); rendered 204 frames at 2880x1440, encoded 60 fps H.264 (8.8 MB), verified decoded frames at about 50 dB.
+- Found and fixed a colour-tag defect (709 transfer lifted blacks) and a native start-up stall when loading through the `tauri://` scheme (blob preload).
+- Replaced the dab-based intro component, CSS and path helper with a video player (skip, reduced motion, watchdogs, final-still fallback); rewrote the intro tests; added video playback probes to the measurement tooling; window background and CSP adjusted for the video.
+- Native checks on the packaged app (8 launches, a moved copy through LaunchServices, corrupt and truncated video builds); evidence in `docs/evidence/studio-002/intro-hotfix`.
+- Limits: no native recording; reduced motion and skip not exercised in the native window; visual approval pending.

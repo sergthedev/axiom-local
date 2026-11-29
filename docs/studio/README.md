@@ -33,7 +33,7 @@ cd studio && npm run evidence                                        # regenerat
 
 | Area | Status |
 |------|--------|
-| Signature intro (compositor-only HTML/CSS, ~2 s, skippable, reduced motion) | implemented; measured natively, see evidence |
+| Signature intro (pre-rendered 60 fps video of the approved Obsidian V2 reference, 3.4 s, skippable, reduced motion, still fallback) | implemented; decoder counters measured natively, not visually approved |
 | Shell: tabs, collapsible and resizable navigation and inspector, command palette, status bar, EN/TR, dark/light | implemented |
 | Import: native dialog, drop, explicit schema review, no guessing, structured Core errors | implemented |
 | Dataset explorer: identity hashes, schema, missing counts, paginated preview | implemented |

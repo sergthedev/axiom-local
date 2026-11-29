@@ -77,8 +77,10 @@ altered pack is refused with a specific reason.
 
 UI-only changes (`studio/src`, tokens, intro, brand assets) need a rebuild of the web assets only
 (`npm run tauri -- build --bundles app` or the script); they cannot change Core numerical code, which lives in
-`src/axiom` and is hashed into every passport. The intro is `studio/src/intro` and `studio/src/styles/intro.css`
-(measure with `studio/scripts/measure-intro.py`, preview frames with `studio/scripts/capture-intro.mjs`).
+`src/axiom` and is hashed into every passport. The intro is a pre-rendered video: edit the animation source `docs/studio/intro-reference.html`, run
+`python3 studio/intro-source/build_intro.py` (see `studio/intro-source/README.md`), commit the three assets and
+`MANIFEST.json`; the player is `studio/src/intro/Intro.tsx`. Measure with `studio/scripts/measure-intro.py`, preview
+frames with `studio/scripts/capture-intro.mjs`.
 
 ## Verify a build yourself
 

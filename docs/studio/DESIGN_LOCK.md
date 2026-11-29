@@ -3,6 +3,8 @@
 Status: **visual correction pass, pending the owner's visual review.** The owner rejected the first Studio visuals
 (logo, intro, UI) on PR #18 (specification comment 7255191640). Nothing here is visually approved yet.
 
+> **Intro superseded (2026-11-29):** the intro described below was replaced by the owner-approved Obsidian V2 / Material Study 02 animation, pre-rendered to video; its source is [intro-reference.html](intro-reference.html) and the pipeline is `studio/intro-source`. The mark geometry lock below is unchanged.
+
 ## 1. Locked: the recovered original mark geometry
 
 Recovered from the 25 November AXIOM Obsidian V2 / Material Study 02 prototype discussion and supplied by the owner's

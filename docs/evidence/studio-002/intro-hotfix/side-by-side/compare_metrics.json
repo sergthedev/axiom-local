@@ -1,0 +1,51 @@
+[
+ {
+  "time": "0 s",
+  "frame": 0,
+  "psnr_db": 50.68,
+  "max_diff": 4,
+  "mean_abs_diff": 0.494
+ },
+ {
+  "time": "0.75 s",
+  "frame": 45,
+  "psnr_db": 50.21,
+  "max_diff": 6,
+  "mean_abs_diff": 0.527
+ },
+ {
+  "time": "1.50 s",
+  "frame": 90,
+  "psnr_db": 50.09,
+  "max_diff": 6,
+  "mean_abs_diff": 0.536
+ },
+ {
+  "time": "1.88 s",
+  "frame": 113,
+  "psnr_db": 49.97,
+  "max_diff": 7,
+  "mean_abs_diff": 0.543
+ },
+ {
+  "time": "2.52 s",
+  "frame": 151,
+  "psnr_db": 50.04,
+  "max_diff": 8,
+  "mean_abs_diff": 0.539
+ },
+ {
+  "time": "3.05 s",
+  "frame": 183,
+  "psnr_db": 50.03,
+  "max_diff": 9,
+  "mean_abs_diff": 0.539
+ },
+ {
+  "time": "3.38 s (final hold)",
+  "frame": 203,
+  "psnr_db": 50.03,
+  "max_diff": 9,
+  "mean_abs_diff": 0.539
+ }
+]

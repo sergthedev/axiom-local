@@ -100,3 +100,7 @@ Studio builds copy these into the app or a pack on the person's machine; none is
 | EXP-TR04 LoRA adapter (this project's exploratory training result) | SHA-256 `233de399...` | project license; trained on rights-screened synthetic template data | Model pack only, never in Git |
 
 The npm Tauri packages are pinned to 2.12.4 (the Rust crate is 2.12.7) so that their minor versions match.
+
+The intro video (`studio/src/intro/assets`) is a rendering of the owner-approved reference; its wordmark and slogan were
+rendered from the macOS system UI font selected by the reference (`-apple-system`) and are baked into the video as
+pixels. Licensing of that rendering for public distribution has not been reviewed.

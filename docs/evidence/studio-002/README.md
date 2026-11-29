@@ -9,7 +9,12 @@ arm64, ad-hoc signed, 245 MB on disk; `AXIOM-Studio-arm64.zip` 81 MB, SHA-256
 `4e0def90615925a6169081ef2dc568b8be46bf4994f3e2c542439382e07b4e68` (identifies this artifact; the build is not
 byte-reproducible). Evidence and documentation were committed after that build.
 
-## A. Intro performance (native, `requestAnimationFrame` proxy)
+## A. Intro performance (native, `requestAnimationFrame` proxy) - SUPERSEDED by the intro hotfix
+
+> The intro measured in this section (the first STUDIO-002 reconstruction) was rejected by the owner and replaced by a
+> pre-rendered video of the approved reference; see [intro-hotfix/README.md](intro-hotfix/README.md) for the current
+> intro and its measurements. The legacy-intro row below remains the only record of the STUDIO-001 intro's timing.
+
 
 Method: `studio/scripts/measure-intro.py` starts the executable with `AXIOM_STUDIO_PERF_OUT` set; the page records
 `requestAnimationFrame` intervals from page start and named marks and the shell writes them to a file (nothing is
@@ -31,8 +36,7 @@ report; the full-window SVG blur/turbulence/stroke animations are the likely cau
 one). The new intro meets the stated targets in this measurement (p95 at most 19 ms, no gap above 50 ms; the 24 of
 966 intervals above 20 ms are single frames, the worst 39 ms). The remaining gaps cluster at about 1.4 s, when the
 workspace mounts. Engine readiness (first successful `hello` from the bundled Python) came 560-620 ms after page
-start, independent of the intro. Raw per-launch files: `perf/`. Frame stills of the real intro component
-(headless Chrome, held at chosen instants; fixture evidence for the choreography, not native): `intro-frames/`.
+start, independent of the intro. Raw per-launch files: `perf/`. The stills of that replaced intro were removed from the branch.
 Not measured: other displays, battery versus mains, other Macs, longer sessions.
 
 ## B. AX-01 (local model) - contract tests and one bounded live session

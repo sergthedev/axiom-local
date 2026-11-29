@@ -74,3 +74,18 @@ live smoke, with no training, no held-out data and no new research phase.
 - The AX-01 adapter is exploratory: its task accuracy is unmeasured. Eight synthetic case observations are not an
   estimate.
 - Not done: Windows packaging or MLX, notarization, signed updates, a desktop-window UI automation, any benchmark.
+
+## Revision 1 (2026-11-29, intro hotfix)
+
+Item 1 is superseded. The owner rejected the reconstructed intro and approved the Obsidian V2 / Material Study 02
+reference (Issue #19 comment 7255880024). Studio now plays a **pre-rendered video** of that reference: the source is
+`docs/studio/intro-reference.html` (unchanged), frames are rendered offline by seeking its CSS animations
+(`studio/intro-source/render_frames.mjs`), encoded to 2880 x 1440 / 60 fps H.264 with the system encoder
+(`encode.swift`) and verified frame by frame; the asset, its poster and its final still are in
+`studio/src/intro/assets/` with `MANIFEST.json`. The page animates nothing while it plays. The file is read into
+memory at page start and played from a `blob:` URL (CSP `media-src 'self' blob:`), because loading it through the
+`tauri://` scheme stalled the first frame natively. The choreography is the approved 3.05 s plus a 0.35 s hold, then
+a 350 ms cross-fade; skip, reduced motion (the final still) and a still-based failure fallback are kept. Consequences:
+an 8.8 MB binary in Git, an encoder (macOS-only) in the asset build, and an intro that is no longer resolution
+independent (it is 2880 px wide; a 3024 px-wide display shows a slight upscale). The measured evidence and its
+limits are in `docs/evidence/studio-002/intro-hotfix/README.md`.
