@@ -16,6 +16,8 @@ from axiom_router.prompt import PROMPT_VERSION, SYSTEM_INSTRUCTION
 from axiom_studio.ax01 import WORKER_PROTOCOL
 from axiom_studio.ax01.client import WorkerClient
 from axiom_studio.ax01.manifest import tree_sha256
+from axiom_studio.insights import PROMPT_VERSION as INSIGHT_PROMPT_VERSION
+from axiom_studio.insights.model import SYSTEM_SHA256 as INSIGHT_SYSTEM_SHA256
 
 #: AX-01 supervision (process groups, symbolic links, MLX) is macOS/POSIX only.
 posix_only = pytest.mark.skipif(
@@ -77,6 +79,10 @@ def make_registry_and_pack(root: Path, *, version: str = "0.0.1") -> tuple[dict[
             "stop_token_ids": [151643, 151645],
         },
         "worker_protocol": WORKER_PROTOCOL,
+        "insight": {
+            "prompt": {"version": INSIGHT_PROMPT_VERSION, "system_sha256": INSIGHT_SYSTEM_SHA256},
+            "max_new_tokens": 160,
+        },
     }
     registry = {"schema": "axiom.ax01-registry/1", "packs": [entry]}
     manifest = {

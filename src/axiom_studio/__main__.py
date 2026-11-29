@@ -68,6 +68,7 @@ def serve(service: Service, stdin, stdout) -> int:
         if lane == "heavy":
             work.put((request_id, op, params))
         elif lane == "model":
+            service.preempt(op)  # a planner request outranks a running insight request
             model_work.put((request_id, op, params))
         else:
             run(request_id, op, params)

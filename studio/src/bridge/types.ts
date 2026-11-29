@@ -20,6 +20,10 @@ export interface Settings {
   inspector_collapsed: boolean;
   /** Load AX-01 once after the intro and the Core handshake (owner build default: on). */
   ax01_autoload: boolean;
+  /** Show the Insights section on the Results screen. */
+  insights_enabled: boolean;
+  /** Ask AX-01 to prioritise insights automatically (off: only when asked). */
+  insights_auto_model: boolean;
   left_width: number;
   inspector_width: number;
 }
@@ -484,4 +488,39 @@ export interface BuildInfo {
   architecture?: string;
   signing?: string;
   intro_video_sha256?: string;
+}
+
+/* ---------------------------------------------------------------- AX-01 Insights (interpretation layer) */
+
+export type InsightContextTag =
+  | "output_per_capita" | "income" | "education" | "unemployment"
+  | "investment" | "inflation" | "population" | "geographic_region";
+export const INSIGHT_CONTEXT_TAGS: InsightContextTag[] = [
+  "output_per_capita", "income", "education", "unemployment", "investment", "inflation", "population", "geographic_region",
+];
+export interface InsightContextEntry { column: string; tag: InsightContextTag }
+export interface InsightDoc {
+  version: string;
+  language: Language;
+  operation: OperationName;
+  /** "deterministic": templates over Core facts. "ax01": the model only selected and ordered the same items. */
+  source: "deterministic" | "ax01";
+  fallback: string | null;
+  headline: string;
+  findings: { id: string; text: string; evidence: string[]; core: boolean }[];
+  hypotheses: { id: string; text: string; economic: boolean; label: "hypothesis" }[];
+  limitations: { id: string; text: string }[];
+  next: { id: string; text: string; plan: PlanInput | null; kind: "analysis" | "future_research" }[];
+  notices: string[];
+  evidence: { id: string; kind: string; path: string; columns: string[]; values: Record<string, unknown> }[];
+  context: InsightContextEntry[];
+  truncated: string[];
+  identity: { result_sha256: string | null; template_version: string; catalogue_version: string; insight_sha256: string };
+  model: { pack_id: string; pack_version: string; adapter_sha256: string; prompt: string; elapsed_ms: number | null } | null;
+}
+export interface InsightReply {
+  status: "ok" | "fallback" | "cancelled";
+  insight: InsightDoc;
+  cached: boolean;
+  error?: string;
 }

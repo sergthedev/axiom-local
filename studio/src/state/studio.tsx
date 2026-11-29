@@ -76,6 +76,8 @@ export interface StudioState {
   dragOver: boolean;
   /** The intro has handed over to the workspace (gates the one automatic AX-01 load). */
   introDone: boolean;
+  /** A follow-up plan chosen in Insights: the Analysis screen loads it into its form (it is never run for you). */
+  prefill: PlanInput | null;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -84,6 +86,8 @@ export const DEFAULT_SETTINGS: Settings = {
   left_collapsed: false,
   inspector_collapsed: false,
   ax01_autoload: true,
+  insights_enabled: true,
+  insights_auto_model: false,
   left_width: 232,
   inspector_width: 312,
 };
@@ -110,6 +114,7 @@ const initial: StudioState = {
   selectedColumn: null,
   dragOver: false,
   introDone: false,
+  prefill: null,
 };
 
 type Action = Partial<StudioState> | ((s: StudioState) => Partial<StudioState>);
@@ -160,6 +165,9 @@ export interface StudioApi {
   notify: (text: string) => void;
   loadEngineStatus: () => Promise<void>;
   setCurrent: (id: string) => void;
+  /** Load a suggested follow-up plan into the Analysis form and open it. Nothing runs until the person reviews and confirms. */
+  prefillBuilder: (plan: PlanInput, datasetId?: string | null) => Promise<void>;
+  consumePrefill: () => void;
 }
 
 const Ctx = createContext<StudioApi | null>(null);
@@ -649,6 +657,17 @@ export function StudioProvider({ bridge, children }: { bridge: Bridge; children:
 
   const setCurrent = useCallback((id: string) => dispatch({ currentId: id }), []);
 
+  const prefillBuilder = useCallback(
+    async (plan: PlanInput, datasetId?: string | null) => {
+      const s = stateRef.current;
+      if (s.review) await discardPlan(); // a pending preview belongs to another plan: it is withdrawn, not reused
+      if (datasetId && datasetId !== s.activeId) await activateDataset(datasetId);
+      dispatch({ prefill: plan, screen: "builder" });
+    },
+    [discardPlan, activateDataset],
+  );
+  const consumePrefill = useCallback(() => dispatch({ prefill: null }), []);
+
   // Automatic AX-01 load: ONE decision per launch, taken when the intro has handed over AND the Core has answered its
   // handshake (settings known) AND the model status is known. It loads only a verified, installed, not-yet-loaded
   // pack and only if the person's setting allows it; it never retries, and a later manual unload is respected
@@ -675,14 +694,14 @@ export function StudioProvider({ bridge, children }: { bridge: Bridge; children:
       confirmImport, activateDataset, closeDataset, selectColumn, propose, proposeRules, discardPlan, editPlan,
       ax01Install, ax01Remove, ax01Load, ax01Unload, ax01Refresh, markIntroDone, proposeAx01, cancelAx01,
       runPlan, createPassport, replayPassport, exportArtifact, openRecent, openSavedPassport, setSettings,
-      restartEngine, dismissNotice, notify, loadEngineStatus, setCurrent,
+      restartEngine, dismissNotice, notify, loadEngineStatus, setCurrent, prefillBuilder, consumePrefill,
     }),
     [
       state, bridge, t, describeFailure, go, openCsv, openSample, importGrant, updateDraft, cancelImport,
       confirmImport, activateDataset, closeDataset, selectColumn, propose, proposeRules, discardPlan, editPlan,
       ax01Install, ax01Remove, ax01Load, ax01Unload, ax01Refresh, markIntroDone, proposeAx01, cancelAx01,
       runPlan, createPassport, replayPassport, exportArtifact, openRecent, openSavedPassport, setSettings,
-      restartEngine, dismissNotice, notify, loadEngineStatus, setCurrent,
+      restartEngine, dismissNotice, notify, loadEngineStatus, setCurrent, prefillBuilder, consumePrefill,
     ],
   );
   useLayoutEffect(() => {

@@ -97,7 +97,15 @@
           151645
         ]
       },
-      "worker_protocol": "axiom.ax01-worker/1"
+      "worker_protocol": "axiom.ax01-worker/1",
+      "insight": {
+        "note": "Separate interpretation contract (STUDIO-004). The model only selects and orders ids; the planner contract above is unchanged.",
+        "prompt": {
+          "version": "axiom.insight.prompt/1",
+          "system_sha256": "9e35f2a9b550549e99d20c4dc714f228b405ecf60ce40bebf8f5967ee7087c8c"
+        },
+        "max_new_tokens": 160
+      }
     }
   ]
 }

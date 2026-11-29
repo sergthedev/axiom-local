@@ -42,7 +42,7 @@ def err(rid, code, message=""):
     send({"v": 1, "id": rid, "ok": False, "error": {"code": code, "message": message}})
 
 
-def gen(rid, messages, timeout_s=3600.0):
+def gen(rid, messages, timeout_s=3600.0, purpose="planner"):
     t0 = time.time()
     if MODE == "crash":
         os._exit(7)
@@ -80,6 +80,8 @@ def gen(rid, messages, timeout_s=3600.0):
             )
             return
     raw = json.dumps(messages) if MODE == "echo" else ANSWER
+    if purpose == "insight":
+        raw = os.environ.get("FAKE_AX01_INSIGHT_ANSWER", raw)
     ok(
         rid,
         status="ok",
@@ -137,14 +139,16 @@ def main():
                 )
         elif op == "generate":
             msgs = params["messages"]
-            if hashlib.sha256(msgs[0]["content"].encode()).hexdigest() != expect.get(
-                "system_sha256"
-            ):
+            purpose = params.get("purpose", "planner")
+            want = expect.get("insight_system_sha256" if purpose == "insight" else "system_sha256")
+            if want is None or hashlib.sha256(msgs[0]["content"].encode()).hexdigest() != want:
                 err(rid, "prompt_contract_mismatch")
                 continue
             cancel.clear()
             threading.Thread(
-                target=gen, args=(rid, msgs, float(params.get("timeout_s", 3600))), daemon=True
+                target=gen,
+                args=(rid, msgs, float(params.get("timeout_s", 3600)), purpose),
+                daemon=True,
             ).start()
         elif op == "cancel":
             cancel.set()

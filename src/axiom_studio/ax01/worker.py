@@ -205,6 +205,16 @@ class Session:
             timeout_s = float(params["timeout_s"])
         except (KeyError, TypeError, ValueError):
             return fail(rid, "invalid_params", "generate needs messages, max_tokens, timeout_s")
+        purpose = params.get("purpose", "planner")
+        if purpose not in ("planner", "insight"):
+            return fail(rid, "invalid_params", "unknown purpose")
+        contract = (
+            self.expect.get("insight_system_sha256")
+            if purpose == "insight"
+            else self.expect["system_sha256"]
+        )
+        if contract is None:
+            return fail(rid, "invalid_params", "this pack has no insight contract")
         if not (
             1 <= max_tokens <= min(MAX_NEW_TOKENS, int(self.expect.get("max_new_tokens", 256)))
         ):
@@ -225,10 +235,7 @@ class Session:
             return fail(
                 rid, "invalid_params", "messages must be exactly one system and one user message"
             )
-        if (
-            hashlib.sha256(messages[0]["content"].encode()).hexdigest()
-            != self.expect["system_sha256"]
-        ):
+        if hashlib.sha256(messages[0]["content"].encode()).hexdigest() != contract:
             return fail(
                 rid, "prompt_contract_mismatch", "system instruction differs from the pack contract"
             )

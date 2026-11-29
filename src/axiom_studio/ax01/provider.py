@@ -485,6 +485,9 @@ class Ax01Provider:
                     "stop_token_ids": entry["decoding"]["stop_token_ids"],
                     "max_new_tokens": entry["decoding"]["max_new_tokens"],
                     "system_sha256": entry["prompt"]["system_sha256"],
+                    "insight_system_sha256": (entry.get("insight") or {})
+                    .get("prompt", {})
+                    .get("system_sha256"),
                     "lora": entry["adapter"]["lora"],
                     "tensors": entry["adapter"]["tensors"],
                     "parameters": entry["adapter"]["parameters"],
@@ -586,9 +589,18 @@ class Ax01Provider:
     # ------------------------------------------------------------------ one request
 
     def generate(
-        self, messages: list[dict[str, str]], timeout_s: float | None = None
+        self,
+        messages: list[dict[str, str]],
+        timeout_s: float | None = None,
+        purpose: str = "planner",
     ) -> dict[str, Any]:
-        """Run one bounded request. Raises WorkerError (stable codes); never retries or repairs."""
+        """Run one bounded request. Raises WorkerError (stable codes); never retries or repairs.
+
+        ``purpose`` selects the fixed system-instruction contract the worker enforces: the planner (default,
+        unchanged) or ``insight`` (a separate interpretation contract with its own prompt hash and token cap).
+        """
+        if purpose not in ("planner", "insight"):
+            raise PackError("invalid_purpose", "unknown request purpose")
         timeout = min(MAX_REQUEST_TIMEOUT_S, timeout_s or self.request_timeout_s)
         with self._lock:
             if self._state != "ready":
@@ -596,6 +608,15 @@ class Ax01Provider:
             self._state = "busy"
         assert self._client is not None and self._entry is not None
         client, entry = self._client, self._entry
+        max_tokens = entry["decoding"]["max_new_tokens"]
+        params_extra: dict[str, Any] = {}
+        if purpose == "insight":
+            cfg = entry.get("insight")
+            if not cfg:
+                self._set("ready")
+                raise PackError("insight_unsupported", "this pack has no insight contract")
+            max_tokens = min(max_tokens, int(cfg["max_new_tokens"]))
+            params_extra = {"purpose": "insight"}
         self.requests_made += 1
         t0 = time.perf_counter()
         monitor = self._monitor
@@ -604,8 +625,9 @@ class Ax01Provider:
                 "generate",
                 {
                     "messages": messages,
-                    "max_tokens": entry["decoding"]["max_new_tokens"],
+                    "max_tokens": max_tokens,
                     "timeout_s": timeout,
+                    **params_extra,
                 },
                 timeout=timeout + 10.0,
             )

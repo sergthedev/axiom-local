@@ -14,6 +14,7 @@ import { HistogramBars, Legend, RangeRows, ScatterPlot } from "../components/cha
 import { Badge, Button, Card, EmptyState } from "../components/ui";
 import { formatInteger, formatNumber, fullNumber } from "../lib/format";
 import { useStudio } from "../state/studio";
+import { InsightsPanel } from "./Insights";
 
 const STAT_KEYS: (keyof Stats)[] = ["min", "q1", "median", "mean", "q3", "max", "iqr", "sample_sd", "sample_variance"];
 
@@ -56,6 +57,7 @@ export function ResultsScreen() {
       {op === "relate" && <RelateView analysis={analysis} />}
       {op === "compare" && <CompareView analysis={analysis} />}
       {op === "cluster" && <ClusterView analysis={analysis} />}
+      <InsightsPanel key={analysis.analysis_id} analysis={analysis} />
     </div>
   );
 }

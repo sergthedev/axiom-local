@@ -210,6 +210,21 @@ export async function runSelfTest(get: () => StudioApi, mode: string): Promise<S
       if (verdictOf() !== "exact_match") throw new Error(`replay verdict ${verdictOf()}`);
       return `verdict=${verdictOf()}`;
     });
+    await step("insights: deterministic bilingual summary on Results (no model asked)", async () => {
+      clickNav("results");
+      const panel = () => document.querySelector<HTMLElement>(".insights");
+      await until("insights panel", () => !!panel()?.querySelector(".insights-headline"), 15000);
+      const en = panel()!.querySelector(".insights-headline")!.textContent ?? "";
+      const before = get().state.ax01?.requests_made ?? 0;
+      if (!/correlation/i.test(en)) throw new Error(`unexpected English headline: ${en}`);
+      if (!panel()!.querySelector(".insight-tag.hyp") || !panel()!.querySelector(".insight-tag.obs")) throw new Error("observations and hypotheses are not both labelled");
+      await get().setSettings({ language: "tr" });
+      await until("Turkish insight", () => /korelasyon/i.test(panel()?.querySelector(".insights-headline")?.textContent ?? ""), 15000);
+      await get().setSettings({ language: "en" });
+      await until("English insight again", () => /correlation/i.test(panel()?.querySelector(".insights-headline")?.textContent ?? ""), 15000);
+      if ((get().state.ax01?.requests_made ?? 0) !== before) throw new Error("the self-test must not ask the model");
+      return `headline="${en.slice(0, 60)}" model_requests_unchanged=${before}`;
+    });
     await step("passports screen renders the packaged-runtime environment", async () => {
       clickNav("passports");
       await sleep(600);
