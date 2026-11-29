@@ -77,8 +77,8 @@ export const DEFAULT_SETTINGS: Settings = {
   language: "en",
   left_collapsed: false,
   inspector_collapsed: false,
-  left_width: 248,
-  inspector_width: 336,
+  left_width: 232,
+  inspector_width: 312,
 };
 
 const initial: StudioState = {
@@ -158,6 +158,7 @@ export function StudioProvider({ bridge, children }: { bridge: Bridge; children:
   const [state, dispatch] = useReducer(reducer, initial);
   const stateRef = useRef(state);
   const apiRef = useRef<StudioApi | null>(null);
+  const locks = useRef({ run: false, load: false });
   useLayoutEffect(() => {
     stateRef.current = state;
   }, [state]);
@@ -320,6 +321,8 @@ export function StudioProvider({ bridge, children }: { bridge: Bridge; children:
   const confirmImport = useCallback(async () => {
     const draft = stateRef.current.draft;
     if (!draft || !draft.delimiter || !draft.decimal || draft.probe.header_error) return;
+    if (draft.busy || locks.current.load) return;
+    locks.current.load = true;
     dispatch({ draft: { ...draft, busy: true } });
     const profile: CsvProfileInput = {
       encoding: draft.probe.encoding,
@@ -327,7 +330,9 @@ export function StudioProvider({ bridge, children }: { bridge: Bridge; children:
       decimal: draft.decimal,
       columns: draft.probe.columns.map((c) => ({ name: c.name, kind: draft.kinds[c.name] ?? c.proposed_kind })),
     };
-    const summary = await ask<DatasetSummary>("load_dataset", { profile }, draft.grant.file_id);
+    const summary = await ask<DatasetSummary>("load_dataset", { profile }, draft.grant.file_id).finally(() => {
+      locks.current.load = false;
+    });
     const current = stateRef.current.draft;
     if (!summary) {
       if (current) dispatch({ draft: { ...current, busy: false } });
@@ -433,12 +438,15 @@ export function StudioProvider({ bridge, children }: { bridge: Bridge; children:
       const s = stateRef.current;
       const view = s.review?.review.confirmation;
       if (event && event.isTrusted === false) return; // only a real user gesture can confirm
-      if (!view || !s.activeId || s.running) return;
+      if (!view || !s.activeId || s.running || locks.current.run) return;
+      locks.current.run = true; // synchronous: a double click can never send two confirmations
       dispatch({ running: true });
       const out = await ask<AnalysisPayload>("confirm_run", {
         dataset_id: s.activeId,
         token: view.token,
         digest: view.confirmation_digest,
+      }).finally(() => {
+        locks.current.run = false;
       });
       if (!out) {
         // A refusal means the preview can no longer be used: drop it and ask for a fresh review.

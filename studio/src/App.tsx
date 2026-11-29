@@ -39,7 +39,7 @@ function useTheme() {
   }, [language]);
 }
 
-export function App({ skipIntro = false }: { skipIntro?: boolean }) {
+export function App({ skipIntro = false, introFreezeMs }: { skipIntro?: boolean; introFreezeMs?: number }) {
   const api = useStudio();
   const { state, go, openCsv, setSettings, t } = api;
   const [intro, setIntro] = useState(!skipIntro);
@@ -92,7 +92,7 @@ export function App({ skipIntro = false }: { skipIntro?: boolean }) {
         <NoticeStack />
         <CommandPalette open={palette} onClose={() => setPalette(false)} />
       </div>
-      {intro && <Intro onDone={finishIntro} />}
+      {intro && <Intro onDone={finishIntro} freezeAtMs={introFreezeMs} />}
     </>
   );
 }

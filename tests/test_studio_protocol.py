@@ -161,3 +161,27 @@ def test_service_process_rejects_unexpected_parameters() -> None:
         assert reply["error"]["code"] == "invalid_params"
     finally:
         proc.close()
+
+
+# ---------------------------------------------------------------------- allow-list consistency
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _quoted(text: str) -> set[str]:
+    import re
+
+    return set(re.findall(r'"([a-z_0-9]+)"', text))
+
+
+def test_python_rust_and_typescript_allow_lists_are_identical() -> None:
+    """The three allow-lists must not drift: shutdown is the only service-internal operation."""
+    from axiom_studio.service import Service
+
+    python_ops = set(Service().operations) - {"shutdown"}
+    ts = (ROOT / "studio" / "src" / "bridge" / "ops.ts").read_text(encoding="utf-8")
+    ts_ops = _quoted(ts.split("ALLOWED_OPS = [", 1)[1].split("] as const", 1)[0])
+    rust = (ROOT / "studio" / "src-tauri" / "src" / "sidecar.rs").read_text(encoding="utf-8")
+    rust_ops = _quoted(rust.split("pub const ALLOWED_OPS", 1)[1].split("];", 1)[0])
+    assert ts_ops == python_ops
+    assert rust_ops == python_ops

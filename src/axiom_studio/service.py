@@ -122,6 +122,7 @@ class LoadedDataset:
     profile: CsvProfile
     n_bytes: int
     n_missing: dict[str, int]
+    n_distinct: dict[str, int]
     loaded_utc: str
 
 
@@ -343,6 +344,7 @@ class Service:
                     "display_name": display_name(col.name),
                     "kind": col.kind,
                     "n_missing": ld.n_missing[col.name],
+                    "n_distinct": ld.n_distinct.get(col.name),  # text columns only
                 }
                 for col in view.columns
             ],
@@ -377,6 +379,11 @@ class Service:
             name: sum(1 for v in dataset.columns[name] if v is None)
             for name in dataset.column_names
         }
+        n_distinct = {
+            name: len({v for v in dataset.columns[name] if v is not None})
+            for name, kind in zip(dataset.column_names, dataset.column_kinds, strict=True)
+            if kind == "text"
+        }
         ld = LoadedDataset(
             id=secrets.token_hex(8),
             name=Path(path).name,
@@ -385,6 +392,7 @@ class Service:
             profile=profile,
             n_bytes=len(data),
             n_missing=n_missing,
+            n_distinct=n_distinct,
             loaded_utc=_now(),
         )
         with self._lock:

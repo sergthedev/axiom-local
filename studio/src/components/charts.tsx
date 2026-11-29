@@ -140,23 +140,23 @@ export interface RangeRowData {
   detail?: string;
 }
 
-export function RangeRows({ rows, ariaLabel }: { rows: RangeRowData[]; ariaLabel: string }) {
+export function RangeRows({ rows, ariaLabel, compact = false }: { rows: RangeRowData[]; ariaLabel: string; compact?: boolean }) {
   const { state } = useStudio();
   const lang = state.settings.language;
   const usable = rows.filter((r) => r.stats.min !== null && r.stats.max !== null);
   const lo = Math.min(...usable.map((r) => r.stats.min as number));
   const hi = Math.max(...usable.map((r) => r.stats.max as number));
   const [d0, d1] = usable.length ? extent([lo, hi]) : [0, 1];
-  const rowH = 30;
-  const labelW = 132;
-  const w = 640;
-  const plotL = labelW + 8;
-  const plotR = w - 120;
-  const h = Math.max(1, rows.length) * rowH + 34;
+  const rowH = compact ? 26 : 30;
+  const labelW = compact ? 0 : 132;
+  const w = compact ? 330 : 640;
+  const plotL = compact ? 10 : labelW + 8;
+  const plotR = compact ? w - 10 : w - 120;
+  const h = Math.max(1, rows.length) * rowH + (compact ? 30 : 34);
   const sx = (v: number) => plotL + ((v - d0) / (d1 - d0)) * (plotR - plotL);
-  const ticks = niceTicks(d0, d1, 6);
+  const ticks = niceTicks(d0, d1, compact ? 4 : 6);
   return (
-    <svg className="chart" viewBox={`0 0 ${w} ${h}`} role="img" aria-label={ariaLabel}>
+    <svg className={`chart ${compact ? "chart-mini" : ""}`} viewBox={`0 0 ${w} ${h}`} role="img" aria-label={ariaLabel}>
       {ticks.map((v) => (
         <g key={v}>
           <line x1={sx(v)} x2={sx(v)} y1={4} y2={h - 26} className="grid" />
@@ -169,7 +169,7 @@ export function RangeRows({ rows, ariaLabel }: { rows: RangeRowData[]; ariaLabel
         const ok = s.min !== null && s.max !== null;
         return (
           <g key={r.key}>
-            <text x={labelW} y={y + 4} textAnchor="end" className="row-label">{r.label.length > 20 ? `${r.label.slice(0, 19)}…` : r.label}</text>
+            {!compact && <text x={labelW} y={y + 4} textAnchor="end" className="row-label">{r.label.length > 20 ? `${r.label.slice(0, 19)}…` : r.label}</text>}
             {ok && (
               <>
                 <line x1={sx(s.min as number)} x2={sx(s.max as number)} y1={y} y2={y} className="whisker" />
@@ -178,7 +178,7 @@ export function RangeRows({ rows, ariaLabel }: { rows: RangeRowData[]; ariaLabel
                 )}
                 {s.median !== null && <line x1={sx(s.median)} x2={sx(s.median)} y1={y - 8} y2={y + 8} className="median" />}
                 {s.mean !== null && <polygon points={`${sx(s.mean)},${y - 5} ${sx(s.mean) + 5},${y} ${sx(s.mean)},${y + 5} ${sx(s.mean) - 5},${y}`} className="mean" />}
-                <text x={plotR + 14} y={y + 4} className="row-value">{formatNumber(s.mean, lang, 5)}</text>
+                {!compact && <text x={plotR + 14} y={y + 4} className="row-value">{formatNumber(s.mean, lang, 5)}</text>}
               </>
             )}
             {r.detail && <text x={w - 4} y={y + 4} textAnchor="end" className="row-detail">{r.detail}</text>}

@@ -22,7 +22,7 @@
   0% { stroke-dashoffset: 0.07; opacity: 0; }
   8% { opacity: 1; }
   80% { opacity: 1; }
-  100% { stroke-dashoffset: -1.05; opacity: 0; }
+  100% { stroke-dashoffset: -0.93; opacity: 0; }
 }
 /* the trail is drawn by the head and then stays as a softly glowing, stationary arc */
 .arc-trail {

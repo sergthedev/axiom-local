@@ -98,6 +98,7 @@ export interface DatasetColumn {
   display_name: string;
   kind: ColumnKind;
   n_missing: number;
+  n_distinct: number | null;
 }
 export interface DatasetSummary {
   dataset_id: string;

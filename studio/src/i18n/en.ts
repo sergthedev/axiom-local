@@ -163,6 +163,9 @@ export const en = {
   "builder.needNumeric": "No numeric columns are available.",
   "builder.needText": "No text columns are available.",
   "builder.tooFewFeatures": "Choose at least two numeric features.",
+  "builder.distinct": "{n} distinct values",
+  "builder.manyGroups": "This column has {n} distinct values, close to one per row. Groups of one row have no spread to summarise.",
+  "results.groupsCapped": "Showing the first {shown} of {total} groups. The table lists all of them.",
   "builder.badK": "k must be a whole number from 2 to {max}.",
 
   "preview.title": "Review before running",

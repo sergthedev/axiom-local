@@ -26,8 +26,8 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "language": "en",
     "left_collapsed": False,
     "inspector_collapsed": False,
-    "left_width": 248,
-    "inspector_width": 336,
+    "left_width": 232,
+    "inspector_width": 312,
 }
 _CHOICES = {"theme": ("dark", "light", "system"), "language": ("en", "tr")}
 _BOUNDS = {"left_width": (200, 420), "inspector_width": (280, 560)}

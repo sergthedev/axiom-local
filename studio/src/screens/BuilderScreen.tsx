@@ -27,13 +27,15 @@ interface FormState {
 function blankForm(ds: DatasetSummary): FormState {
   const numeric = ds.columns.filter((c) => c.kind === "numeric");
   const text = ds.columns.filter((c) => c.kind === "text");
+  // A sensible default grouping: the text column with the fewest distinct values (at least two).
+  const grouping = [...text].filter((c) => (c.n_distinct ?? 0) >= 2).sort((a, b) => (a.n_distinct ?? 0) - (b.n_distinct ?? 0))[0] ?? text[0];
   return {
     op: "relate",
     inspect: ds.columns.slice(0, 3).map((c) => c.name),
     x: numeric[0]?.name ?? "",
     y: numeric[1]?.name ?? "",
     method: "pearson",
-    groupBy: text[0]?.name ?? "",
+    groupBy: grouping?.name ?? "",
     measure: numeric[0]?.name ?? "",
     features: numeric.slice(0, 2).map((c) => c.name),
     k: "3",
@@ -94,6 +96,9 @@ function Builder({ dataset }: { dataset: DatasetSummary }) {
   const numeric = dataset.columns.filter((c) => c.kind === "numeric");
   const text = dataset.columns.filter((c) => c.kind === "text");
 
+  const groupCol = text.find((c) => c.name === form.groupBy);
+  const groupHint = form.op === "compare" && groupCol?.n_distinct != null && groupCol.n_distinct > dataset.n_rows * 0.5 ? t("builder.manyGroups", { n: groupCol.n_distinct }) : null;
+
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((f) => ({ ...f, [key]: value }));
 
   const { plan, problem } = useMemo(() => buildPlan(form, dataset, (k) => t(k), state.hello?.limits.max_k ?? 64), [form, dataset, t, state.hello]);
@@ -124,6 +129,10 @@ function Builder({ dataset }: { dataset: DatasetSummary }) {
           <p className="eyebrow">{dataset.name}</p>
           <h1>{t("builder.title")}</h1>
         </div>
+        <div className="row-gap">
+          <Badge tone="warning" icon={<Cpu size={12} aria-hidden />}>
+            {t("mode.ax01")} · {t("mode.unavailable")}
+          </Badge>
         <Segmented
           label={t("builder.mode")}
           value={mode}
@@ -134,6 +143,7 @@ function Builder({ dataset }: { dataset: DatasetSummary }) {
             { value: "ax01", label: t("mode.ax01"), disabled: true, hint: t("ax01.disabledHint") },
           ]}
         />
+        </div>
       </div>
 
       <div className="builder-grid">
@@ -179,8 +189,8 @@ function Builder({ dataset }: { dataset: DatasetSummary }) {
               )}
               {form.op === "compare" && (
                 <div className="form-grid">
-                  <Field label={t("builder.groupBy")}>
-                    <ColumnSelect columns={text} value={form.groupBy} onChange={(v) => set("groupBy", v)} placeholder={t("builder.choose")} />
+                  <Field label={t("builder.groupBy")} hint={groupHint ?? undefined}>
+                    <ColumnSelect columns={text} value={form.groupBy} onChange={(v) => set("groupBy", v)} placeholder={t("builder.choose")} suffix={(c) => (c.n_distinct != null ? ` · ${t("builder.distinct", { n: c.n_distinct })}` : "")} />
                   </Field>
                   <Field label={t("builder.measure")}>
                     <ColumnSelect columns={numeric} value={form.measure} onChange={(v) => set("measure", v)} placeholder={t("builder.choose")} />
@@ -305,12 +315,12 @@ function buildPlan(form: FormState, ds: DatasetSummary, t: (k: Parameters<Return
   }
 }
 
-function ColumnSelect({ columns, value, onChange, placeholder }: { columns: { name: string; display_name: string }[]; value: string; onChange: (v: string) => void; placeholder: string }) {
+function ColumnSelect({ columns, value, onChange, placeholder, suffix }: { columns: { name: string; display_name: string; n_distinct?: number | null }[]; value: string; onChange: (v: string) => void; placeholder: string; suffix?: (c: { n_distinct?: number | null }) => string }) {
   return (
     <select className="input select" value={value} onChange={(e) => onChange(e.target.value)}>
       <option value="" disabled>{placeholder}</option>
       {columns.map((c) => (
-        <option key={c.name} value={c.name}>{c.display_name}</option>
+        <option key={c.name} value={c.name}>{c.display_name}{suffix ? suffix(c) : ""}</option>
       ))}
     </select>
   );
@@ -346,7 +356,18 @@ function PlanPreview({ view, dataset, running, onRun, onEdit, onDiscard }: { vie
   const params = Object.entries(view.parameters);
   return (
     <Card title={t("preview.title")} className="preview-card">
-      <p className="muted pad-bottom">{t("preview.lede")}</p>
+      <p className="muted">{t("preview.lede")}</p>
+      <div className="action-row action-row-top">
+        <Button variant="ghost" icon={<Trash2 size={14} aria-hidden />} onClick={onDiscard} disabled={running}>{t("preview.cancel")}</Button>
+        <Button icon={<Pencil size={14} aria-hidden />} onClick={onEdit} disabled={running}>{t("preview.edit")}</Button>
+        <span className="grow" />
+        <Tooltip label={t("preview.noCancelRunning")}>
+          <Button variant="primary" icon={<Play size={14} aria-hidden />} busy={running} onClick={onRun}>
+            {running ? t("preview.running") : t("preview.run")}
+          </Button>
+        </Tooltip>
+      </div>
+      {running && <p className="faint small pad-bottom">{t("preview.noCancelRunning")}</p>}
       <KeyValue
         rows={[
           [t("preview.source"), <Badge key="s" tone="info" icon={<ShieldCheck size={12} aria-hidden />}>{maybeTranslate(lang, `preview.source.${view.source}`) ?? view.source}</Badge>],
@@ -373,17 +394,6 @@ function PlanPreview({ view, dataset, running, onRun, onEdit, onDiscard }: { vie
         ]}
       />
       <p className="faint small pad-top">{t("preview.expires", { minutes: Math.round(view.ttl_seconds / 60) })}</p>
-      <div className="action-row">
-        <Button variant="ghost" icon={<Trash2 size={14} aria-hidden />} onClick={onDiscard} disabled={running}>{t("preview.cancel")}</Button>
-        <Button icon={<Pencil size={14} aria-hidden />} onClick={onEdit} disabled={running}>{t("preview.edit")}</Button>
-        <span className="grow" />
-        <Tooltip label={t("preview.noCancelRunning")}>
-          <Button variant="primary" icon={<Play size={14} aria-hidden />} busy={running} onClick={onRun}>
-            {running ? t("preview.running") : t("preview.run")}
-          </Button>
-        </Tooltip>
-      </div>
-      {running && <p className="faint small pad-top">{t("preview.noCancelRunning")}</p>}
     </Card>
   );
 }

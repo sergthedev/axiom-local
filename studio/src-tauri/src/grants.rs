@@ -65,3 +65,40 @@ pub fn is_csv_like(path: &Path) -> bool {
         Some("csv") | Some("txt")
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_grant_resolves_only_for_its_own_kind_and_id() {
+        let grants = Grants::default();
+        let open = grants.insert(GrantKind::Open, PathBuf::from("/data/a.csv"));
+        let save = grants.insert(GrantKind::Save, PathBuf::from("/out/r.json"));
+        assert_eq!(grants.resolve(&open, GrantKind::Open), Some(PathBuf::from("/data/a.csv")));
+        assert_eq!(grants.resolve(&open, GrantKind::Save), None);
+        assert_eq!(grants.resolve(&save, GrantKind::Open), None);
+        assert_eq!(grants.resolve("g1-00000000", GrantKind::Open), None);
+        assert_eq!(grants.resolve("/data/a.csv", GrantKind::Open), None);
+    }
+
+    #[test]
+    fn grant_ids_are_distinct_and_the_table_is_bounded() {
+        let grants = Grants::default();
+        let first = grants.insert(GrantKind::Open, PathBuf::from("/x/0.csv"));
+        let mut ids = std::collections::HashSet::new();
+        for i in 0..(MAX_GRANTS + 10) {
+            assert!(ids.insert(grants.insert(GrantKind::Open, PathBuf::from(format!("/x/{i}.csv")))));
+        }
+        assert_eq!(grants.resolve(&first, GrantKind::Open), None, "the oldest grant was evicted");
+    }
+
+    #[test]
+    fn only_csv_like_files_are_accepted_for_drops() {
+        assert!(is_csv_like(Path::new("/a/b.CSV")));
+        assert!(is_csv_like(Path::new("b.txt")));
+        assert!(!is_csv_like(Path::new("b.xlsx")));
+        assert!(!is_csv_like(Path::new("b")));
+        assert_eq!(display_name(Path::new("/secret/dir/b.csv")), "b.csv");
+    }
+}

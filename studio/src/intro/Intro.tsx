@@ -8,12 +8,30 @@ import "../styles/intro.css";
  * to the workspace. Pure SVG and CSS; no video, no progress bar, no status text. Any key or click
  * skips it, so it can never trap the person; real engine readiness is shown in the workspace.
  */
-export function Intro({ onDone }: { onDone: () => void }) {
+export function Intro({ onDone, freezeAtMs }: { onDone: () => void; freezeAtMs?: number }) {
   const id = useId().replace(/:/g, "");
   const [leaving, setLeaving] = useState(false);
   const done = useRef(false);
 
+  // Evidence aid (`?introAt=<ms>`): hold the real intro at one instant of its timeline, so a still
+  // frame of the actual animation can be captured. Normal launches never pass this.
   useEffect(() => {
+    if (freezeAtMs === undefined) return;
+    const rootEl = document.querySelector(".intro");
+    const frame = window.requestAnimationFrame(() => {
+      for (const a of document.getAnimations()) {
+        const target = (a.effect as KeyframeEffect | null)?.target;
+        if (target && rootEl?.contains(target)) {
+          a.pause();
+          a.currentTime = freezeAtMs;
+        }
+      }
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [freezeAtMs]);
+
+  useEffect(() => {
+    if (freezeAtMs !== undefined) return;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const leave = window.setTimeout(() => setLeaving(true), reduced ? 650 : 1850);
     const finish = window.setTimeout(() => {
@@ -39,7 +57,7 @@ export function Intro({ onDone }: { onDone: () => void }) {
       window.removeEventListener("keydown", skip);
       window.removeEventListener("pointerdown", skip);
     };
-  }, [onDone]);
+  }, [onDone, freezeAtMs]);
 
   return (
     <div className={`intro ${leaving ? "leaving" : ""}`} aria-hidden="true" data-testid="intro">

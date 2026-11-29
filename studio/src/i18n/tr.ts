@@ -165,6 +165,9 @@ export const tr: Dict = {
   "builder.needNumeric": "Sayısal sütun yok.",
   "builder.needText": "Metin sütunu yok.",
   "builder.tooFewFeatures": "En az iki sayısal özellik seçin.",
+  "builder.distinct": "{n} farklı değer",
+  "builder.manyGroups": "Bu sütunda neredeyse her satıra bir tane olmak üzere {n} farklı değer var. Tek satırlık grupların özetlenecek yayılımı yoktur.",
+  "results.groupsCapped": "{total} grubun ilk {shown} tanesi gösteriliyor. Tablo hepsini listeler.",
   "builder.badK": "k, 2 ile {max} arasında bir tam sayı olmalıdır.",
 
   "preview.title": "Çalıştırmadan önce inceleyin",

@@ -158,7 +158,7 @@ function InspectView({ analysis }: { analysis: AnalysisPayload }) {
                       </div>
                     ))}
                   </dl>
-                  <RangeRows rows={[{ key: c.name, label: c.name, stats: c.stats }]} ariaLabel={`${c.name}: ${t("results.groupsHint")}`} />
+                  <RangeRows compact rows={[{ key: c.name, label: c.name, stats: c.stats }]} ariaLabel={`${c.name}: ${t("results.groupsHint")}`} />
                   {h && h.counts.length > 0 && (
                     <>
                       <HistogramBars edges={h.edges} counts={h.counts} ariaLabel={`${c.name} histogram`} />
@@ -229,10 +229,11 @@ function CompareView({ analysis }: { analysis: AnalysisPayload }) {
     <>
       <Card title={`${r.measure} · ${r.group_by}`} aside={<span className="faint num">{r.n_groups} {t("results.group").toLowerCase()}</span>}>
         <RangeRows
-          rows={r.groups.map((g) => ({ key: g.key, label: g.key, stats: g.stats, detail: `n=${g.n_valid}` }))}
+          rows={r.groups.slice(0, 40).map((g) => ({ key: g.key, label: g.key, stats: g.stats, detail: `n=${g.n_valid}` }))}
           ariaLabel={`${r.measure} by ${r.group_by}: ${t("results.groupsHint")}`}
         />
         <p className="faint small">{t("results.groupsHint")}</p>
+        {r.groups.length > 40 && <p className="faint small">{t("results.groupsCapped", { shown: 40, total: r.groups.length })}</p>}
       </Card>
       <Card>
         <div className="table-wrap">

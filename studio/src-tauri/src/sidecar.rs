@@ -151,7 +151,7 @@ impl Sidecar {
         let on_status = self.on_status.clone();
         let gen_ref = self.generation.clone();
         thread::spawn(move || {
-            read_responses(stdout, &pending);
+            read_responses(stdout, &pending, MAX_RESPONSE_BYTES);
             // Only report the exit of the current child, not of one that was replaced.
             if *gen_ref.lock().unwrap() == generation {
                 fail_all(&pending, "service_exited", "the analysis engine stopped");
@@ -248,20 +248,20 @@ fn fail_all(pending: &Pending, code: &str, message: &str) {
     }
 }
 
-fn read_responses(stdout: impl Read, pending: &Pending) {
+fn read_responses(stdout: impl Read, pending: &Pending, max_bytes: usize) {
     let mut reader = BufReader::new(stdout);
     let mut buf: Vec<u8> = Vec::new();
     loop {
         buf.clear();
         // Bounded line read: an over-long line is a protocol violation, not an allocation.
-        let n = match (&mut reader).take(MAX_RESPONSE_BYTES as u64 + 1).read_until(b'\n', &mut buf) {
+        let n = match (&mut reader).take(max_bytes as u64 + 1).read_until(b'\n', &mut buf) {
             Ok(n) => n,
             Err(_) => return,
         };
         if n == 0 {
             return;
         }
-        if buf.len() > MAX_RESPONSE_BYTES || buf.last() != Some(&b'\n') {
+        if buf.len() > max_bytes || buf.last() != Some(&b'\n') {
             fail_all(pending, "protocol_violation", "oversized or truncated response");
             return;
         }
@@ -278,5 +278,132 @@ fn read_responses(stdout: impl Read, pending: &Pending) {
                 let _ = tx.send(value);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Cursor;
+    use std::sync::mpsc::Receiver;
+
+    fn pending_with(ids: &[&str]) -> (Pending, Vec<Receiver<Value>>) {
+        let pending: Pending = Arc::new(Mutex::new(HashMap::new()));
+        let mut receivers = vec![];
+        for id in ids {
+            let (tx, rx) = channel();
+            pending.lock().unwrap().insert((*id).to_string(), tx);
+            receivers.push(rx);
+        }
+        (pending, receivers)
+    }
+
+    fn code_of(value: &Value) -> String {
+        value["error"]["code"].as_str().unwrap_or("").to_string()
+    }
+
+    #[test]
+    fn responses_are_matched_by_id_in_any_order() {
+        let (pending, rx) = pending_with(&["a", "b"]);
+        let input = b"{\"v\":1,\"id\":\"b\",\"ok\":true,\"result\":2}\n{\"v\":1,\"id\":\"a\",\"ok\":true,\"result\":1}\n";
+        read_responses(Cursor::new(&input[..]), &pending, 1024);
+        assert_eq!(rx[0].recv().unwrap()["result"], 1);
+        assert_eq!(rx[1].recv().unwrap()["result"], 2);
+    }
+
+    #[test]
+    fn an_oversize_response_is_a_protocol_violation_and_fails_pending_requests() {
+        let (pending, rx) = pending_with(&["a"]);
+        let mut line = br#"{"v":1,"id":"zzz","ok":true,"result":""#.to_vec();
+        line.extend(std::iter::repeat(b'x').take(4096));
+        line.extend(br#""}"#);
+        line.push(b'\n');
+        read_responses(Cursor::new(line), &pending, 1024);
+        assert_eq!(code_of(&rx[0].recv().unwrap()), "protocol_violation");
+    }
+
+    #[test]
+    fn a_non_json_line_stops_the_reader() {
+        let (pending, rx) = pending_with(&["a"]);
+        read_responses(Cursor::new(&b"not json\n"[..]), &pending, 1024);
+        assert_eq!(code_of(&rx[0].recv().unwrap()), "protocol_violation");
+    }
+
+    #[test]
+    fn an_unterminated_final_line_is_not_accepted() {
+        let (pending, rx) = pending_with(&["a"]);
+        read_responses(Cursor::new(&b"{\"v\":1,\"id\":\"a\",\"ok\":true}"[..]), &pending, 1024);
+        assert_eq!(code_of(&rx[0].recv().unwrap()), "protocol_violation");
+    }
+
+    #[test]
+    fn a_response_for_an_unknown_id_is_ignored() {
+        let (pending, rx) = pending_with(&["a"]);
+        read_responses(Cursor::new(&b"{\"v\":1,\"id\":\"other\",\"ok\":true,\"result\":0}\n"[..]), &pending, 1024);
+        assert!(rx[0].try_recv().is_err());
+        assert_eq!(pending.lock().unwrap().len(), 1);
+    }
+
+    fn idle_sidecar() -> Sidecar {
+        Sidecar::new(Arc::new(|_| {}))
+    }
+
+    #[test]
+    fn operations_outside_the_allow_list_are_refused_before_anything_is_written() {
+        let sidecar = idle_sidecar();
+        for op in ["shutdown", "run_shell", "exec", "read_file", "load_dataset ", ""] {
+            let reply = sidecar.call(op, json!({}));
+            assert_eq!(code_of(&reply), "operation_not_allowed", "op {op:?}");
+        }
+    }
+
+    #[test]
+    fn params_must_be_an_object_and_requests_are_bounded() {
+        let sidecar = idle_sidecar();
+        assert_eq!(code_of(&sidecar.call("hello", json!([1]))), "invalid_params");
+        let big = "x".repeat(MAX_REQUEST_BYTES + 1);
+        assert_eq!(code_of(&sidecar.call("set_settings", json!({"patch": {"theme": big}}))), "request_too_large");
+    }
+
+    #[test]
+    fn a_stopped_sidecar_reports_unavailable_not_a_fake_answer() {
+        let sidecar = idle_sidecar();
+        assert_eq!(code_of(&sidecar.call("hello", json!({}))), "service_unavailable");
+    }
+
+    #[test]
+    fn the_allow_list_has_no_shell_or_free_path_operation() {
+        for banned in ["shutdown", "exec", "shell", "eval", "read_file", "write_file", "http"] {
+            assert!(!ALLOWED_OPS.contains(&banned), "{banned} must not be forwardable");
+        }
+    }
+
+    fn repo_python() -> Option<PathBuf> {
+        let python = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../.venv/bin/python");
+        python.is_file().then_some(python)
+    }
+
+    /// The real bridge: spawn the real Python service and make an actual call through it.
+    #[test]
+    fn real_sidecar_round_trip_and_lifecycle() {
+        let Some(python) = repo_python() else {
+            eprintln!("skipped: run `uv sync --locked` to create the repository virtual environment");
+            return;
+        };
+        let sidecar = idle_sidecar();
+        let launch = Launch { python, data_dir: None, cwd: std::env::temp_dir() };
+        sidecar.start(&launch);
+        let hello = sidecar.call("hello", json!({}));
+        assert_eq!(hello["ok"], true, "{hello}");
+        assert_eq!(hello["result"]["protocol"], "axiom.studio/1");
+        assert_eq!(hello["result"]["modes"]["ax01"]["state"], "unavailable");
+        // The service refuses what the shell would never send, too.
+        let refused = sidecar.call("preview_rows", json!({"dataset_id": "nope", "offset": 0, "limit": 1}));
+        assert_eq!(code_of(&refused), "unknown_dataset");
+        sidecar.stop();
+        assert_eq!(code_of(&sidecar.call("hello", json!({}))), "service_unavailable");
+        sidecar.start(&launch); // an explicit restart works
+        assert_eq!(sidecar.call("hello", json!({}))["ok"], true);
+        sidecar.stop();
     }
 }
