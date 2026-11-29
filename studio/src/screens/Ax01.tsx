@@ -109,6 +109,18 @@ export function Ax01Controls({ compact = false, bare = false }: { compact?: bool
           ]}
         />
       )}
+      {ax.verification && (
+        <>
+          <h3 className="pad-top">{t("ax01.verified")}</h3>
+          <ul className="contract">
+            <li>{t("ax01.v.files", { n: ax.verification.files_hashed, size: gb(ax.verification.bytes_hashed) })}</li>
+            <li>{t("ax01.v.worker", { protocol: ax.verification.worker_protocol ?? "?", py: ax.verification.worker_python ?? "?" })}</li>
+            <li>{t("ax01.v.adapter", { tensors: ax.verification.adapter_tensors ?? "?", params: ax.verification.adapter_parameters ?? "?" })}</li>
+            <li>{t("ax01.v.stops", { ids: (ax.verification.stop_token_ids ?? []).join(", ") })}</li>
+            <li>{t("ax01.v.noGen")}</li>
+          </ul>
+        </>
+      )}
       {ax.pack?.note && <p className="faint small">{t("ax01.exploratory")}</p>}
       {!compact && ax.last_load && (
         <>

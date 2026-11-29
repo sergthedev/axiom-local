@@ -47,11 +47,14 @@ function useTheme() {
 
 export function App({ skipIntro = false, introFreezeMs }: { skipIntro?: boolean; introFreezeMs?: number }) {
   const api = useStudio();
-  const { state, go, openCsv, setSettings, t } = api;
+  const { state, go, openCsv, setSettings, markIntroDone, t } = api;
   const [intro, setIntro] = useState(!skipIntro);
   const [introFinished, setIntroFinished] = useState(skipIntro);
   // The heavy workspace mounts only once the intro's mark has landed (the rest of the intro is compositor-only).
   const [workspace, setWorkspace] = useState(skipIntro);
+  useEffect(() => {
+    if (skipIntro) markIntroDone();
+  }, [skipIntro, markIntroDone]);
   const [palette, setPalette] = useState(false);
   const [drawer, setDrawer] = useState(false);
   const width = useWidth();
@@ -70,8 +73,9 @@ export function App({ skipIntro = false, introFreezeMs }: { skipIntro?: boolean;
     setWorkspace(true);
     setIntro(false);
     setIntroFinished(true);
+    markIntroDone();
     if (probeActive()) window.setTimeout(() => void reportProbe(), 1500);
-  }, []);
+  }, [markIntroDone]);
   useEffect(() => {
     if (state.engine === "ready") mark("engine_ready");
   }, [state.engine]);

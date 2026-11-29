@@ -64,7 +64,7 @@ export const HELLO = {
   capabilities: { schema: "axiom.studio-capabilities/1", operations: [...ALLOWED_OPS], ax01_worker_protocol: "axiom.ax01-worker/1", storage: { schema: "axiom.studio-store/1", available: true, migrated_from: null, incompatible: null }, components: {} },
   modes: { manual: { state: "available" }, rules: { state: "available", version: "axiom.rules/0.1" }, ax01: { state: "not_installed", reason: "not_installed" } },
   limits: { max_bytes: 1, max_rows: 1, max_columns: 1, max_k: 64 },
-  settings: { theme: "dark", language: "en", left_collapsed: false, inspector_collapsed: false, left_width: 232, inspector_width: 312 },
+  settings: { theme: "dark", language: "en", left_collapsed: false, inspector_collapsed: false, ax01_autoload: true, left_width: 232, inspector_width: 312 },
 };
 
 export const DATASET = {
@@ -130,6 +130,7 @@ export const ax01Status = (state: string, extra: Record<string, unknown> = {}) =
   protocol: "axiom.ax01-worker/1",
   worker: null,
   limits: { mlx_peak_gb: 10, rss_gb: 11, swap_growth_gb: 2, request_timeout_s: 45, max_new_tokens: 256 },
+  verification: null,
   last_load: null,
   last_request: null,
   requests_made: 0,

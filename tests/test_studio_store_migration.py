@@ -123,3 +123,25 @@ def test_the_service_reports_storage_state_and_capabilities_in_the_handshake(
     refused = Service(data_dir=newer).dispatch("hello", {})
     assert refused["persistence"] == {"available": False}
     assert refused["capabilities"]["storage"]["incompatible"]["code"] == "storage_newer"
+
+
+def test_the_ax01_autoload_setting_defaults_to_on_validates_and_persists(tmp_path: Path) -> None:
+    from axiom_studio.store import StoreError
+
+    st = Store(tmp_path / "data")
+    assert st.settings()["ax01_autoload"] is True  # owner build: default enabled
+    st.update_settings({"ax01_autoload": False})
+    assert Store(tmp_path / "data").settings()["ax01_autoload"] is False  # survives a reopen
+    for bad in ("yes", 1, None):
+        with pytest.raises(StoreError):
+            st.update_settings({"ax01_autoload": bad})
+    # a settings file from before this setting existed gets the default, other values are kept
+    old = tmp_path / "old"
+    old.mkdir()
+    (old / "settings.json").write_text('{"theme": "light", "language": "tr"}')
+    reopened = Store(old).settings()
+    assert (
+        reopened["ax01_autoload"] is True
+        and reopened["theme"] == "light"
+        and reopened["language"] == "tr"
+    )

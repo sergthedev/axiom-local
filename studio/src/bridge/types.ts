@@ -18,6 +18,8 @@ export interface Settings {
   language: Language;
   left_collapsed: boolean;
   inspector_collapsed: boolean;
+  /** Load AX-01 once after the intro and the Core handshake (owner build default: on). */
+  ax01_autoload: boolean;
   left_width: number;
   inspector_width: number;
 }
@@ -428,6 +430,23 @@ export interface Ax01Status {
   protocol: string;
   worker: { python: string | null; mlx: string | null; "mlx-lm": string | null; network_guard: boolean | null } | null;
   limits: { mlx_peak_gb: number; rss_gb: number; swap_growth_gb: number; request_timeout_s: number; max_new_tokens: number };
+  /** What was actually verified for the loaded model; null unless it is ready. */
+  verification: {
+    files_hashed: number;
+    bytes_hashed: number;
+    model_revision: string;
+    adapter_sha256: string;
+    worker_protocol: string | null;
+    worker_python: string | null;
+    offline_confirmed: boolean;
+    socket_guard: boolean;
+    adapter_tensors: number | null;
+    adapter_parameters: number | null;
+    adapter_all_finite: boolean | null;
+    adapter_equals_saved_file: boolean | null;
+    stop_token_ids: number[] | null;
+    generated_tokens_during_load: number;
+  } | null;
   last_load: {
     seconds: number | null;
     wall_seconds: number | null;

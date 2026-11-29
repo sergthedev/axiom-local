@@ -62,6 +62,9 @@ export function SettingsScreen() {
       <section className="set-section">
         <h2><SubBrand name="ax01" size={14} /></h2>
         <p className="muted pad-bottom">{t("settings.modelStatus")}</p>
+        <Row label={t("settings.ax01Auto")} hint={t("settings.ax01AutoHint")}>
+          <Segmented label={t("settings.ax01Auto")} value={state.settings.ax01_autoload ? "on" : "off"} onChange={(v) => void setSettings({ ax01_autoload: v === "on" })} options={[{ value: "on", label: t("common.on") }, { value: "off", label: t("common.off") }]} />
+        </Row>
         <Ax01Controls bare />
       </section>
       <section className="set-section">
