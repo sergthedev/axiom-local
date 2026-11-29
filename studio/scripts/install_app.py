@@ -10,7 +10,7 @@ Target (default): /Applications/AXIOM Studio.app, bundle id dev.axiom-local.stud
 
 1. Checks the new bundle (ad-hoc signature intact, arm64, bundle id, build record, clean source tree, bundled
    runtime present). Nothing is touched if a check fails.
-2. Looks for running AXIOM Studio instances. It never kills anything: with --quit-running it asks them to quit
+2. Looks for instances running from the TARGET bundle (other copies are only reported). It never kills anything: with --quit-running it asks them to quit
    politely (the app stops its AX-01 worker and every child it owns) and waits; otherwise it stops and says so.
 3. Backs up the current app (a .zip outside every application search path) and the user's data folder (settings,
    saved results and passports, the installed-pack record; the multi-gigabyte model pack is NOT copied: it is not
@@ -128,14 +128,20 @@ def running_instances() -> list[dict]:
     return found
 
 
-def quit_politely(timeout: float = 45.0) -> None:
-    run("osascript", "-e", f'tell application id "{BUNDLE_ID}" to quit', check=False)
+def instances_of(app: Path) -> list[dict]:
+    """Processes started from this exact bundle (other copies are not affected by replacing this one)."""
+    return [p for p in running_instances() if str(app) in p["command"]]
+
+
+def quit_politely(app: Path, timeout: float = 45.0) -> None:
+    """Ask the instance running from this bundle (by path, never the others) to quit; wait for its children."""
+    run("osascript", "-e", f'tell application "{app}" to quit', check=False)
     t0 = time.time()
     while time.time() - t0 < timeout:
-        if not [p for p in running_instances() if p["kind"] in ("app", "ax01-worker", "service")]:
+        if not instances_of(app):
             return
         time.sleep(0.5)
-    left = running_instances()
+    left = instances_of(app)
     raise SystemExit(
         f"AXIOM Studio is still running after {timeout:.0f} s (pids {[p['pid'] for p in left]}); nothing was changed. Quit it yourself and retry."
     )
@@ -199,14 +205,21 @@ def install(args: argparse.Namespace, source: Path) -> None:
     backup = args.backup_dir
     new = check_bundle(source, args.allow_dirty)
     old_desc = describe(dest) if dest.exists() else "none installed"
-    live = [p for p in running_instances() if p["kind"] in ("app", "ax01-worker", "service")]
+    others = [
+        p for p in running_instances() if p["kind"] == "app" and str(dest) not in p["command"]
+    ]
+    live = instances_of(dest) if dest.exists() else []
     print(
         f"new bundle : {describe(source)} (intro video {new['build']['intro_video_sha256'][:12]}…)"
     )
     print(f"installed  : {old_desc}")
     print(f"target     : {dest}")
     print(f"backup dir : {backup}")
-    print(f"running    : {[(p['kind'], p['pid']) for p in live] or 'nothing'}")
+    print(f"running from the target: {[(p['kind'], p['pid']) for p in live] or 'nothing'}")
+    if others:
+        print(
+            f"note: other AXIOM Studio copies are running (pids {[p['pid'] for p in others]}); they are not touched, but quit them before opening the installed app (same bundle id)."
+        )
     if args.plan:
         print(
             "plan: archive the installed app and the data folder (without the model pack), stage the new bundle, swap, verify, register."
@@ -217,9 +230,9 @@ def install(args: argparse.Namespace, source: Path) -> None:
     if live:
         if not args.quit_running:
             raise SystemExit(
-                "AXIOM Studio is running; quit it (it stops its model worker too) or pass --quit-running to ask it to quit politely. Nothing was changed."
+                "the target app is running; quit it (it stops its model worker too) or pass --quit-running to ask it to quit politely. Nothing was changed."
             )
-        quit_politely()
+        quit_politely(dest)
     tag = stamp()
     entry = {
         "utc": tag,
