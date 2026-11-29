@@ -305,9 +305,14 @@ class Service:
     # ------------------------------------------------------------------ datasets
 
     def op_probe_csv(self, params: dict[str, Any]) -> dict[str, Any]:
-        _only(params, {"path"})
+        _only(params, {"path", "delimiter", "decimal"}, {"path"})
         path = _path_param(params)
-        proposal = probe_file(path, self.limits)
+        proposal = probe_file(
+            path,
+            self.limits,
+            choose_delimiter=params.get("delimiter"),
+            choose_decimal=params.get("decimal"),
+        )
         proposal["name"] = Path(path).name
         return proposal
 

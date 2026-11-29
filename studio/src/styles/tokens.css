@@ -1,0 +1,123 @@
+/* AXIOM Studio design tokens: Obsidian x Titanium x Soft Glass.
+   Dark is the reference theme; light is a token-based foundation. */
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #101114;
+  --surface: #191b20;
+  --surface-2: #1e2127;
+  --graphite: #242832;
+  --border: #343945;
+  --text: #eceef2;
+  --text-2: #9299a6;
+  --text-3: #6f7685;
+  --titanium: #bbc4d1;
+  --ice: #9fb9df;
+  --success: #65b58e;
+  --warning: #d2aa68;
+  --error: #da747c;
+
+  --on-ice: #0d1016;
+  --edge: rgba(236, 238, 242, 0.075);
+  --edge-top: rgba(255, 255, 255, 0.11);
+  --hairline: rgba(236, 238, 242, 0.06);
+  --glass: rgba(27, 30, 37, 0.62);
+  --glass-strong: rgba(30, 33, 40, 0.82);
+  --glass-blur: blur(26px) saturate(150%);
+  --panel-bg: rgba(25, 27, 32, 0.94);
+  --hover: rgba(236, 238, 242, 0.055);
+  --pressed: rgba(236, 238, 242, 0.09);
+  --selection: rgba(159, 185, 223, 0.2);
+  --ice-soft: rgba(159, 185, 223, 0.14);
+  --success-soft: rgba(101, 181, 142, 0.14);
+  --warning-soft: rgba(210, 170, 104, 0.14);
+  --error-soft: rgba(218, 116, 124, 0.14);
+  --shadow-panel: 0 18px 50px -18px rgba(0, 0, 0, 0.7), 0 2px 8px rgba(0, 0, 0, 0.35);
+  --shadow-float: 0 30px 80px -20px rgba(0, 0, 0, 0.8), 0 4px 14px rgba(0, 0, 0, 0.4);
+  --grain-opacity: 0.05;
+  --ambient-a: rgba(159, 185, 223, 0.1);
+  --ambient-b: rgba(187, 196, 209, 0.05);
+  --arc: rgba(159, 185, 223, 0.2);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #e8ebf0;
+  --surface: #f8f9fb;
+  --surface-2: #f1f3f6;
+  --graphite: #e4e7ed;
+  --border: #c9ced8;
+  --text: #15181d;
+  --text-2: #565d6b;
+  --text-3: #7a8190;
+  --titanium: #4a5463;
+  --ice: #2f5da3;
+  --success: #25764f;
+  --warning: #85601b;
+  --error: #b03d47;
+
+  --on-ice: #ffffff;
+  --edge: rgba(21, 24, 29, 0.09);
+  --edge-top: rgba(255, 255, 255, 0.9);
+  --hairline: rgba(21, 24, 29, 0.07);
+  --glass: rgba(250, 251, 253, 0.6);
+  --glass-strong: rgba(252, 252, 254, 0.86);
+  --glass-blur: blur(26px) saturate(170%);
+  --panel-bg: rgba(250, 251, 253, 0.96);
+  --hover: rgba(21, 24, 29, 0.05);
+  --pressed: rgba(21, 24, 29, 0.09);
+  --selection: rgba(47, 93, 163, 0.16);
+  --ice-soft: rgba(47, 93, 163, 0.1);
+  --success-soft: rgba(37, 118, 79, 0.11);
+  --warning-soft: rgba(133, 96, 27, 0.12);
+  --error-soft: rgba(176, 61, 71, 0.1);
+  --shadow-panel: 0 14px 40px -16px rgba(40, 50, 70, 0.28), 0 1px 4px rgba(40, 50, 70, 0.1);
+  --shadow-float: 0 26px 70px -20px rgba(40, 50, 70, 0.4), 0 3px 12px rgba(40, 50, 70, 0.14);
+  --grain-opacity: 0.035;
+  --ambient-a: rgba(47, 93, 163, 0.08);
+  --ambient-b: rgba(120, 130, 150, 0.08);
+  --arc: rgba(47, 93, 163, 0.16);
+}
+
+:root {
+  /* spacing on a 4 / 8 px grid */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 20px;
+  --s6: 24px;
+  --s8: 32px;
+  --s10: 40px;
+  /* corners */
+  --r-panel: 18px;
+  --r-card: 14px;
+  --r-btn: 9px;
+  --r-chip: 7px;
+  /* motion */
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --t-fast: 120ms;
+  --t-med: 200ms;
+  /* type */
+  --font-sans: "Inter Variable", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  /* chart series (Okabe-Ito derived, readable on dark and light) */
+  --series-1: #9fb9df;
+  --series-2: #d2aa68;
+  --series-3: #65b58e;
+  --series-4: #da747c;
+  --series-5: #b9a3e0;
+  --series-6: #7cc8d6;
+  --series-7: #e0a0c4;
+  --series-8: #bbc4d1;
+}
+:root[data-theme="light"] {
+  --series-1: #2f5da3;
+  --series-2: #9a6b13;
+  --series-3: #25764f;
+  --series-4: #b03d47;
+  --series-5: #6a4fa8;
+  --series-6: #1f7a8c;
+  --series-7: #a8467f;
+  --series-8: #5a6272;
+}

@@ -1,0 +1,435 @@
+import { ArrowRight, Cpu, Pencil, Play, Search, ShieldCheck, TriangleAlert, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import type { ConfirmationView, DatasetSummary, OperationName, PlanInput, Review } from "../bridge/types";
+import { Badge, Button, Card, EmptyState, Field, Hash, KeyValue, Kbd, Segmented, Tooltip } from "../components/ui";
+import { formatInteger, modKey } from "../lib/format";
+import { maybeTranslate } from "../i18n";
+import { useStudio, type Mode } from "../state/studio";
+
+const OPS: OperationName[] = ["inspect", "relate", "compare", "cluster"];
+
+interface FormState {
+  op: OperationName;
+  inspect: string[];
+  x: string;
+  y: string;
+  method: "pearson" | "spearman";
+  groupBy: string;
+  measure: string;
+  features: string[];
+  k: string;
+  seed: string;
+  nInit: string;
+  maxIter: string;
+  tol: string;
+}
+
+function blankForm(ds: DatasetSummary): FormState {
+  const numeric = ds.columns.filter((c) => c.kind === "numeric");
+  const text = ds.columns.filter((c) => c.kind === "text");
+  return {
+    op: "relate",
+    inspect: ds.columns.slice(0, 3).map((c) => c.name),
+    x: numeric[0]?.name ?? "",
+    y: numeric[1]?.name ?? "",
+    method: "pearson",
+    groupBy: text[0]?.name ?? "",
+    measure: numeric[0]?.name ?? "",
+    features: numeric.slice(0, 2).map((c) => c.name),
+    k: "3",
+    seed: "42",
+    nInit: "10",
+    maxIter: "300",
+    tol: "0.0001",
+  };
+}
+
+function formFromPlan(base: FormState, plan: Record<string, unknown>): FormState {
+  const f = { ...base };
+  const op = plan.operation as OperationName;
+  f.op = op;
+  if (op === "inspect") f.inspect = plan.columns as string[];
+  if (op === "relate") {
+    f.x = plan.x as string;
+    f.y = plan.y as string;
+    f.method = plan.method as "pearson" | "spearman";
+  }
+  if (op === "compare") {
+    f.groupBy = plan.group_by as string;
+    f.measure = plan.measure as string;
+  }
+  if (op === "cluster") {
+    f.features = plan.features as string[];
+    f.k = String(plan.k);
+    f.seed = String(plan.seed);
+    f.nInit = String(plan.n_init);
+    f.maxIter = String(plan.max_iter);
+    f.tol = String(plan.tol);
+  }
+  return f;
+}
+
+export function BuilderScreen() {
+  const { state, t } = useStudio();
+  const dataset = state.datasets.find((d) => d.dataset_id === state.activeId);
+  if (!dataset) {
+    return (
+      <div className="screen">
+        <EmptyState icon={<Search size={22} />} title={t("builder.noDataset")} />
+      </div>
+    );
+  }
+  return <Builder key={dataset.dataset_id} dataset={dataset} />;
+}
+
+function Builder({ dataset }: { dataset: DatasetSummary }) {
+  const { state, t, propose, proposeRules, discardPlan, editPlan, runPlan } = useStudio();
+  const lang = state.settings.language;
+  void lang;
+  const [mode, setMode] = useState<Mode>(state.review?.mode ?? "manual");
+  const [form, setForm] = useState<FormState>(() => (state.review?.mode === "manual" && state.review.review.confirmation ? formFromPlan(blankForm(dataset), state.review.review.confirmation.plan) : blankForm(dataset)));
+  const [request, setRequest] = useState("");
+  const review = state.review;
+  const showPreview = !!review && !review.editing && review.review.status === "awaiting_confirmation";
+  const numeric = dataset.columns.filter((c) => c.kind === "numeric");
+  const text = dataset.columns.filter((c) => c.kind === "text");
+
+  const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((f) => ({ ...f, [key]: value }));
+
+  const { plan, problem } = useMemo(() => buildPlan(form, dataset, (k) => t(k), state.hello?.limits.max_k ?? 64), [form, dataset, t, state.hello]);
+
+  // Keyboard: Mod+Enter reviews the plan, or runs a reviewed one. Only real key presses count.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.key !== "Enter" || !e.isTrusted) return;
+      e.preventDefault();
+      if (showPreview) void runPlan({ isTrusted: e.isTrusted });
+      else if (mode === "manual" && plan && !state.reviewing) void propose(plan);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [showPreview, mode, plan, state.reviewing, propose, runPlan]);
+
+  const editFromReview = () => {
+    const confirmation = review?.review.confirmation;
+    if (confirmation) setForm((f) => formFromPlan(f, confirmation.plan));
+    setMode("manual");
+    editPlan();
+  };
+
+  return (
+    <div className="screen builder">
+      <div className="screen-head">
+        <div>
+          <p className="eyebrow">{dataset.name}</p>
+          <h1>{t("builder.title")}</h1>
+        </div>
+        <Segmented
+          label={t("builder.mode")}
+          value={mode}
+          onChange={setMode}
+          options={[
+            { value: "manual", label: t("mode.manual") },
+            { value: "rules", label: t("mode.rules") },
+            { value: "ax01", label: t("mode.ax01"), disabled: true, hint: t("ax01.disabledHint") },
+          ]}
+        />
+      </div>
+
+      <div className="builder-grid">
+        <div className="builder-form">
+          {mode === "manual" && (
+            <Card title={t("builder.operation")}>
+              <div className="op-grid" role="radiogroup" aria-label={t("builder.operation")}>
+                {OPS.map((op) => (
+                  <button key={op} type="button" role="radio" aria-checked={form.op === op} className="op-card" onClick={() => set("op", op)}>
+                    <span className="op-name">{t(`op.${op}` as "op.inspect")}</span>
+                    <span className="op-desc">{t(`op.${op}.desc` as "op.inspect.desc")}</span>
+                  </button>
+                ))}
+              </div>
+            </Card>
+          )}
+
+          {mode === "manual" && (
+            <Card title={t("builder.columns")}>
+              {form.op === "inspect" && (
+                <ColumnChecklist
+                  columns={dataset.columns}
+                  selected={form.inspect}
+                  onChange={(v) => set("inspect", v)}
+                  allLabel={t("builder.selectAll")}
+                  clearLabel={t("builder.clear")}
+                />
+              )}
+              {form.op === "relate" && (
+                <div className="form-grid">
+                  <Field label={t("builder.x")}>
+                    <ColumnSelect columns={numeric} value={form.x} onChange={(v) => set("x", v)} placeholder={t("builder.choose")} />
+                  </Field>
+                  <Field label={t("builder.y")}>
+                    <ColumnSelect columns={numeric} value={form.y} onChange={(v) => set("y", v)} placeholder={t("builder.choose")} />
+                  </Field>
+                  <Field label={t("builder.method")}>
+                    <div>
+                      <Segmented label={t("builder.method")} value={form.method} onChange={(v) => set("method", v)} options={[{ value: "pearson", label: t("builder.pearson") }, { value: "spearman", label: t("builder.spearman") }]} />
+                    </div>
+                  </Field>
+                </div>
+              )}
+              {form.op === "compare" && (
+                <div className="form-grid">
+                  <Field label={t("builder.groupBy")}>
+                    <ColumnSelect columns={text} value={form.groupBy} onChange={(v) => set("groupBy", v)} placeholder={t("builder.choose")} />
+                  </Field>
+                  <Field label={t("builder.measure")}>
+                    <ColumnSelect columns={numeric} value={form.measure} onChange={(v) => set("measure", v)} placeholder={t("builder.choose")} />
+                  </Field>
+                </div>
+              )}
+              {form.op === "cluster" && (
+                <>
+                  <p className="field-label">{t("builder.features")}</p>
+                  <ColumnChecklist columns={numeric} selected={form.features} onChange={(v) => set("features", v)} allLabel={t("builder.selectAll")} clearLabel={t("builder.clear")} />
+                  <div className="form-grid pad-top">
+                    <Field label={t("builder.k")}>
+                      <input className="input num" inputMode="numeric" value={form.k} onChange={(e) => set("k", e.target.value)} />
+                    </Field>
+                  </div>
+                  <details className="advanced">
+                    <summary>{t("builder.advanced")}</summary>
+                    <div className="form-grid pad-top">
+                      <Field label={t("builder.seed")}><input className="input num" inputMode="numeric" value={form.seed} onChange={(e) => set("seed", e.target.value)} /></Field>
+                      <Field label={t("builder.nInit")}><input className="input num" inputMode="numeric" value={form.nInit} onChange={(e) => set("nInit", e.target.value)} /></Field>
+                      <Field label={t("builder.maxIter")}><input className="input num" inputMode="numeric" value={form.maxIter} onChange={(e) => set("maxIter", e.target.value)} /></Field>
+                      <Field label={t("builder.tol")}><input className="input num" inputMode="decimal" value={form.tol} onChange={(e) => set("tol", e.target.value)} /></Field>
+                    </div>
+                  </details>
+                </>
+              )}
+              <div className="action-row">
+                {problem && <span className="muted">{problem}</span>}
+                <span className="grow" />
+                <Button variant="primary" icon={<ArrowRight size={15} aria-hidden />} busy={state.reviewing} disabled={!plan || state.running} onClick={() => plan && void propose(plan)}>
+                  {state.reviewing ? t("builder.reviewing") : t("builder.review")}
+                </Button>
+                <span className="faint small"><Kbd>{modKey}</Kbd> <Kbd>↵</Kbd></span>
+              </div>
+            </Card>
+          )}
+
+          {mode === "rules" && (
+            <Card title={t("rules.title")}>
+              <p className="muted pad-bottom">{t("rules.lede")}</p>
+              <Field label={t("ax01.input")}>
+                <textarea className="input textarea" rows={3} value={request} maxLength={2000} placeholder={t("rules.placeholder")} onChange={(e) => setRequest(e.target.value)} />
+              </Field>
+              <div className="action-row">
+                <span className="grow" />
+                <Button variant="primary" busy={state.reviewing} disabled={!request.trim() || state.running} onClick={() => void proposeRules(request)}>
+                  {t("rules.submit")}
+                </Button>
+              </div>
+              {review?.mode === "rules" && review.review.router_input && (
+                <details className="advanced pad-top">
+                  <summary>{t("rules.saw")}</summary>
+                  <pre className="mono-block selectable">{JSON.stringify(review.review.router_input, null, 2)}</pre>
+                  {review.review.candidate_text && (
+                    <>
+                      <p className="field-label pad-top">{t("rules.candidate")}</p>
+                      <pre className="mono-block selectable">{review.review.candidate_text}</pre>
+                    </>
+                  )}
+                </details>
+              )}
+            </Card>
+          )}
+        </div>
+
+        <div className="builder-side">
+          {state.reviewing && !review && <Card><p className="muted">{t("builder.reviewing")}</p></Card>}
+          {review && review.review.status !== "awaiting_confirmation" && <ReviewIssue review={review.review} />}
+          {showPreview && review.review.confirmation && (
+            <PlanPreview
+              view={review.review.confirmation}
+              dataset={dataset}
+              running={state.running}
+              onRun={(e) => void runPlan({ isTrusted: e.nativeEvent.isTrusted })}
+              onEdit={editFromReview}
+              onDiscard={() => void discardPlan()}
+            />
+          )}
+          {!review && !state.reviewing && (
+            <Card className="placeholder-card">
+              <div className="placeholder">
+                <ShieldCheck size={20} aria-hidden className="muted" />
+                <h2>{t("preview.title")}</h2>
+                <p className="muted">{t("preview.lede")}</p>
+                <p className="faint small">{t("builder.needsSelection")}</p>
+              </div>
+            </Card>
+          )}
+          {review?.editing && (
+            <Card className="placeholder-card"><p className="muted">{t("preview.stale")}</p></Card>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function buildPlan(form: FormState, ds: DatasetSummary, t: (k: Parameters<ReturnType<typeof useStudio>["t"]>[0], v?: Record<string, string | number>) => string, maxK: number): { plan: PlanInput | null; problem: string | null } {
+  const numeric = ds.columns.filter((c) => c.kind === "numeric");
+  const text = ds.columns.filter((c) => c.kind === "text");
+  switch (form.op) {
+    case "inspect":
+      return form.inspect.length ? { plan: { operation: "inspect", columns: form.inspect }, problem: null } : { plan: null, problem: t("builder.needsSelection") };
+    case "relate":
+      if (!numeric.length) return { plan: null, problem: t("builder.needNumeric") };
+      if (!form.x || !form.y) return { plan: null, problem: t("builder.needsSelection") };
+      if (form.x === form.y) return { plan: null, problem: t("builder.sameColumn") };
+      return { plan: { operation: "relate", x: form.x, y: form.y, method: form.method }, problem: null };
+    case "compare":
+      if (!text.length) return { plan: null, problem: t("builder.needText") };
+      if (!numeric.length) return { plan: null, problem: t("builder.needNumeric") };
+      if (!form.groupBy || !form.measure) return { plan: null, problem: t("builder.needsSelection") };
+      return { plan: { operation: "compare", group_by: form.groupBy, measure: form.measure }, problem: null };
+    case "cluster": {
+      if (form.features.length < 2) return { plan: null, problem: t("builder.tooFewFeatures") };
+      const k = Number(form.k);
+      if (!Number.isInteger(k) || k < 2 || k > maxK) return { plan: null, problem: t("builder.badK", { max: maxK }) };
+      const seed = Number(form.seed), nInit = Number(form.nInit), maxIter = Number(form.maxIter), tol = Number(form.tol);
+      if (![seed, nInit, maxIter].every(Number.isInteger) || !Number.isFinite(tol)) return { plan: null, problem: t("builder.needsSelection") };
+      return { plan: { operation: "cluster", features: form.features, k, seed, n_init: nInit, max_iter: maxIter, tol }, problem: null };
+    }
+  }
+}
+
+function ColumnSelect({ columns, value, onChange, placeholder }: { columns: { name: string; display_name: string }[]; value: string; onChange: (v: string) => void; placeholder: string }) {
+  return (
+    <select className="input select" value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="" disabled>{placeholder}</option>
+      {columns.map((c) => (
+        <option key={c.name} value={c.name}>{c.display_name}</option>
+      ))}
+    </select>
+  );
+}
+
+function ColumnChecklist({ columns, selected, onChange, allLabel, clearLabel }: { columns: { name: string; display_name: string; kind: string }[]; selected: string[]; onChange: (v: string[]) => void; allLabel: string; clearLabel: string }) {
+  const { t } = useStudio();
+  const toggle = (name: string) => onChange(selected.includes(name) ? selected.filter((n) => n !== name) : columns.map((c) => c.name).filter((n) => n === name || selected.includes(n)));
+  return (
+    <div>
+      <div className="check-tools">
+        <button type="button" className="link-btn" onClick={() => onChange(columns.map((c) => c.name))}>{allLabel}</button>
+        <button type="button" className="link-btn" onClick={() => onChange([])}>{clearLabel}</button>
+      </div>
+      <div className="check-grid">
+        {columns.map((c) => (
+          <label key={c.name} className={`check ${selected.includes(c.name) ? "on" : ""}`}>
+            <input type="checkbox" checked={selected.includes(c.name)} onChange={() => toggle(c.name)} />
+            <span className="mono">{c.display_name}</span>
+            <span className="faint small">{c.kind === "numeric" ? t("import.numeric") : t("import.text")}</span>
+          </label>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ exact Guard preview */
+
+function PlanPreview({ view, dataset, running, onRun, onEdit, onDiscard }: { view: ConfirmationView; dataset: DatasetSummary; running: boolean; onRun: (e: React.MouseEvent) => void; onEdit: () => void; onDiscard: () => void }) {
+  const { t, state } = useStudio();
+  const lang = state.settings.language;
+  const params = Object.entries(view.parameters);
+  return (
+    <Card title={t("preview.title")} className="preview-card">
+      <p className="muted pad-bottom">{t("preview.lede")}</p>
+      <KeyValue
+        rows={[
+          [t("preview.source"), <Badge key="s" tone="info" icon={<ShieldCheck size={12} aria-hidden />}>{maybeTranslate(lang, `preview.source.${view.source}`) ?? view.source}</Badge>],
+          [t("preview.operation"), <strong key="o">{t(`op.${view.operation}` as "op.inspect")}</strong>],
+          [
+            t("preview.columns"),
+            <ul key="c" className="plan-cols">
+              {view.columns.map((c, i) => (
+                <li key={i}>
+                  <span className="role">{maybeTranslate(lang, `preview.role.${c.role}`) ?? c.role}</span>
+                  <span className="mono selectable">{c.name}</span>
+                  <span className="faint small">{c.id} · {c.kind === "numeric" ? t("import.numeric") : t("import.text")}</span>
+                </li>
+              ))}
+            </ul>,
+          ],
+          ...(params.length
+            ? ([[t("preview.parameters"), <ul key="p" className="plan-params">{params.map(([k, v]) => <li key={k}><span className="faint">{k}</span> <span className="mono">{String(v)}</span></li>)}</ul>]] as [React.ReactNode, React.ReactNode][])
+            : []),
+          [t("preview.missing"), <span key="m">{view.missing_values}</span>],
+          [t("preview.dataset"), <span key="d" className="selectable">{dataset.name} · {t("preview.dataset.rows", { n: formatInteger(dataset.n_rows, lang) })} · <Hash value={view.dataset_raw_sha256} label={t("dataset.rawHash")} /></span>],
+          [t("preview.planDigest"), <Hash key="h" value={view.plan_sha256} label={t("preview.planDigest")} />],
+          [t("preview.policy"), <span key="pol" className="mono faint small">{view.policy_version} · {view.guard_policy_version}</span>],
+        ]}
+      />
+      <p className="faint small pad-top">{t("preview.expires", { minutes: Math.round(view.ttl_seconds / 60) })}</p>
+      <div className="action-row">
+        <Button variant="ghost" icon={<Trash2 size={14} aria-hidden />} onClick={onDiscard} disabled={running}>{t("preview.cancel")}</Button>
+        <Button icon={<Pencil size={14} aria-hidden />} onClick={onEdit} disabled={running}>{t("preview.edit")}</Button>
+        <span className="grow" />
+        <Tooltip label={t("preview.noCancelRunning")}>
+          <Button variant="primary" icon={<Play size={14} aria-hidden />} busy={running} onClick={onRun}>
+            {running ? t("preview.running") : t("preview.run")}
+          </Button>
+        </Tooltip>
+      </div>
+      {running && <p className="faint small pad-top">{t("preview.noCancelRunning")}</p>}
+    </Card>
+  );
+}
+
+function ReviewIssue({ review }: { review: Review }) {
+  const { t, state } = useStudio();
+  const lang = state.settings.language;
+  const key = review.code ? maybeTranslate(lang, `err.${review.code}`) : null;
+  const title = review.status === "clarify" ? t("rules.clarify") : review.status === "reject" ? t("rules.reject") : t("preview.refused");
+  return (
+    <Card title={title} className="issue-card">
+      <p className="inline-alert" role="alert"><TriangleAlert size={14} aria-hidden /> <span>{key ?? review.reason ?? review.code ?? review.status}</span></p>
+      <KeyValue
+        rows={[
+          ["status", <span key="s" className="mono">{review.status}</span>],
+          ...(review.code ? ([["code", <span key="c" className="mono">{review.code}</span>]] as [React.ReactNode, React.ReactNode][]) : []),
+          ...(review.reason ? ([[t("rules.reason"), <span key="r" className="mono">{review.reason}</span>]] as [React.ReactNode, React.ReactNode][]) : []),
+        ]}
+      />
+      <p className="faint small pad-top">{t("preview.discarded")}</p>
+    </Card>
+  );
+}
+
+export function Ax01Panel() {
+  const { state, t } = useStudio();
+  const keys = ["plan", "clarify", "reject", "invalid", "timeout", "unavailable"] as const;
+  return (
+    <div className="ax01">
+      <div className="ax01-head">
+        <Cpu size={16} aria-hidden />
+        <h2>{t("ax01.title")}</h2>
+        <Badge tone="warning">{t("ax01.status")}</Badge>
+      </div>
+      <p className="muted">{state.ax01?.detail ?? t("ax01.detail")}</p>
+      <div className="ax01-input">
+        <textarea className="input textarea" rows={3} disabled placeholder={t("ax01.disabledHint")} aria-label={t("ax01.input")} />
+      </div>
+      <h3 className="pad-top">{t("ax01.contract")}</h3>
+      <ul className="contract">
+        {keys.map((k) => (
+          <li key={k}>{t(`ax01.state.${k}` as "ax01.state.plan")}</li>
+        ))}
+      </ul>
+      <p className="faint small pad-top">{t("ax01.schemaOnly")}</p>
+      <p className="faint small">{t("ax01.guard")}</p>
+    </div>
+  );
+}

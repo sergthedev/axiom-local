@@ -131,8 +131,25 @@ def _classify(tokens: list[str], decimal: str) -> tuple[bool, str | None]:
     return True, None
 
 
-def probe_file(path: str, limits: Limits = DEFAULT_LIMITS) -> dict[str, Any]:
-    """Return a schema proposal for a granted file. Raises :class:`InputError` when unusable."""
+def probe_file(
+    path: str,
+    limits: Limits = DEFAULT_LIMITS,
+    *,
+    choose_delimiter: str | None = None,
+    choose_decimal: str | None = None,
+) -> dict[str, Any]:
+    """Return a schema proposal for a granted file. Raises :class:`InputError` when unusable.
+
+    ``choose_delimiter`` and ``choose_decimal`` are the person's explicit choices and override the
+    proposal.
+    """
+    choices = (
+        ("delimiter", choose_delimiter, (",", ";")),
+        ("decimal", choose_decimal, (".", ",")),
+    )
+    for name, value, allowed in choices:
+        if value is not None and value not in allowed:
+            raise InputError("invalid_choice", f"{name} must be one of {list(allowed)}")
     problem = file_problem(path, limits)
     if problem is not None:
         raise problem
@@ -152,8 +169,11 @@ def probe_file(path: str, limits: Limits = DEFAULT_LIMITS) -> dict[str, Any]:
     consistent = [d for d in (",", ";") if evidence[d]["consistent"]]
     notes: list[dict[str, Any]] = []
     needs: list[str] = []
-    if len(consistent) == 1:
-        delimiter: str | None = consistent[0]
+    delimiter: str | None
+    if choose_delimiter is not None:
+        delimiter = choose_delimiter  # the person's explicit choice
+    elif len(consistent) == 1:
+        delimiter = consistent[0]
     elif len(consistent) == 2:
         delimiter = None
         needs.append("delimiter")
@@ -165,7 +185,7 @@ def probe_file(path: str, limits: Limits = DEFAULT_LIMITS) -> dict[str, Any]:
     if truncated:
         notes.append({"code": "sample_only", "bytes": SAMPLE_BYTES, "file_bytes": size})
 
-    chosen = delimiter or (",")  # only used to display a header/sample for review
+    chosen = delimiter or ","  # only used to display a header/sample for review
     records = evidence[chosen]["records"] if evidence[chosen]["n_records"] else []
     header_error: dict[str, Any] | None = None
     header: list[str] = []
@@ -209,6 +229,12 @@ def probe_file(path: str, limits: Limits = DEFAULT_LIMITS) -> dict[str, Any]:
             notes.append({"code": "decimal_unverified"})
     else:
         decimal = None
+    if choose_decimal is not None:
+        decimal = choose_decimal  # the person's explicit choice
+        needs = [n for n in needs if n != "decimal"]
+        if decimal == "," and delimiter != ";":
+            notes.append({"code": "decimal_comma_requires_semicolon"})
+            needs.append("decimal")
     if grouped:
         notes.append({"code": "thousands_separators_unsupported", "count": grouped})
 

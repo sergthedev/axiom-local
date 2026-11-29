@@ -120,3 +120,21 @@ def test_large_file_is_sampled_not_fully_read(tmp_path: Path) -> None:
     proposal = probe_file(write(tmp_path, "a,b\n" + rows + "\n"))
     assert proposal["sample_truncated"] is True and proposal["file_size"] > 256 * 1024
     assert proposal["sample_records"] <= 500
+
+
+def test_explicit_choices_override_the_proposal_and_resolve_ambiguity(tmp_path: Path) -> None:
+    path = write(tmp_path, "a;b\n1,5;2.5\n3,5;4.5\n")
+    assert probe_file(path)["decimal"] is None
+    chosen = probe_file(path, choose_decimal=",")
+    assert chosen["decimal"] == "," and chosen["needs_choice"] == []
+    assert {c["name"]: c["proposed_kind"] for c in chosen["columns"]} == {
+        "a": "numeric",
+        "b": "text",
+    }
+    forced = probe_file(write(tmp_path, "a,b;c\n1,2;3\n4,5;6\n", "e.csv"), choose_delimiter=";")
+    assert forced["delimiter"] == ";" and [c["name"] for c in forced["columns"]] == ["a,b", "c"]
+    with pytest.raises(InputError) as err:
+        probe_file(path, choose_decimal="x")
+    assert err.value.code == "invalid_choice"
+    comma = probe_file(write(tmp_path, "a,b\n1,2\n", "f.csv"), choose_decimal=",")
+    assert "decimal" in comma["needs_choice"]  # a decimal comma needs the semicolon delimiter
