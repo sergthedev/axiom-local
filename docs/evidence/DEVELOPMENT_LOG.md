@@ -610,4 +610,4 @@ for a comprehensive final audit of AXIOM Verify.
 - Defects found on the way: a removed template variable (`trunc`) caught by the grounding test; an "off" selector in an existing frontend test that became ambiguous once Settings had more on/off groups (test code); a state-in-effect lint error in the panel (restructured to derived state).
 - Not done by design: no live model request; the installed app was not replaced (the owner's running app was not touched); duplicate-app clean-up is still unapproved.
 - Open: review of the catalogue and Turkish prose by a domain expert; evaluation of whether AX-01's selection helps (needs a pre-registered protocol and separate authorisation).
-
+- 2026-11-29, owner-approved installation of the STUDIO-004 build to the canonical app (installation and verification only): see [studio-004/INSTALLATION.md](studio-004/INSTALLATION.md). User data and model pack unchanged; rollback archives recorded; no model generation.
