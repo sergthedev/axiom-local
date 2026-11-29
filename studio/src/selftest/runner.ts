@@ -86,6 +86,14 @@ export async function runSelfTest(get: () => StudioApi, mode: string): Promise<S
     return `engine=${get().state.engine} ax01=${get().state.ax01?.state ?? "unknown"}`;
   });
 
+  // The automatic AX-01 load (if enabled and a pack is installed) runs concurrently with everything below; record how it ends.
+  const modelStart = performance.now();
+  const modelStates: [string, number][] = [];
+  const watcher = window.setInterval(() => {
+    const st = get().state.ax01?.state;
+    if (st && modelStates[modelStates.length - 1]?.[0] !== st) modelStates.push([st, Math.round(performance.now() - modelStart)]);
+  }, 100);
+
   for (const s of SCREENS) {
     await step(`open ${s.id} (sidebar click)`, async () => {
       clickNav(s.id);
@@ -173,6 +181,17 @@ export async function runSelfTest(get: () => StudioApi, mode: string): Promise<S
     });
   }
 
+  await step("AX-01 settles (automatic load result)", async () => {
+    const st0 = get().state.ax01?.state;
+    if (!get().state.settings.ax01_autoload || !st0 || ["not_installed", "unsupported"].includes(st0)) return `no automatic load expected (state ${st0})`;
+    await until("model ready or error", () => ["ready", "error"].includes(get().state.ax01?.state ?? ""), 180000);
+    const ax = get().state.ax01!;
+    if (ax.state !== "ready") throw new Error(`model ended in ${ax.state}: ${ax.error?.code}`);
+    if (!ax.verification) throw new Error("ready without verification evidence");
+    return `ready after ${Math.round(performance.now() - modelStart)} ms from the start of the self-test`;
+  });
+  window.clearInterval(watcher);
+
   const s = get().state;
   const report: SelfTestReport = {
     schema: "axiom.studio-selftest/1",
@@ -180,7 +199,15 @@ export async function runSelfTest(get: () => StudioApi, mode: string): Promise<S
     started_epoch_ms: Date.now(),
     steps,
     errors,
-    final: { engine: s.engine, ax01: s.ax01?.state ?? null, ax01_error: s.ax01?.error?.code ?? null, screen: s.screen, tree_alive: treeAlive() },
+    final: {
+      engine: s.engine,
+      ax01: s.ax01?.state ?? null,
+      ax01_error: s.ax01?.error?.code ?? null,
+      ax01_transitions_ms: modelStates,
+      ax01_status: s.ax01 ? { verification: s.ax01.verification, last_load: s.ax01.last_load, limits: s.ax01.limits, requests_made: s.ax01.requests_made } : null,
+      screen: s.screen,
+      tree_alive: treeAlive(),
+    },
     passed: steps.every((x) => x.ok) && treeAlive(),
   };
   console.error = origError;
