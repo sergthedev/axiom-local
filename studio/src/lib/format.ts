@@ -11,6 +11,11 @@ export function formatNumber(value: number | null | undefined, language: Languag
   return new Intl.NumberFormat(localeOf(language), { maximumSignificantDigits: digits }).format(value);
 }
 
+/** Elapsed seconds with one decimal (a measured wall time, never an estimate). */
+export function formatSeconds(seconds: number, language: Language): string {
+  return `${new Intl.NumberFormat(localeOf(language), { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(seconds)} s`;
+}
+
 /** Full-precision shortest round-trip representation (what the engine stored). */
 export function fullNumber(value: number | null | undefined): string {
   return value === null || value === undefined ? "" : String(value);

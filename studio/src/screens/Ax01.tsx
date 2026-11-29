@@ -1,29 +1,14 @@
+import type { ReactNode } from "react";
 import { Cpu, HardDrive, Power, PowerOff, Square, Trash2, TriangleAlert } from "lucide-react";
 import { Badge, Button, Field, Hash, KeyValue } from "../components/ui";
 import { SubBrand } from "../components/SubBrand";
 import { maybeTranslate } from "../i18n";
-import type { Ax01Metrics, Ax01State, Ax01Status } from "../bridge/types";
+import type { Ax01Metrics, Ax01Status } from "../bridge/types";
 import { useStudio } from "../state/studio";
+import { ax01Tone } from "../components/Ax01Status";
 import { formatInteger } from "../lib/format";
 
-type Tone = "neutral" | "success" | "warning" | "error" | "info";
-
-export function ax01Tone(state: Ax01State | undefined): Tone {
-  switch (state) {
-    case "ready":
-    case "busy":
-      return "success";
-    case "error":
-      return "error";
-    case "loading":
-    case "verifying":
-    case "installing":
-    case "unloading":
-      return "info";
-    default:
-      return "warning";
-  }
-}
+export { ax01Tone };
 
 export function useAx01Label() {
   const { state, t } = useStudio();
@@ -158,7 +143,7 @@ export function Ax01Panel() {
 }
 
 /** The Builder's AX-01 mode: ask a request when the model is ready, otherwise say exactly why not. */
-export function Ax01Ask({ request, onRequest, onAsk }: { request: string; onRequest: (v: string) => void; onAsk: () => void }) {
+export function Ax01Ask({ request, onRequest, onAsk, placeholder, chips }: { request: string; onRequest: (v: string) => void; onAsk: () => void; placeholder?: string; chips?: ReactNode }) {
   const { state, t, cancelAx01 } = useStudio();
   const ax = state.ax01;
   const ready = ax?.state === "ready";
@@ -175,8 +160,9 @@ export function Ax01Ask({ request, onRequest, onAsk }: { request: string; onRequ
         <>
           <p className="muted pad-bottom">{t("ax01.lede")}</p>
           <Field label={t("ax01.input")}>
-            <textarea className="input textarea" rows={3} value={request} maxLength={2000} placeholder={t("ax01.placeholder")} disabled={busy} onChange={(e) => onRequest(e.target.value)} />
+            <textarea className="input textarea" rows={3} value={request} maxLength={2000} placeholder={placeholder ?? t("ax01.placeholder")} disabled={busy} onChange={(e) => onRequest(e.target.value)} />
           </Field>
+          {chips}
           <div className="action-row">
             <span className="faint small"><Cpu size={12} aria-hidden /> {t("ax01.localOnly")}</span>
             <span className="grow" />

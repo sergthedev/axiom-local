@@ -78,6 +78,8 @@ export interface StudioState {
   introDone: boolean;
   /** A follow-up plan chosen in Insights: the Analysis screen loads it into its form (it is never run for you). */
   prefill: PlanInput | null;
+  /** The AX-01 request this interface has dispatched and is waiting for (planner or insight), with its start time. */
+  ax01Activity: { kind: "planning" | "insight"; since: number } | null;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -115,6 +117,7 @@ const initial: StudioState = {
   dragOver: false,
   introDone: false,
   prefill: null,
+  ax01Activity: null,
 };
 
 type Action = Partial<StudioState> | ((s: StudioState) => Partial<StudioState>);
@@ -168,6 +171,8 @@ export interface StudioApi {
   /** Load a suggested follow-up plan into the Analysis form and open it. Nothing runs until the person reviews and confirms. */
   prefillBuilder: (plan: PlanInput, datasetId?: string | null) => Promise<void>;
   consumePrefill: () => void;
+  /** Insights report a dispatched insight request (start) and its end, so every AX-01 status shows it. */
+  setInsightActivity: (active: boolean) => void;
 }
 
 const Ctx = createContext<StudioApi | null>(null);
@@ -510,8 +515,9 @@ export function StudioProvider({ bridge, children }: { bridge: Bridge; children:
     async (text: string) => {
       const s = stateRef.current;
       if (!s.activeId) return;
-      dispatch({ reviewing: true });
+      dispatch({ reviewing: true, ax01Activity: { kind: "planning", since: Date.now() } });
       const review = await withAx01Poll(() => ask<Review>("ax01_propose", { dataset_id: s.activeId!, request: text }));
+      dispatch({ ax01Activity: null });
       if (!review) {
         dispatch({ reviewing: false });
         return;
@@ -524,6 +530,9 @@ export function StudioProvider({ bridge, children }: { bridge: Bridge; children:
     },
     [ask, applyReview, withAx01Poll],
   );
+  const setInsightActivity = useCallback((active: boolean) => {
+    dispatch((s) => (active ? { ax01Activity: { kind: "insight", since: Date.now() } } : s.ax01Activity?.kind === "insight" ? { ax01Activity: null } : {}));
+  }, []);
   const cancelAx01 = useCallback(async () => {
     await ask("ax01_cancel", {}, undefined, true);
   }, [ask]);
@@ -695,6 +704,7 @@ export function StudioProvider({ bridge, children }: { bridge: Bridge; children:
       ax01Install, ax01Remove, ax01Load, ax01Unload, ax01Refresh, markIntroDone, proposeAx01, cancelAx01,
       runPlan, createPassport, replayPassport, exportArtifact, openRecent, openSavedPassport, setSettings,
       restartEngine, dismissNotice, notify, loadEngineStatus, setCurrent, prefillBuilder, consumePrefill,
+      setInsightActivity,
     }),
     [
       state, bridge, t, describeFailure, go, openCsv, openSample, importGrant, updateDraft, cancelImport,
@@ -702,6 +712,7 @@ export function StudioProvider({ bridge, children }: { bridge: Bridge; children:
       ax01Install, ax01Remove, ax01Load, ax01Unload, ax01Refresh, markIntroDone, proposeAx01, cancelAx01,
       runPlan, createPassport, replayPassport, exportArtifact, openRecent, openSavedPassport, setSettings,
       restartEngine, dismissNotice, notify, loadEngineStatus, setCurrent, prefillBuilder, consumePrefill,
+      setInsightActivity,
     ],
   );
   useLayoutEffect(() => {
