@@ -1,0 +1,131 @@
+{
+  "errors": [],
+  "final": {
+    "ax01": "not_installed",
+    "ax01_error": null,
+    "ax01_status": {
+      "last_load": null,
+      "limits": {
+        "max_new_tokens": 256,
+        "mlx_peak_gb": 10,
+        "request_timeout_s": 45,
+        "rss_gb": 11,
+        "swap_growth_gb": 2
+      },
+      "requests_made": 0,
+      "verification": null
+    },
+    "ax01_transitions_ms": [
+      [
+        "not_installed",
+        100
+      ]
+    ],
+    "engine": "ready",
+    "screen": "passports",
+    "tree_alive": true
+  },
+  "mode": "full",
+  "passed": true,
+  "schema": "axiom.studio-selftest/1",
+  "started_epoch_ms": 1795973397569,
+  "steps": [
+    {
+      "detail": "engine=ready ax01=not_installed",
+      "ms": 0,
+      "name": "engine and workspace ready",
+      "ok": true
+    },
+    {
+      "detail": "heading=\"Explore your data.\"",
+      "ms": 601,
+      "name": "open overview (sidebar click)",
+      "ok": true
+    },
+    {
+      "detail": "heading=\"\"",
+      "ms": 602,
+      "name": "open dataset (sidebar click)",
+      "ok": true
+    },
+    {
+      "detail": "heading=\"\"",
+      "ms": 603,
+      "name": "open builder (sidebar click)",
+      "ok": true
+    },
+    {
+      "detail": "heading=\"\"",
+      "ms": 602,
+      "name": "open results (sidebar click)",
+      "ok": true
+    },
+    {
+      "detail": "heading=\"Passports\"",
+      "ms": 603,
+      "name": "open passports (sidebar click)",
+      "ok": true
+    },
+    {
+      "detail": "heading=\"Settings\"",
+      "ms": 602,
+      "name": "open settings (sidebar click)",
+      "ok": true
+    },
+    {
+      "detail": "python=3.12.16",
+      "ms": 503,
+      "name": "settings: open again, engine status shown",
+      "ok": true
+    },
+    {
+      "ms": 909,
+      "name": "settings: theme change persists",
+      "ok": true
+    },
+    {
+      "ms": 908,
+      "name": "settings: language change persists and the screen stays alive",
+      "ok": true
+    },
+    {
+      "ms": 713,
+      "name": "settings: Settings still opens with the sidebar collapsed (status-bar and command routes unchanged)",
+      "ok": true
+    },
+    {
+      "ms": 305,
+      "name": "settings restored",
+      "ok": true
+    },
+    {
+      "detail": "source=manual",
+      "ms": 229,
+      "name": "synthetic example through the Guard to a confirmed Core result",
+      "ok": true
+    },
+    {
+      "detail": "verdict=exact_match",
+      "ms": 1318,
+      "name": "passport and fresh-process replay",
+      "ok": true
+    },
+    {
+      "detail": "headline=\"education_years and gdp_per_capita: Pearson correlation 0.90\" model_requests_unchanged=0",
+      "ms": 161,
+      "name": "insights: deterministic bilingual summary on Results (no model asked)",
+      "ok": true
+    },
+    {
+      "ms": 602,
+      "name": "passports screen renders the packaged-runtime environment",
+      "ok": true
+    },
+    {
+      "detail": "no automatic load expected (state not_installed)",
+      "ms": 1,
+      "name": "AX-01 settles (automatic load result)",
+      "ok": true
+    }
+  ]
+}

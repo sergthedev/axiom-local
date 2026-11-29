@@ -600,3 +600,14 @@ for a comprehensive final audit of AXIOM Verify.
 - Installation: `install_app.py` (check, archive, stage, swap, verify, restore), `install_model_pack.py`, `inventory_apps.py`; installed `/Applications/AXIOM Studio.app`; tested the installed app Finder-style on the real store (two fresh launches) and on isolated stores (persistence, damaged pack, full Core flow).
 - Defects found and fixed on the way: the harness's Turkish "Açık" collision (test code), the installer staging inside `/Applications` leaving stale Launch Services entries (unregistered; script fixed).
 - Open: owner's approval of the clean-up plan; Cmd+, and command palette natively unverified; Dock not touched.
+
+## 2026-11-29 - STUDIO-004 (Issue #23): AX-01 Insights
+
+- Input: Issue #23 and the owner's authorisation; baseline PR #22 head `3f77186`; branch `feat/studio-004-insights`. `src/axiom` and `src/axiom_router` unchanged; intro asset untouched; no training, benchmark or model generation.
+- Designed the layer so the (unmeasured) model cannot corrupt a number or claim: typed evidence facts from the Core result, versioned bilingual templates, a curated conditional hypothesis and follow-up catalogue, and a separate model contract in which AX-01 only selects ids from closed lists (ADR 0015). Economic hypotheses need explicit person-given context from a closed vocabulary; names alone assume nothing.
+- Implemented `src/axiom_studio/insights/` and `insights_service.py`, an additive worker `purpose` parameter (planner path and prompt hash untouched), `insight_get/generate/cancel`, planner-priority preemption, settings (`insights_enabled` default on, `insights_auto_model` default off), the Results-screen panel (EN/TR, language switch, context, evidence disclosure, copy, follow-up prefill) and a native self-test step.
+- Tests: 66 new Python tests (all four operations, number grounding, edge cases, catalogue, strict candidate validation, injection, FAKE-worker fallbacks, cancel, priority, hash and Passport invariance, saved results, real worker purpose enforcement in a child process) and 11 frontend tests. Staged app built outside `/Applications` and self-tested natively on a throwaway home.
+- Defects found on the way: a removed template variable (`trunc`) caught by the grounding test; an "off" selector in an existing frontend test that became ambiguous once Settings had more on/off groups (test code); a state-in-effect lint error in the panel (restructured to derived state).
+- Not done by design: no live model request; the installed app was not replaced (the owner's running app was not touched); duplicate-app clean-up is still unapproved.
+- Open: review of the catalogue and Turkish prose by a domain expert; evaluation of whether AX-01's selection helps (needs a pre-registered protocol and separate authorisation).
+

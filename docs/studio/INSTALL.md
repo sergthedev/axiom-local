@@ -22,6 +22,15 @@ match. It does **not** mean the model is accurate (the adapter is exploratory) a
 If the model fails, Manual and Rules modes and the whole Core work unchanged; nothing retries automatically; use
 Settings, "Load AX-01". Unloading it keeps it unloaded for the rest of the session. Quitting the app ends the worker.
 
+## Insights on Results (STUDIO-004)
+
+Every result has an **Insights** section: what the computed numbers say, hypotheses to test (clearly labelled as
+not findings), what the result cannot tell you, and next analyses that fill the Analysis form (nothing runs by
+itself). It is deterministic and works without AX-01, in English or Turkish. "Refine with AX-01" asks the loaded
+model to select and order the items (it never writes text or numbers; unmeasured accuracy; only when you press
+it, unless you switch on Settings, Insights, "Ask AX-01 automatically", default off). Turn the section off in
+Settings. Details: [ADR 0015](../decisions/0015-ax01-insights.md).
+
 ## Update to a newer build (one flow)
 
 ```bash
