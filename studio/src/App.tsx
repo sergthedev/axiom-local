@@ -1,4 +1,4 @@
-import { startTransition, useCallback, useEffect, useLayoutEffect, useState } from "react";
+import { startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CommandPalette, InspectorPanel, NavPanel, StatusBar, TitleBar } from "./components/Shell";
 import { NoticeStack } from "./components/ui";
 import { Intro } from "./intro/Intro";
@@ -12,6 +12,8 @@ import { useStudio, type Screen } from "./state/studio";
 import { isMac } from "./lib/format";
 import { mark, probeActive } from "./perf/frameProbe";
 import { reportProbe } from "./perf/native";
+import { runSelfTest } from "./selftest/runner";
+import { selfTestConfig, selfTestReport } from "./selftest/native";
 import { useWidth } from "./lib/useWidth";
 
 const SCREENS: Record<Screen, () => React.JSX.Element> = {
@@ -46,6 +48,7 @@ export function App({ skipIntro = false, introFreezeMs }: { skipIntro?: boolean;
   const api = useStudio();
   const { state, go, openCsv, setSettings, t } = api;
   const [intro, setIntro] = useState(!skipIntro);
+  const [introFinished, setIntroFinished] = useState(skipIntro);
   // The heavy workspace mounts only once the intro's mark has landed (the rest of the intro is compositor-only).
   const [workspace, setWorkspace] = useState(skipIntro);
   const [palette, setPalette] = useState(false);
@@ -65,11 +68,30 @@ export function App({ skipIntro = false, introFreezeMs }: { skipIntro?: boolean;
   const finishIntro = useCallback(() => {
     setWorkspace(true);
     setIntro(false);
+    setIntroFinished(true);
     if (probeActive()) window.setTimeout(() => void reportProbe(), 1500);
   }, []);
   useEffect(() => {
     if (state.engine === "ready") mark("engine_ready");
   }, [state.engine]);
+  // Native self-test (diagnostic; only when the person started the app with AXIOM_STUDIO_SELFTEST_OUT): runs once,
+  // after the intro has handed over.
+  const apiRef = useRef(api);
+  useEffect(() => {
+    apiRef.current = api;
+  });
+  useEffect(() => {
+    if (!introFinished) return;
+    let cancelled = false;
+    void (async () => {
+      const cfg = await selfTestConfig();
+      if (!cfg.enabled || cancelled) return;
+      await selfTestReport(await runSelfTest(() => apiRef.current, cfg.mode));
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [introFinished]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
