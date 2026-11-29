@@ -94,6 +94,7 @@ export async function runSelfTest(get: () => StudioApi, mode: string): Promise<S
     return `engine=${get().state.engine} ax01=${get().state.ax01?.state ?? "unknown"}`;
   });
 
+  const autoloadAtStart = get().state.settings.ax01_autoload;
   // The automatic AX-01 load (if enabled and a pack is installed) runs concurrently with everything below; record how it ends.
   const modelStart = performance.now();
   const modelStates: [string, number][] = [];
@@ -218,7 +219,7 @@ export async function runSelfTest(get: () => StudioApi, mode: string): Promise<S
 
   await step("AX-01 settles (automatic load result)", async () => {
     const st0 = get().state.ax01?.state;
-    if (!get().state.settings.ax01_autoload || !st0 || ["not_installed", "unsupported"].includes(st0)) return `no automatic load expected (state ${st0})`;
+    if (!autoloadAtStart || !st0 || ["not_installed", "unsupported"].includes(st0)) return `no automatic load expected (state ${st0})`;
     await until("model ready or error", () => ["ready", "error"].includes(get().state.ax01?.state ?? ""), 180000);
     const ax = get().state.ax01!;
     if (ax.state !== "ready") throw new Error(`model ended in ${ax.state}: ${ax.error?.code}`);
