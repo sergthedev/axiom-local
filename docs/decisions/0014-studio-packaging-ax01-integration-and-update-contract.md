@@ -89,3 +89,14 @@ a 350 ms cross-fade; skip, reduced motion (the final still) and a still-based fa
 an 8.8 MB binary in Git, an encoder (macOS-only) in the asset build, and an intro that is no longer resolution
 independent (it is 2880 px wide; a 3024 px-wide display shows a slight upscale). The measured evidence and its
 limits are in `docs/evidence/studio-002/intro-hotfix/README.md`.
+
+## Revision 2 (2026-11-29, STUDIO-003)
+
+Adds: (1) every screen renders inside an error boundary and the Core's `{status: "unavailable"}` markers are read with
+non-throwing helpers (the Settings screen had unmounted the whole window on them in the packaged app); (2) a persisted
+`ax01_autoload` setting (default on in the owner build) and **one** automatic load decision per launch, taken after the
+intro has handed over, the Core handshake has answered and the model status is known, never retried, never undoing a manual
+unload; (3) readiness evidence (`verification`) and worker liveness in the provider status, polled every 5 s while ready;
+(4) the canonical install path `/Applications/AXIOM Studio.app` with `install_app.py` (check, archive, stage outside the
+application folder, rename swap, verify, restore) and `install_model_pack.py`; (5) an env-gated native self-test (diagnostic
+only) because UI scripting is unavailable. Unchanged: the Guard, the intro asset, the worker protocol, the registry, the limits.

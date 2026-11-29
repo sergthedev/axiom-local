@@ -1,5 +1,7 @@
 # Build, install and update AXIOM Studio (local owner build)
 
+> Installing, updating, rolling back and the canonical path `/Applications/AXIOM Studio.app`: see [INSTALL.md](INSTALL.md).
+
 Status: implemented and exercised on one Apple Silicon Mac (macOS 27). Local build only: no public distribution,
 no Developer ID, **no notarization**. Windows packaging and Windows MLX are not provided. Rationale: [ADR 0014](../decisions/0014-studio-packaging-ax01-integration-and-update-contract.md).
 

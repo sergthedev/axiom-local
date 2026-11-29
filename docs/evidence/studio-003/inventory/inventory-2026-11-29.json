@@ -12,7 +12,7 @@
    "intro_video_sha256": "3396a837640a",
    "signature": "intact",
    "size_mb": 253.5,
-   "running": false,
+   "running": true,
    "has_bundled_runtime": true
   },
   {
@@ -183,13 +183,22 @@
    "size_mb": 253.5,
    "running": false,
    "has_bundled_runtime": true
+  },
+  {
+   "path": "/private/tmp/claude-501/instest2.5e97/AXIOM Studio.app",
+   "canonical": false,
+   "version": "0.2.0",
+   "commit": "d1a3d6764479",
+   "dirty": false,
+   "built_utc": "2026-11-29T16:48:12+00:00",
+   "intro_video_sha256": "3396a837640a",
+   "signature": "intact",
+   "size_mb": 253.5,
+   "running": false,
+   "has_bundled_runtime": true
   }
  ],
  "launch_services_registered_paths": [
-  "/Applications/.AXIOM-Studio-staging-20261129T163223Z/AXIOM Studio.app",
-  "/Applications/.AXIOM-Studio-staging-20261129T163618Z/AXIOM Studio.app",
-  "/Applications/.AXIOM-Studio-staging-20261129T163931Z/AXIOM Studio.app",
-  "/Applications/.AXIOM-Studio-staging-20261129T164820Z/AXIOM Studio.app",
   "/Applications/AXIOM Studio.app",
   "~/Desktop/AXIOM/axiom-local/studio/src-tauri/target/release/bundle/macos/AXIOM Studio.app",
   "~/Documents/ChatGPT/AXIOM-Studio-Prototype/AXIOM Studio.app",
@@ -203,11 +212,11 @@
   "~/axiom-studio-build/studio-003/final2/AXIOM Studio.app",
   "~/axiom-studio-build/studio-003/final3/AXIOM Studio.app",
   "~/axiom-studio-build/studio-003/final4/AXIOM Studio.app",
-  "~/axiom-studio-build/studio-003/repro/AXIOM Studio.app",
-  "/private/tmp/claude-501/instest.R2n0/AXIOM Studio.app"
+  "~/axiom-studio-build/studio-003/repro/AXIOM Studio.app"
  ],
+ "launch_services_stale_paths": [],
  "dock_entries": [],
  "running_processes": [
-  "18748 /bin/zsh -c source ~/.claude/shell-snapshots/snapshot-zsh-1795968949248-34uzt6.sh 2>/dev/null || true && \\builtin setopt NO_EXTENDED_GLOB NO_B"
+  "18958 /bin/zsh -c source ~/.claude/shell-snapshots/snapshot-zsh-1795968949248-34uzt6.sh 2>/dev/null || true && \\builtin setopt NO_EXTENDED_GLOB NO_B"
  ]
 }
