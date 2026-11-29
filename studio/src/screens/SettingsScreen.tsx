@@ -1,3 +1,4 @@
+import { Ax01Controls } from "./Ax01";
 import { useEffect, type ReactNode } from "react";
 import { Mark } from "../components/Mark";
 import { SubBrand } from "../components/SubBrand";
@@ -57,8 +58,8 @@ export function SettingsScreen() {
       </section>
       <section className="set-section">
         <h2><SubBrand name="ax01" size={14} /></h2>
-        <div className="row-gap"><Badge tone="warning">{t("ax01.status")}</Badge></div>
-        <p className="muted pad-top">{t("settings.modelStatus")}</p>
+        <p className="muted pad-bottom">{t("settings.modelStatus")}</p>
+        <Ax01Controls />
       </section>
       <section className="set-section">
         <h2>{t("settings.storage")}</h2>

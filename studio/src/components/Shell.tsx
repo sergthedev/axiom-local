@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import type { AnalysisPayload } from "../bridge/types";
-import { Ax01Panel } from "../screens/BuilderScreen";
+import { Ax01Panel, useAx01Label } from "../screens/Ax01";
 import { NARROW_INSPECTOR, NARROW_NAV } from "../lib/useWidth";
 import { formatInteger, modKey } from "../lib/format";
 import { useStudio, type Screen } from "../state/studio";
@@ -308,6 +308,7 @@ function ResultInspector({ analysis, onExport, onPassport }: { analysis: Analysi
 
 export function StatusBar() {
   const { state, t, bridge, restartEngine } = useStudio();
+  const ax01 = useAx01Label();
   const eng = state.engine;
   const label = eng === "ready" ? t("status.ready") : eng === "starting" ? t("status.starting") : eng === "stopped" ? t("status.stopped") : t("status.failed");
   return (
@@ -318,7 +319,7 @@ export function StatusBar() {
         {(eng === "stopped" || eng === "failed") && <button type="button" className="link-btn" onClick={() => void restartEngine()}>{t("status.restart")}</button>}
       </span>
       {state.running && <span className="item"><span className="dot busy" aria-hidden /> {t("preview.running")}</span>}
-      <span className="item"><SubBrand name="ax01" size={12} /> {t("mode.unavailable")}</span>
+      <span className="item"><SubBrand name="ax01" size={12} /> {ax01.label}</span>
       <span className="push item">{bridge.kind === "none" ? t("status.noBridge") : bridge.kind === "dev" ? t("status.devBridge") : t("status.local")}</span>
       {!state.persistent && <span className="item">{t("status.persistenceOff")}</span>}
       <span className="item mono">{state.hello ? `axiom ${state.hello.axiom_version}` : ""}</span>

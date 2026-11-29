@@ -193,3 +193,8 @@
 .set-row:first-of-type { border-top: 0; }
 .set-row .hint { color: var(--text-3); font-size: 12px; }
 .about { display: flex; align-items: center; gap: var(--s4); color: var(--text); }
+
+/* AX-01 (STUDIO-002) */
+.row-gap.wrap { flex-wrap: wrap; }
+.ax01-ask .ax01 { margin-top: var(--s3); }
+.ax01-panel .ax01 { gap: var(--s3); }

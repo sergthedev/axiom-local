@@ -16,6 +16,7 @@ export function createBridge(): Bridge {
     call: none as Bridge["call"],
     pickCsv: async () => null,
     pickSave: async () => null,
+    pickPackFolder: async () => null,
     grantSample: async () => null,
     status: async () => ({ state: "failed", detail: "no_bridge", restarts: 0, last_messages: [] }),
     restart: async () => ({ state: "failed", detail: "no_bridge", restarts: 0, last_messages: [] }),

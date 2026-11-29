@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../App";
 import { StudioProvider, useStudio } from "../state/studio";
 import type { StudioApi } from "../state/studio";
-import { DATASET, FakeBridge, HELLO, VIEW, err, ok, scriptedBridge } from "./fakeBridge";
+import { DATASET, FakeBridge, HELLO, VIEW, ax01Status, err, ok, scriptedBridge } from "./fakeBridge";
 
 afterEach(cleanup);
 
@@ -217,13 +217,116 @@ describe("the Guard preview and the single confirmation", () => {
 });
 
 describe("modes", () => {
-  it("AX-01 is visibly not connected and its mode cannot be selected", async () => {
+  it("AX-01 shows its real state; when not installed it cannot be asked and Manual/Rules stay usable", async () => {
     const bridge = scriptedBridge();
     await openDataset(bridge);
     act(() => holder.api!.go("builder"));
     const ax = await screen.findByRole("radio", { name: "AX-01" });
-    expect(ax).toBeDisabled();
-    expect(screen.getAllByText(/Not connected/).length).toBeGreaterThan(0);
+    expect(ax).not.toBeDisabled(); // selectable, so the person can see exactly why it is unavailable
+    expect(screen.getAllByText(/Not installed/).length).toBeGreaterThan(0);
+    fireEvent.click(ax);
+    expect(await screen.findByText(/AX-01 is not loaded/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Ask AX-01/ })).toBeNull();
+    expect(screen.getByRole("radio", { name: "Rules" })).not.toBeDisabled();
+    expect(bridge.count("ax01_propose")).toBe(0);
+  });
+});
+
+describe("AX-01 (optional local model)", () => {
+  const ready = () => ok(ax01Status("ready", { worker: { python: "3.12.16", mlx: "0.32.4", "mlx-lm": "0.32.2", network_guard: true } }));
+  const planReview = (source = "model") => ({
+    status: "awaiting_confirmation", code: null, reason: null, details: {},
+    confirmation: { ...VIEW, source },
+    router: { name: "ax01", pack_id: "ax01-tr04-qwen3-1.7b" },
+    router_input: { request: "x", schema: { columns: [] } },
+    candidate_text: '{"version":"axiom.candidate/1","action":"PLAN"}',
+  });
+
+  async function askModel(bridge: FakeBridge, text = "how are x and y related") {
+    await openDataset(bridge);
+    act(() => holder.api!.go("builder"));
+    fireEvent.click(await screen.findByRole("radio", { name: "AX-01" }));
+    fireEvent.change(await screen.findByRole("textbox"), { target: { value: text } });
+    return screen.findByRole("button", { name: /Ask AX-01/ });
+  }
+
+  it("a ready model is asked only through ax01_propose, and a proposal is a preview that needs the person's confirmation", async () => {
+    const bridge = scriptedBridge().on("ax01_status", () => ready()).on("ax01_propose", () => ok(planReview()));
+    const button = await askModel(bridge);
+    fireEvent.click(button);
+    expect(await screen.findByText(/Proposed by the language model/)).toBeInTheDocument();
+    expect(screen.getByText(/AX-01 \(language model\)/)).toBeInTheDocument();
+    expect(bridge.calls.find((c) => c.op === "ax01_propose")!.params).toEqual({ dataset_id: "d1", request: "how are x and y related" });
+    expect(bridge.count("confirm_run")).toBe(0); // the model's proposal never runs by itself
+    expect(screen.getByRole("button", { name: /Run analysis/ })).toBeInTheDocument();
+  });
+
+  it("shows invalid, timeout and crash answers as system statuses with the exact text and runs nothing", async () => {
+    for (const [status, code, title] of [
+      ["invalid_json", "json_syntax", /not valid JSON/],
+      ["router_timeout", "worker_timeout", /did not answer in time/],
+      ["router_error", "worker_crashed", /AX-01 failed/],
+      ["stale_response", "stale_request", /discarded/],
+    ] as const) {
+      cleanup();
+      const bridge = scriptedBridge().on("ax01_status", () => ready()).on("ax01_propose", () => ok({ status, code, reason: null, details: {}, confirmation: null, candidate_text: "garbage {", router_input: { request: "x", schema: { columns: [] } } }));
+      fireEvent.click(await askModel(bridge));
+      expect(await screen.findByText(title)).toBeInTheDocument();
+      expect(screen.getByText(/Nothing was run, repaired or retried/)).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Run analysis/ })).toBeNull();
+      expect(bridge.count("confirm_run")).toBe(0);
+    }
+  });
+
+  it("a cancelled request leaves no review behind", async () => {
+    const bridge = scriptedBridge().on("ax01_status", () => ready()).on("ax01_propose", () => ok({ status: "cancelled", code: null, reason: null, details: {}, confirmation: null }));
+    fireEvent.click(await askModel(bridge));
+    await waitFor(() => expect(holder.api!.state.reviewing).toBe(false));
+    expect(holder.api!.state.review).toBeNull();
+  });
+
+  it("loading and unloading are explicit person actions and use the real status the service reports", async () => {
+    let state = "installed";
+    const bridge = scriptedBridge()
+      .on("ax01_status", () => ok(ax01Status(state)))
+      .on("ax01_load", () => { state = "ready"; return ok(ax01Status("ready")); })
+      .on("ax01_unload", () => { state = "installed"; return ok({ unloaded: true, status: ax01Status("installed") }); });
+    await mount(bridge);
+    act(() => holder.api!.go("settings"));
+    expect(bridge.count("ax01_load")).toBe(0); // opening the app or settings never loads the model
+    fireEvent.click(await screen.findByRole("button", { name: /Load AX-01/ }));
+    await waitFor(() => expect(holder.api!.state.ax01?.state).toBe("ready"));
+    fireEvent.click(await screen.findByRole("button", { name: /^Unload$/ }));
+    await waitFor(() => expect(holder.api!.state.ax01?.state).toBe("installed"));
+    expect(bridge.count("ax01_load")).toBe(1);
+  });
+
+  it("an error state names the service's reason and offers no automatic retry", async () => {
+    const bridge = scriptedBridge().on("ax01_status", () => ok(ax01Status("error", { error: { code: "resource_violation", message: "rss_limit" } })));
+    await mount(bridge);
+    act(() => holder.api!.go("settings"));
+    expect(await screen.findByText(/exceeded a memory or system limit/)).toBeInTheDocument();
+    expect(bridge.count("ax01_load")).toBe(0);
+  });
+
+  it("installing a pack sends the grant id from the native dialog, never a path", async () => {
+    const bridge = scriptedBridge().on("ax01_install", () => ok({ installed: true, status: ax01Status("installed") }));
+    await mount(bridge);
+    act(() => holder.api!.go("settings"));
+    fireEvent.click(await screen.findByRole("button", { name: /Install model pack/ }));
+    await waitFor(() => expect(bridge.count("ax01_install")).toBe(1));
+    const call = bridge.calls.find((c) => c.op === "ax01_install")!;
+    expect(call.fileId).toBe("p1");
+    expect(call.params).toEqual({});
+  });
+
+  it("is the same model for Turkish: states and warnings are translated", async () => {
+    const bridge = scriptedBridge().on("ax01_status", () => ok(ax01Status("installed")));
+    await mount(bridge);
+    await act(async () => holder.api!.setSettings({ language: "tr" }));
+    act(() => holder.api!.go("settings"));
+    expect((await screen.findAllByText(/Kurulu, yüklenmedi/)).length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: /AX-01'i yükle/ })).toBeInTheDocument();
   });
 });
 

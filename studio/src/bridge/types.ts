@@ -33,7 +33,7 @@ export interface Hello {
   modes: {
     manual: { state: string };
     rules: { state: string; version: string };
-    ax01: { state: string; reason: string };
+    ax01: { state: string; reason: string | null };
   };
   limits: { max_bytes: number; max_rows: number; max_columns: number; max_k: number };
   settings: Settings;
@@ -162,6 +162,7 @@ export interface ConfirmationView {
 }
 
 export type ReviewStatus =
+  | "cancelled"
   | "router_unavailable"
   | "router_timeout"
   | "router_error"
@@ -180,7 +181,8 @@ export interface Review {
   reason: string | null;
   details: Record<string, unknown>;
   confirmation: ConfirmationView | null;
-  router?: { name: string; version: string };
+  router?: { name: string; version?: string; pack_id?: string; pack_version?: string; model_revision?: string; adapter_sha256?: string; prompt?: string };
+  metrics?: Ax01Metrics;
   router_input?: { request: string; schema: { columns: { id: string; name: string; type: string }[] } };
   candidate_text?: string;
 }
@@ -373,10 +375,63 @@ export type PlotData =
     }
   | { kind: "histograms"; histograms: Histogram[] };
 
+export type Ax01State =
+  | "unsupported"
+  | "not_installed"
+  | "installed"
+  | "installing"
+  | "verifying"
+  | "loading"
+  | "ready"
+  | "busy"
+  | "unloading"
+  | "error";
+
+export interface Ax01Metrics {
+  status?: string;
+  wall_ms?: number;
+  elapsed_ms?: number | null;
+  prompt_tokens?: number | null;
+  generation_tokens?: number | null;
+  finish_reason?: string | null;
+  generation_tps?: number | null;
+  mlx_peak_bytes?: number | null;
+  mlx_active_bytes?: number | null;
+  rss_peak_gb?: number | null;
+}
+
+/** The real state of the optional local model, as the service reports it. Nothing here is assumed. */
 export interface Ax01Status {
-  state: string;
-  reason: string;
-  detail: string;
+  state: Ax01State;
+  phase: string | null;
+  reason: string | null;
+  error: { code: string; message: string } | null;
+  pack: {
+    pack_id: string;
+    pack_version: string;
+    display_name: string | null;
+    note: string | null;
+    model: { repo_id: string; revision: string; dtype: string | null };
+    adapter: { sha256: string; config_sha256: string; tensors: number; parameters: number };
+    runtime: { python: string; packages: Record<string, string> };
+    prompt: { version: string; enable_thinking: boolean };
+    decoding: { sampler: string; max_new_tokens: number; stop_token_ids: number[] };
+  } | null;
+  protocol: string;
+  worker: { python: string | null; mlx: string | null; "mlx-lm": string | null; network_guard: boolean | null } | null;
+  limits: { mlx_peak_gb: number; rss_gb: number; swap_growth_gb: number; request_timeout_s: number; max_new_tokens: number };
+  last_load: {
+    seconds: number | null;
+    wall_seconds: number | null;
+    mlx_active_bytes: number | null;
+    mlx_peak_bytes: number | null;
+    rss_gb: number | null;
+    swap_used_gb: number | null;
+    baseline_swap_gb: number | null;
+  } | null;
+  last_request: Ax01Metrics | null;
+  requests_made: number;
+  monitor: { samples: number; peak_rss_gb: number } | null;
   states: string[];
 }
 

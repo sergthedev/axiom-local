@@ -27,6 +27,7 @@ export function createTauriBridge(): Bridge {
       invoke<Reply<T>>("service_call", { op, params, fileId: fileId ?? null }),
     pickCsv: () => invoke<Granted | null>("pick_csv"),
     pickSave: (suggestedName) => invoke<Granted | null>("pick_save", { suggestedName }),
+    pickPackFolder: () => invoke<Granted | null>("pick_pack_folder"),
     grantSample: () => invoke<Granted | null>("grant_sample"),
     status: () => invoke<ShellStatus>("service_status"),
     restart: () => invoke<ShellStatus>("service_restart"),

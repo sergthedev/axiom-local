@@ -32,6 +32,7 @@ export class FakeBridge implements Bridge {
   }
   pickCsv = async () => this.picked;
   pickSave = async () => ({ file_id: "s1", name: "out.json" });
+  pickPackFolder = async () => ({ file_id: "p1", name: "ax01-pack" });
   grantSample = async () => ({ file_id: "gs", name: "synthetic_regions.csv" });
   status = async (): Promise<ShellStatus> => ({ state: "running", detail: "", restarts: 0, last_messages: [] });
   restart = async () => this.status();
@@ -60,7 +61,7 @@ export const HELLO = {
   plan_policy: "axiom.policy/1",
   plan_schema: "axiom.plan/1",
   persistence: { available: true },
-  modes: { manual: { state: "available" }, rules: { state: "available", version: "axiom.rules/0.1" }, ax01: { state: "unavailable", reason: "not_connected" } },
+  modes: { manual: { state: "available" }, rules: { state: "available", version: "axiom.rules/0.1" }, ax01: { state: "not_installed", reason: "not_installed" } },
   limits: { max_bytes: 1, max_rows: 1, max_columns: 1, max_k: 64 },
   settings: { theme: "dark", language: "en", left_collapsed: false, inspector_collapsed: false, left_width: 232, inspector_width: 312 },
 };
@@ -108,11 +109,40 @@ export const VIEW = {
   ttl_seconds: 900,
 };
 
+export const AX01_PACK = {
+  pack_id: "ax01-tr04-qwen3-1.7b",
+  pack_version: "0.1.0",
+  display_name: "AX-01 (exploratory adapter on Qwen3-1.7B)",
+  note: "exploratory: task accuracy unmeasured",
+  model: { repo_id: "Qwen/Qwen3-1.7B", revision: "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e", dtype: "bfloat16" },
+  adapter: { sha256: "233de39937a249874791bb3936ce3317df9525f9e3d5e0317f86b9f4e0ec15ec", config_sha256: "f3aaa07b59a559189cbcd2af64f90ade46560fc6787eb21a63c9e54282ce3541", tensors: 32, parameters: 458752 },
+  runtime: { python: "3.12", packages: { mlx: "0.32.4", "mlx-lm": "0.32.2" } },
+  prompt: { version: "axiom.prompt/1", enable_thinking: false },
+  decoding: { sampler: "greedy", max_new_tokens: 256, stop_token_ids: [151643, 151645] },
+};
+export const ax01Status = (state: string, extra: Record<string, unknown> = {}) => ({
+  state,
+  phase: null,
+  reason: state,
+  error: null,
+  pack: state === "not_installed" || state === "unsupported" ? null : AX01_PACK,
+  protocol: "axiom.ax01-worker/1",
+  worker: null,
+  limits: { mlx_peak_gb: 10, rss_gb: 11, swap_growth_gb: 2, request_timeout_s: 45, max_new_tokens: 256 },
+  last_load: null,
+  last_request: null,
+  requests_made: 0,
+  monitor: null,
+  states: [],
+  ...extra,
+});
+export const AX01_NOT_INSTALLED = ax01Status("not_installed");
+
 export function scriptedBridge(): FakeBridge {
   return new FakeBridge()
     .on("hello", () => ok(HELLO))
     .on("list_datasets", () => ok({ active: null, datasets: [] }))
-    .on("ax01_status", () => ok({ state: "unavailable", reason: "not_connected", detail: "none", states: [] }))
+    .on("ax01_status", () => ok(AX01_NOT_INSTALLED))
     .on("list_recent", () => ok({ persistent: true, items: [] }))
     .on("set_settings", (p) => ok({ settings: { ...HELLO.settings, ...(p.patch as object) }, persistent: true }));
 }

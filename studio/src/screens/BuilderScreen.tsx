@@ -6,6 +6,7 @@ import { SubBrand } from "../components/SubBrand";
 import { formatInteger, modKey } from "../lib/format";
 import { maybeTranslate } from "../i18n";
 import { useStudio, type Mode } from "../state/studio";
+import { Ax01Ask, useAx01Label } from "./Ax01";
 
 const OPS: OperationName[] = ["inspect", "relate", "compare", "cluster"];
 const OP_ICON: Record<OperationName, ReactNode> = {
@@ -92,7 +93,8 @@ export function BuilderScreen() {
 }
 
 function Builder({ dataset }: { dataset: DatasetSummary }) {
-  const { state, t, propose, proposeRules, discardPlan, editPlan, runPlan } = useStudio();
+  const { state, t, propose, proposeRules, proposeAx01, discardPlan, editPlan, runPlan } = useStudio();
+  const ax = useAx01Label();
   const lang = state.settings.language;
   void lang;
   const [mode, setMode] = useState<Mode>(state.review?.mode ?? "manual");
@@ -144,8 +146,8 @@ function Builder({ dataset }: { dataset: DatasetSummary }) {
           <h1>{t("builder.title")}</h1>
         </div>
         <div className="row-gap">
-          <Badge tone="warning" icon={<Cpu size={12} aria-hidden />}>
-            {t("mode.ax01")} · {t("mode.unavailable")}
+          <Badge tone={ax.tone} icon={<Cpu size={12} aria-hidden />}>
+            {t("mode.ax01")} · {ax.label}
           </Badge>
         <Segmented
           label={t("builder.mode")}
@@ -154,7 +156,7 @@ function Builder({ dataset }: { dataset: DatasetSummary }) {
           options={[
             { value: "manual", label: t("mode.manual") },
             { value: "rules", label: t("mode.rules") },
-            { value: "ax01", label: t("mode.ax01"), disabled: true, hint: t("ax01.disabledHint") },
+            { value: "ax01", label: t("mode.ax01"), hint: t("mode.ax01.desc") },
           ]}
         />
         </div>
@@ -271,6 +273,24 @@ function Builder({ dataset }: { dataset: DatasetSummary }) {
               )}
             </Card>
           )}
+
+          {mode === "ax01" && (
+            <Card title={t("ax01.title")}>
+              <Ax01Ask request={request} onRequest={setRequest} onAsk={() => void proposeAx01(request)} />
+              {review?.mode === "ax01" && review.review.router_input && (
+                <details className="advanced pad-top">
+                  <summary>{t("ax01.saw")}</summary>
+                  <pre className="mono-block selectable">{JSON.stringify(review.review.router_input, null, 2)}</pre>
+                  {review.review.candidate_text !== undefined && (
+                    <>
+                      <p className="field-label pad-top">{t("ax01.candidate")}</p>
+                      <pre className="mono-block selectable">{review.review.candidate_text}</pre>
+                    </>
+                  )}
+                </details>
+              )}
+            </Card>
+          )}
         </div>
 
         <div className="builder-side" ref={sideRef}>
@@ -371,6 +391,7 @@ function PlanPreview({ view, dataset, running, onRun, onEdit, onDiscard }: { vie
       <h2>{t("preview.title")}</h2>
       <div className="guard-line"><SubBrand name="guard" size={13} /><Badge tone="info" icon={<ShieldCheck size={12} aria-hidden />}>{t("inspector.guardPending")}</Badge></div>
       <p className="muted">{t("preview.lede")}</p>
+      {view.source === "model" && <p className="inline-alert" role="note"><TriangleAlert size={14} aria-hidden /> <span>{t("ax01.reviewNotice")}</span></p>}
       <div className="action-row action-row-top">
         <Button size="sm" variant="ghost" icon={<Trash2 size={14} aria-hidden />} onClick={onDiscard} disabled={running}>{t("preview.cancel")}</Button>
         <Button size="sm" icon={<Pencil size={14} aria-hidden />} onClick={onEdit} disabled={running}>{t("preview.edit")}</Button>
@@ -416,7 +437,18 @@ function ReviewIssue({ review }: { review: Review }) {
   const { t, state } = useStudio();
   const lang = state.settings.language;
   const key = review.code ? maybeTranslate(lang, `err.${review.code}`) : null;
-  const title = review.status === "clarify" ? t("rules.clarify") : review.status === "reject" ? t("rules.reject") : t("preview.refused");
+  const model = state.review?.mode === "ax01";
+  const title = model
+    ? review.status === "clarify"
+      ? t("ax01.clarify")
+      : review.status === "reject"
+        ? t("ax01.reject")
+        : (maybeTranslate(lang, `ax01.review.${review.status}`) ?? t("preview.refused"))
+    : review.status === "clarify"
+      ? t("rules.clarify")
+      : review.status === "reject"
+        ? t("rules.reject")
+        : t("preview.refused");
   return (
     <Card title={title} className="issue-card">
       <p className="inline-alert" role="alert"><TriangleAlert size={14} aria-hidden /> <span>{key ?? review.reason ?? review.code ?? review.status}</span></p>
@@ -427,32 +459,8 @@ function ReviewIssue({ review }: { review: Review }) {
           ...(review.reason ? ([[t("rules.reason"), <span key="r" className="mono">{review.reason}</span>]] as [React.ReactNode, React.ReactNode][]) : []),
         ]}
       />
-      <p className="faint small pad-top">{t("preview.discarded")}</p>
+      <p className="faint small pad-top">{model ? t("ax01.review.nothingRun") : t("preview.discarded")}</p>
+      {model && state.review?.review.metrics && <p className="faint small mono">{state.review.review.metrics.elapsed_ms != null ? `${Math.round(state.review.review.metrics.elapsed_ms)} ms` : ""}</p>}
     </Card>
-  );
-}
-
-export function Ax01Panel() {
-  const { state, t } = useStudio();
-  const keys = ["plan", "clarify", "reject", "invalid", "timeout", "unavailable"] as const;
-  return (
-    <div className="ax01">
-      <div className="ax01-head">
-        <SubBrand name="ax01" size={15} />
-        <Badge tone="warning">{t("ax01.status")}</Badge>
-      </div>
-      <p className="muted">{state.ax01?.detail ?? t("ax01.detail")}</p>
-      <div className="ax01-input">
-        <textarea className="input textarea" rows={3} disabled placeholder={t("ax01.disabledHint")} aria-label={t("ax01.input")} />
-      </div>
-      <h3 className="pad-top">{t("ax01.contract")}</h3>
-      <ul className="contract">
-        {keys.map((k) => (
-          <li key={k}>{t(`ax01.state.${k}` as "ax01.state.plan")}</li>
-        ))}
-      </ul>
-      <p className="faint small pad-top">{t("ax01.schemaOnly")}</p>
-      <p className="faint small">{t("ax01.guard")}</p>
-    </div>
   );
 }

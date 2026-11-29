@@ -9,6 +9,8 @@ export interface Bridge {
   call<T>(op: Op, params?: Record<string, unknown>, fileId?: string): Promise<Reply<T>>;
   pickCsv(): Promise<Granted | null>;
   pickSave(suggestedName: string): Promise<Granted | null>;
+  /** Native "choose folder" dialog for an AX-01 model pack; the web view only ever holds an opaque grant. */
+  pickPackFolder(): Promise<Granted | null>;
   grantSample(): Promise<Granted | null>;
   status(): Promise<ShellStatus>;
   restart(): Promise<ShellStatus>;

@@ -22,9 +22,21 @@ describe("localisation catalogues", () => {
     expect(maybeTranslate("tr", "err.not_a_real_code")).toBeNull();
     expect(maybeTranslate("en", "err.preview_consumed")).toMatch(/already run/);
   });
-  it("never claims a model is connected", () => {
-    for (const dict of [en, tr]) {
-      expect(dict["ax01.status"]).toMatch(/Not connected|Bağlı değil/);
+  it("every AX-01 state and review status has a message in both languages", () => {
+    const states = ["unsupported", "not_installed", "installed", "installing", "verifying", "loading", "ready", "busy", "unloading", "error"];
+    const statuses = ["cancelled", "router_unavailable", "router_timeout", "router_error", "stale_response", "invalid_json", "invalid_candidate", "semantic_invalid", "binding_rejected"];
+    for (const dict of [en, tr] as Record<string, string>[]) {
+      for (const s of states) {
+        expect(dict[`ax01.s.${s}`], s).toBeTruthy();
+        expect(dict[`ax01.d.${s}`], s).toBeTruthy();
+      }
+      for (const s of statuses) expect(dict[`ax01.review.${s}`], s).toBeTruthy();
     }
+  });
+  it("does not claim the model is loaded or accurate unless it is", () => {
+    expect(en["ax01.d.not_installed"]).toMatch(/No model pack is installed/);
+    expect(en["ax01.d.installed"]).toMatch(/Nothing is loaded/);
+    expect(en["ax01.exploratory"]).toMatch(/not been measured/);
+    expect(tr["ax01.exploratory"]).toMatch(/ölçülmedi/);
   });
 });
