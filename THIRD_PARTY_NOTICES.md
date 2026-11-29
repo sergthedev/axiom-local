@@ -74,8 +74,8 @@ come from package metadata read on 2026-11-29; transitive licenses were **not** 
 | lucide-react | 1.83.0 | ISC | Icons |
 | @fontsource-variable/inter | 5.3.0 | OFL-1.1 | Bundled Inter font files |
 | @fontsource/ibm-plex-mono | 5.3.0 | OFL-1.1 | Bundled IBM Plex Mono font files |
-| @tauri-apps/api, @tauri-apps/plugin-dialog | 2.13.0, 2.8.4 | MIT OR Apache-2.0 | Shell bridge client |
-| @tauri-apps/cli | 2.13.0 | MIT OR Apache-2.0 | Build tool |
+| @tauri-apps/api, @tauri-apps/plugin-dialog | 2.12.4, 2.8.4 | MIT OR Apache-2.0 | Shell bridge client |
+| @tauri-apps/cli | 2.12.4 | MIT OR Apache-2.0 | Build tool |
 | vite, @vitejs/plugin-react, typescript, typescript-eslint, eslint and plugins, vitest, jsdom, @testing-library/*, @types/* | see `package.json` | MIT / Apache-2.0 | Build, lint, test |
 | playwright-core | 1.65.1 | Apache-2.0 | Documentation screenshots only (uses the installed Chrome; downloads no browser) |
 | tauri, tauri-build, tauri-plugin-dialog (Rust) | 2.x (see `Cargo.lock`) | MIT OR Apache-2.0 | Native shell |
@@ -84,3 +84,19 @@ come from package metadata read on 2026-11-29; transitive licenses were **not** 
 The Inter and IBM Plex Mono font files are distributed under the SIL Open Font License 1.1 (see the package
 metadata of the two @fontsource packages for the license text and copyright holders). The two-piece triangular mark
 and the wordmark in Studio are proposed artwork created for STUDIO-001, not an approved brand asset.
+
+## Packaged runtime and AX-01 model pack (STUDIO-002)
+
+Studio builds copy these into the app or a pack on the person's machine; none is committed to the repository.
+
+| Component | Version | License | Where |
+|---|---|---|---|
+| CPython (Homebrew build, relocated) | 3.12.16 | PSF-2.0 | App runtime and model pack runtime; `PYTHON-LICENSE.txt` inside the runtime |
+| OpenSSL (libssl, libcrypto) | 3.x (Homebrew) | Apache-2.0 | Copied beside the runtime (`lib/dylibs`) |
+| xz (liblzma), SQLite, mpdecimal | Homebrew versions | public domain / public domain / BSD-2-Clause | Copied beside the runtime |
+| numpy, scipy, scikit-learn, pydantic, threadpoolctl, joblib and their dependencies | as locked in `uv.lock` | BSD-3-Clause / MIT | App runtime (license files in each package's `dist-info`) |
+| mlx, mlx-metal, mlx-lm, transformers, tokenizers, safetensors, huggingface-hub and their dependencies | as locked in `envs/model/uv.lock` | MIT / Apache-2.0 / BSD (see each `dist-info`) | Model pack runtime only |
+| Qwen3-1.7B weights (Qwen/Qwen3-1.7B, revision `70d244cc...`) | pinned | Apache-2.0 (upstream model license) | Model pack only, never in Git |
+| EXP-TR04 LoRA adapter (this project's exploratory training result) | SHA-256 `233de399...` | project license; trained on rights-screened synthetic template data | Model pack only, never in Git |
+
+The npm Tauri packages are pinned to 2.12.4 (the Rust crate is 2.12.7) so that their minor versions match.

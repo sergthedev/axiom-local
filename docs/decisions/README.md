@@ -18,3 +18,4 @@ Statuses: Proposed, Accepted, Superseded, Rejected. Cite `REF-NNN` IDs from `REF
 | [0011](0011-axbench-benchmark-metrics-and-sealing.md) | AXBENCH benchmark design, metrics and owner sealing of the final test | Proposed |
 | [0012](0012-optional-model-environment.md) | Optional Apple Silicon model environment and experiment protocols | Proposed |
 | [0013](0013-studio-architecture.md) | AXIOM Studio desktop architecture, bridge protocol and design system | Proposed |
+| [0014](0014-studio-packaging-ax01-integration-and-update-contract.md) | Standalone Studio app, optional AX-01 worker and update contract | Proposed |

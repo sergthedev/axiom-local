@@ -573,3 +573,12 @@ for a comprehensive final audit of AXIOM Verify.
 - Evidence: after screenshots at four viewport sizes, seven intro frames, a launch recording and logo sheets; baseline 1280x800 set captured from a clean export of `9d6f86c` (with the missing helper file supplied for the capture only).
 - Limits: no Tauri-window capture; presentation (finish, wordmark font, timing) is proposed and awaits the owner's visual review.
 
+## 2026-11-29 - STUDIO-002 (Issue #19): smooth intro, standalone app, live AX-01
+
+- Input: Issue #19 and the owner's authorisation; baseline PR #18 head `9739675` (unchanged). Branch `feat/studio-002-integration`. `src/axiom` and `src/axiom_router` unchanged; no training, no held-out or sealed data, no benchmark, no scoring.
+- A: added a rAF frame probe and native measurement script; measured the legacy intro natively (about 3 fps); rebuilt the intro with compositor-only animation, deferred workspace mount and font warm-up; re-measured the packaged app (120-121 frames, p95 19 ms, no gap above 50 ms). Pinned the npm Tauri packages to the crate's minor version (a mismatch blocked `tauri build`).
+- B: `src/axiom_studio/ax01` (registry, pack verification, supervised worker, resource policy, provider), service operations on a separate lane, Guard request-context flow with source `model`, UI states and EN/TR strings, 62 fake-worker tests. Assembled a local pack from the existing files (hashes matched the frozen record) and ran one bounded live session (one load, eight synthetic requests, none confirmed).
+- C: relocatable Core runtime tooling (Homebrew CPython copied and relocated, locked packages with hashes, wheel without research code), Tauri bundle configuration, packaged launch (debug-only dev path), service log, `build_app.py`; verified signing, architecture, moved-copy launch, orphan cleanup, missing-runtime behaviour and identical result hash.
+- D: storage schema and migration, versioned capabilities, `studio-tests` workflow (frontend and Rust), ADR 0014, build and update guide.
+- Defect found and fixed: the first runtime build wrote packages into the Homebrew Python's site-packages; removed and verified; the script now uses `--target`.
+- Limits: ad-hoc signing only; no native-window recording; Windows not addressed; adapter accuracy unmeasured.

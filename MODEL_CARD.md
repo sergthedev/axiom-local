@@ -1,6 +1,6 @@
-# Model card — AX-01 (no model exists)
+# Model card — AX-01 (no validated model exists)
 
-**Status: no model has been trained or evaluated.** Two candidate base checkpoints are identified and pinned, an
+**Status: no model has been trained or evaluated on this record** (an exploratory adapter exists on a separate frozen branch; see the Studio integration section at the end). Two candidate base checkpoints are identified and pinned, an
 optional environment is prepared, and experiment protocols are proposed (ADR 0012). Every result field stays empty
 until backed by an experiment in `docs/evidence/`.
 
@@ -16,3 +16,7 @@ until backed by an experiment in `docs/evidence/`.
 | Inference configuration (planned) | Chat template from the pinned tokenizer with `enable_thinking=False`; greedy decoding; bounded output; no repair of output; offline local files only |
 | Limitations and failure modes | Unknown until measured. Known risks: wrong but valid plans (hence confirmation), Turkish morphology, synthetic training data written by the same tool as the benchmark |
 | Out-of-scope use | Calculation, forecasting, causal claims, code or SQL generation, data modification, general chat |
+
+## Studio integration (STUDIO-002, 2026-11-29)
+
+AXIOM Studio can load an *exploratory* LoRA adapter (EXP-TR04, trained on a separate frozen branch; SHA-256 `233de39937a249874791bb3936ce3317df9525f9e3d5e0317f86b9f4e0ec15ec`) on the pinned Qwen3-1.7B base as an optional local pack. Its task accuracy has **not** been measured, it is not human-validated and not deployment-ready. A bounded live session of eight synthetic requests is recorded as case observations in [docs/evidence/studio-002](docs/evidence/studio-002/README.md); it is not an evaluation. The model only proposes; the Guard and the person decide, and the Core computes.
