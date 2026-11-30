@@ -157,7 +157,12 @@ export function ClusterMembers({ analysis }: { analysis: AnalysisPayload }) {
             </div>
           </div>
           <p className="faint small">
-            {t("members.counts", { eligible: n(page.n_eligible), excluded: n(page.n_excluded) })} {scope === "excluded" ? t("members.excludedNote") : ""} {t("members.duplicateNote")} {t("members.viewOnly")}
+            {[
+              t("members.counts", { eligible: n(page.n_eligible), excluded: n(page.n_excluded) }),
+              scope === "excluded" ? t("members.excludedNote") : "",
+              t("members.duplicateNote"),
+              t("members.viewOnly"),
+            ].filter(Boolean).join(" ")}
           </p>
         </>
       )}
