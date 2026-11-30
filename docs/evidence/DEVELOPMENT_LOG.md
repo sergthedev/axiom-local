@@ -611,3 +611,22 @@ for a comprehensive final audit of AXIOM Verify.
 - Not done by design: no live model request; the installed app was not replaced (the owner's running app was not touched); duplicate-app clean-up is still unapproved.
 - Open: review of the catalogue and Turkish prose by a domain expert; evaluation of whether AX-01's selection helps (needs a pre-registered protocol and separate authorisation).
 - 2026-11-29, owner-approved installation of the STUDIO-004 build to the canonical app (installation and verification only): see [studio-004/INSTALLATION.md](studio-004/INSTALLATION.md). User data and model pack unchanged; rollback archives recorded; no model generation.
+
+## 2026-11-29/30 - STUDIO-005 (Issue #25): product excellence pass
+
+- Input: Issue #25 and the owner's authorisation; base `05bb3e2` (head of `feat/studio-004-insights`); branch `feat/studio-005-product-excellence`. `src/axiom` and `src/axiom_router` unchanged; intro asset untouched; no training, benchmark or adapter change.
+- Before any code change: native walkthrough of the installed 0.2.0 app with public World Bank and Eurostat data for Türkiye (throwaway HOME, cloned model pack), 25 window captures, UX audit U01-U23, model requests 1-3 of 6 logged in a predeclared ledger.
+- Researched Positron, jamovi, JASP, Tableau, Apple Numbers and Observable Plot from public documentation; chose 11 low-risk items, sent 6 to the backlog and rejected 2 (collapsing limitations; a regression line).
+- Implemented the chosen items in the React interface only, with 16 new frontend tests and a pytest that keeps the reason catalogue equal to the router contract. Built a staged app outside `/Applications` and used it again natively (17 after-captures, model requests 4-5; reserve unused).
+- Defects found on the way: the macOS file panel ignored pid-posted keys (harness switched to HID events guarded by a frontmost check); one capture included the file panel and was deleted at once (the capture script now refuses while a panel is open); a `null` mock for `insight_get` crashed a new test (test code); the cluster count typed in the before-run did not land, so that run used k=3 (recorded).
+- A second copy of the app with a loaded model triggered the AX-01 resource guard on this 16 GB Mac during the before-run; the guard worked as designed and the owner was told how to reload the model in their copy.
+- Open: technical review; native-speaker review of the Turkish texts; backlog items in [studio-005/README.md](studio-005/README.md).
+
+## 2026-11-30 - STUDIO-005 R1 (Issue #25, PR #26): scientific display correctness and five workflow improvements
+
+- Input: the owner-approved R1 instructions on PR #26 (comment 7281681102); base `c7777ad`. `src/axiom` and `src/axiom_router` unchanged; intro asset untouched; no training, benchmark, adapter change or model request (ledger stays 5 of 6).
+- Fixed the histogram range defect at the source (actual finite extrema beside the bins, constant column handled, legacy payload labelled) and implemented the five approved items as read-only projections with additive operations only: cluster membership (U19), missing-data preview bound to the Guard preview server-side (U21), reopening the matching file with a raw and logical SHA-256 check (U18), log10 display axes (U20), typographic minus (U23). ADR 0016.
+- Also: Core warnings in the interface language (whitelist), returning-user Inspector, request-scoped AX-01 activity, Insights outcome that follows the language, Insights hierarchy, reduced-motion scrolling.
+- Tests: pytest 918 to 965, vitest 116 to 144, cargo 15; protected identities compared with a direct Core run for all four operations including Passport replay.
+- Defects found on the way (all fixed): the saved-result notice ran two sentences together; a plot stayed on screen after its dataset was closed; the membership search was not Turkish-aware (`AGRI` did not find `Ağrı`); information notices piled up; membership footnotes lacked a space; the scale control stretched across the card; the chart cropped a right-hand tick label. My own test-harness mistakes (a stray press of a close button; a file that already had CRLF line endings, so it was byte-identical to the original) were recorded, not hidden.
+- Open: technical review; native-speaker review of the Turkish strings; the remaining issues listed in [studio-005/R1_REPORT.md](studio-005/R1_REPORT.md).

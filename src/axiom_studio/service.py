@@ -24,8 +24,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-import numpy as np
-
 from axiom import __version__ as axiom_version
 from axiom.canonical import canonical_dumps, sha256_hex
 from axiom.engine import AnalysisResult
@@ -53,6 +51,13 @@ from .ax01.client import WorkerError
 from .ax01.manifest import PackError
 from .ax01.provider import Ax01Provider
 from .csvprobe import file_problem, probe_file
+from .display_ops import (
+    DisplayOpError,
+    axis_domain,
+    cluster_members,
+    display_histogram,
+    eligibility_preview,
+)
 from .insights_service import InsightRuntime
 from .store import Store, StoreError
 
@@ -191,6 +196,8 @@ class Service:
         self._active: str | None = None
         self._guard: Guard | None = None
         self._views: OrderedDict[str, dict[str, Any]] = OrderedDict()
+        # The Guard's only pending preview (older ones are superseded), for read-only projections.
+        self._latest_view: str | None = None
         self._analyses: OrderedDict[str, AnalysisRecord] = OrderedDict()
         self._rules = RuleRouter()
         self.ax01 = Ax01Provider(Path(data_dir) if data_dir else None) if ax01 is None else ax01
@@ -210,6 +217,9 @@ class Service:
             "close_dataset": (self.op_close_dataset, False),
             "preview_rows": (self.op_preview_rows, False),
             "histogram": (self.op_histogram, True),
+            "preview_eligibility": (self.op_preview_eligibility, True),
+            "load_matching_dataset": (self.op_load_matching_dataset, True),
+            "cluster_members": (self.op_cluster_members, True),
             "propose_plan": (self.op_propose_plan, False),
             "propose_rules": (self.op_propose_rules, False),
             "edit_plan": (self.op_edit_plan, False),
@@ -561,8 +571,8 @@ class Service:
             "active": ld.id == self._active,
         }
 
-    def op_load_dataset(self, params: dict[str, Any]) -> dict[str, Any]:
-        _only(params, {"path", "profile"})
+    def _read_dataset(self, params: dict[str, Any]) -> LoadedDataset:
+        """Read and parse one file with an explicit profile. Registers nothing."""
         path = _path_param(params)
         profile_raw = params["profile"]
         if not isinstance(profile_raw, dict):
@@ -593,7 +603,7 @@ class Service:
             for name, kind in zip(dataset.column_names, dataset.column_kinds, strict=True)
             if kind == "text"
         }
-        ld = LoadedDataset(
+        return LoadedDataset(
             id=secrets.token_hex(8),
             name=Path(path).name,
             path=path,
@@ -604,10 +614,41 @@ class Service:
             n_distinct=n_distinct,
             loaded_utc=_now(),
         )
+
+    def op_load_dataset(self, params: dict[str, Any]) -> dict[str, Any]:
+        _only(params, {"path", "profile"})
+        ld = self._read_dataset(params)
         with self._lock:
             self._datasets[ld.id] = ld
             self._activate(ld)
             return self._summary(ld)
+
+    def op_load_matching_dataset(self, params: dict[str, Any]) -> dict[str, Any]:
+        """Link a saved result to its source file (U18).
+
+        The file is registered only when BOTH the raw and the logical (typed) SHA-256 equal the
+        saved result's, and it is never activated here: the active dataset, the Guard and every
+        open preview stay as they are.
+        """
+        _only(params, {"path", "profile", "analysis_id"})
+        record = self._analysis(_id_param(params, "analysis_id"))
+        inputs = record.result.core["inputs"]
+        ld = self._read_dataset(params)  # parsed and discarded unless it matches
+        raw_ok = ld.dataset.raw_sha256 == inputs["raw_sha256"]
+        logical_ok = ld.dataset.logical_sha256 == inputs["dataset_sha256"]
+        if not (raw_ok and logical_ok):
+            raise ServiceError(
+                "dataset_mismatch",
+                "this file is not the dataset the saved result was computed from",
+                raw_matches=raw_ok,
+                logical_matches=logical_ok,
+            )
+        existing = self._find_dataset(inputs["raw_sha256"], inputs["dataset_sha256"])
+        if existing is not None:
+            return {"linked": True, "already_open": True, "dataset": self._summary(existing)}
+        with self._lock:
+            self._datasets[ld.id] = ld
+            return {"linked": True, "already_open": False, "dataset": self._summary(ld)}
 
     def _activate(self, ld: LoadedDataset) -> None:
         with self._lock:
@@ -616,6 +657,7 @@ class Service:
             else:
                 self._guard.set_dataset(ld.dataset)  # every open preview and request goes stale
             self._active = ld.id
+            self._latest_view = None  # every open preview just went stale
         self.cancel_ax01_request()
 
     def _dataset(self, dataset_id: str) -> LoadedDataset:
@@ -650,6 +692,7 @@ class Service:
                 self._active = None
                 self._guard = None  # previews of the closed dataset can never be confirmed
                 self._views.clear()
+                self._latest_view = None
                 if self._datasets:
                     self._activate(next(reversed(self._datasets.values())))
             return {"closed": ld.id, "active": self._active}
@@ -690,27 +733,10 @@ class Service:
 
     @staticmethod
     def _histogram(ds: Dataset, column: Any, bins: int) -> dict[str, Any]:
-        if not isinstance(column, str) or column not in ds.columns or ds.kind(column) != "numeric":
-            raise ServiceError("invalid_params", "column must be a numeric column of the dataset")
-        values = np.array([v for v in ds.columns[column] if v is not None], dtype=np.float64)
-        if values.size == 0:
-            return {
-                "column": column,
-                "n_valid": 0,
-                "edges": [],
-                "counts": [],
-                "kind": "display_histogram",
-            }
-        counts, edges = np.histogram(values, bins=bins)
-        return {
-            "column": column,
-            "n_valid": int(values.size),
-            "edges": [float(e) for e in edges],
-            "counts": [int(c) for c in counts],
-            "kind": "display_histogram",
-            "note": "equal-width bins over the valid values; a display aid derived by Studio,"
-            " not a Core result",
-        }
+        try:
+            return display_histogram(ds, column, bins)
+        except DisplayOpError as exc:
+            raise ServiceError(exc.code, exc.message, **exc.details) from exc
 
     # ------------------------------------------------------------------ guard: previews
 
@@ -737,6 +763,7 @@ class Service:
             view["ttl_seconds"] = 900
             with self._lock:
                 self._views[view["token"]] = view
+                self._latest_view = view["token"]
                 while len(self._views) > MAX_VIEWS:
                     self._views.popitem(last=False)
         out = {
@@ -774,6 +801,8 @@ class Service:
         guard.cancel(token)
         with self._lock:
             self._views.pop(token, None)
+            if self._latest_view == token:
+                self._latest_view = None
         return {"cancelled": True}
 
     def op_propose_rules(self, params: dict[str, Any]) -> dict[str, Any]:
@@ -810,6 +839,8 @@ class Service:
         seconds = time.perf_counter() - t0
         with self._lock:
             self._views.pop(token, None)
+            if self._latest_view == token:
+                self._latest_view = None
         record = AnalysisRecord(
             id=secrets.token_hex(8),
             result=result,
@@ -894,6 +925,63 @@ class Service:
         _only(params, {"analysis_id"})
         return self._analysis_payload(self._analysis(_id_param(params, "analysis_id")))
 
+    # ------------------------------------------------------------------ read-only projections
+
+    def op_preview_eligibility(self, params: dict[str, Any]) -> dict[str, Any]:
+        """Exact row or cell counts for the plan the Guard is previewing (U21).
+
+        Bound to the server's own record of that preview: the token must be the Guard's current
+        pending preview, the digest must equal the one shown, and the dataset must still be the
+        active one with the same raw and logical SHA-256. The plan is read from that record, never
+        from the client. Nothing runs, and no Guard state is read, minted, changed or consumed.
+        """
+        _only(params, {"dataset_id", "token", "digest"})
+        _, ld = self._require_guard(_id_param(params, "dataset_id"))
+        token, digest = params["token"], params["digest"]
+        with self._lock:
+            view = self._views.get(token) if isinstance(token, str) else None
+            current = self._latest_view == token
+        if view is None or not current or not isinstance(digest, str):
+            raise ServiceError("preview_not_current", "this preview is no longer the current one")
+        if view["confirmation_digest"] != digest:
+            raise ServiceError("digest_mismatch", "the digest does not match the preview")
+        if (
+            view["dataset_raw_sha256"] != ld.dataset.raw_sha256
+            or view["dataset_logical_sha256"] != ld.dataset.logical_sha256
+        ):
+            raise ServiceError("preview_stale", "the dataset changed since the preview")
+        try:
+            body = eligibility_preview(ld.dataset, view["plan"])
+        except DisplayOpError as exc:
+            raise ServiceError(exc.code, exc.message, **exc.details) from exc
+        body["plan_sha256"] = view["plan_sha256"]
+        body["dataset_sha256"] = ld.dataset.logical_sha256
+        return body
+
+    def op_cluster_members(self, params: dict[str, Any]) -> dict[str, Any]:
+        """A page of the Core's own cluster assignments, joined to the matching dataset (U19)."""
+        _only(
+            params,
+            {"analysis_id", "scope", "cluster", "label_column", "query", "offset", "limit"},
+            {"analysis_id"},
+        )
+        record = self._analysis(_id_param(params, "analysis_id"))
+        core = record.result.core
+        ld = self._find_dataset(core["inputs"]["raw_sha256"], core["inputs"]["dataset_sha256"])
+        try:
+            return cluster_members(
+                core,
+                ld.dataset if ld else None,
+                scope=params.get("scope", "members"),
+                cluster=params.get("cluster"),
+                label_column=params.get("label_column"),
+                query=params.get("query"),
+                offset=params.get("offset", 0),
+                limit=params.get("limit", 50),
+            )
+        except DisplayOpError as exc:
+            raise ServiceError(exc.code, exc.message, **exc.details) from exc
+
     # ------------------------------------------------------------------ plots (display aids)
 
     @staticmethod
@@ -926,6 +1014,10 @@ class Service:
                 "sampled": len(keep) < len(used),
                 "sampling": "evenly spaced rows in source order (deterministic)",
                 "points": [[xs[used[k]], ys[used[k]]] for k in keep],
+                "domain": {
+                    "x": axis_domain([xs[i] for i in used]),
+                    "y": axis_domain([ys[i] for i in used]),
+                },
             }
         if op == "cluster":
             features = res["features"]
@@ -951,6 +1043,16 @@ class Service:
                     [c["original_units"][x]["mean"], c["original_units"][y]["mean"]]
                     for c in res["clusters"]
                 ],
+                "domain": {
+                    "x": axis_domain(
+                        [cx[o - 1] for o in ordinals],
+                        [c["original_units"][x]["mean"] for c in res["clusters"]],
+                    ),
+                    "y": axis_domain(
+                        [cy[o - 1] for o in ordinals],
+                        [c["original_units"][y]["mean"] for c in res["clusters"]],
+                    ),
+                },
             }
         if op == "inspect":
             return {

@@ -92,7 +92,7 @@ async fn service_call(
             return error_value("invalid_params", "paths cannot be supplied by the interface");
         }
         let grant_kind = match op.as_str() {
-            "probe_csv" | "load_dataset" => Some(GrantKind::Open),
+            "probe_csv" | "load_dataset" | "load_matching_dataset" => Some(GrantKind::Open),
             "export_artifact" => Some(GrantKind::Save),
             "ax01_install" => Some(GrantKind::Dir),
             _ => None,

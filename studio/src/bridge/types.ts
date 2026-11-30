@@ -360,9 +360,81 @@ export interface RecentItem {
 export interface Histogram {
   column: string;
   n_valid: number;
+  /** Absent in payloads from an older service: then the bin edges must not be presented as the data range. */
+  n_missing?: number;
+  /** The actual smallest and largest valid value (null without a finite valid value). Not the bin edges. */
+  min?: number | null;
+  max?: number | null;
+  /** Every valid value is equal: there is no distribution to draw. */
+  constant?: boolean;
+  /** Why bars could not be drawn (no_valid_values, non_finite_values, range_overflow), or null. */
+  unavailable?: string | null;
   edges: number[];
   counts: number[];
   kind: "display_histogram";
+}
+/** Extent and logarithmic-axis eligibility over every represented value (never just the drawn sample). */
+export interface AxisDomain {
+  n: number;
+  min: number | null;
+  max: number | null;
+  n_non_positive: number;
+  log_ok: boolean;
+  reason: "no_values" | "non_finite" | "non_positive_values" | null;
+}
+export interface PlotDomain {
+  x: AxisDomain;
+  y: AxisDomain;
+}
+export interface ClusterMemberRow {
+  ordinal: number;
+  /** Zero-based cluster id; shown as id + 1 like the chart. Null for a row left out of the clustering. */
+  cluster: number | null;
+  label?: string | number | null;
+  features?: Record<string, number | null>;
+}
+export interface ClusterMembers {
+  scope: "members" | "excluded";
+  k: number;
+  n_rows_total: number;
+  n_eligible: number;
+  n_excluded: number;
+  cluster_counts: number[];
+  features: string[];
+  dataset_loaded: boolean;
+  label_column: string | null;
+  columns: { name: string; kind: ColumnKind }[];
+  query: string;
+  cluster: number | null;
+  offset: number;
+  limit: number;
+  total_matching: number;
+  rows: ClusterMemberRow[];
+  label_convention: string;
+}
+export interface EligibilityReason {
+  code: string;
+  column: string | null;
+  n: number;
+}
+export interface EligibilityPreview {
+  operation: OperationName;
+  unit: "rows" | "cells";
+  exact: boolean;
+  n_total: number;
+  n_used?: number;
+  n_excluded?: number;
+  reasons: EligibilityReason[];
+  rule: string;
+  plan_sha256: string;
+  dataset_sha256: string;
+  k?: number;
+  enough_rows?: boolean;
+  per_column?: { column: string; n_missing: number }[];
+  n_groups?: number;
+  n_measure_missing?: number;
+  n_measure_valid?: number;
+  columns?: { column: string; n_valid: number; n_missing: number }[];
 }
 export type PlotData =
   | {
@@ -374,6 +446,7 @@ export type PlotData =
       sampled: boolean;
       sampling: string;
       points: [number, number][];
+      domain: PlotDomain;
     }
   | {
       kind: "cluster_scatter";
@@ -386,6 +459,7 @@ export type PlotData =
       sampling: string;
       points: [number, number, number][];
       centers: [number, number][];
+      domain: PlotDomain;
     }
   | { kind: "histograms"; histograms: Histogram[] };
 

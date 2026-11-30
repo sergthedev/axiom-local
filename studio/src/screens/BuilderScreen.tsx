@@ -1,4 +1,4 @@
-import { ArrowRight, Cpu, Group, Orbit, Pencil, Play, ScanSearch, Search, ShieldCheck, Spline, TriangleAlert, Trash2 } from "lucide-react";
+import { ArrowRight, Group, Orbit, Pencil, Play, ScanSearch, Search, ShieldCheck, Spline, TriangleAlert, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ConfirmationView, DatasetSummary, OperationName, PlanInput, Review } from "../bridge/types";
 import { Badge, Button, Card, EmptyState, Field, Hash, KeyValue, Kbd, Segmented, Tooltip } from "../components/ui";
@@ -6,7 +6,11 @@ import { SubBrand } from "../components/SubBrand";
 import { formatInteger, modKey } from "../lib/format";
 import { maybeTranslate } from "../i18n";
 import { useStudio, type Mode } from "../state/studio";
-import { Ax01Ask, useAx01Label } from "./Ax01";
+import { Ax01Ask } from "./Ax01";
+import { Ax01StatusPill, useAx01Activity } from "../components/Ax01Status";
+import { EligibilityPreview } from "../components/EligibilityPreview";
+import { ColumnChips, insertName } from "../components/ColumnChips";
+import { preferAnalytic } from "../lib/display";
 
 const OPS: OperationName[] = ["inspect", "relate", "compare", "cluster"];
 const OP_ICON: Record<OperationName, ReactNode> = {
@@ -33,7 +37,8 @@ interface FormState {
 }
 
 function blankForm(ds: DatasetSummary): FormState {
-  const numeric = ds.columns.filter((c) => c.kind === "numeric");
+  // Measures first: a year column is usually an index, so it is offered last (it can still be chosen).
+  const numeric = preferAnalytic(ds.columns.filter((c) => c.kind === "numeric"));
   const text = ds.columns.filter((c) => c.kind === "text");
   // A sensible default grouping: the text column with the fewest distinct values (at least two).
   const grouping = [...text].filter((c) => (c.n_distinct ?? 0) >= 2).sort((a, b) => (a.n_distinct ?? 0) - (b.n_distinct ?? 0))[0] ?? text[0];
@@ -94,7 +99,7 @@ export function BuilderScreen() {
 
 function Builder({ dataset }: { dataset: DatasetSummary }) {
   const { state, t, propose, proposeRules, proposeAx01, discardPlan, editPlan, runPlan, consumePrefill } = useStudio();
-  const ax = useAx01Label();
+  const ax = useAx01Activity();
   const lang = state.settings.language;
   void lang;
   const [mode, setMode] = useState<Mode>(state.prefill ? "manual" : (state.review?.mode ?? "manual"));
@@ -105,6 +110,10 @@ function Builder({ dataset }: { dataset: DatasetSummary }) {
   }, [state.prefill, consumePrefill]);
   const [request, setRequest] = useState("");
   const review = state.review;
+  // An example built from this dataset's own columns, never from names it does not have.
+  const examplePair = preferAnalytic(dataset.columns.filter((c) => c.kind === "numeric"));
+  const placeholder = examplePair.length >= 2 ? t("rules.placeholderData", { a: examplePair[0]!.name, b: examplePair[1]!.name }) : t("rules.placeholder");
+  const chips = <ColumnChips columns={dataset.columns} disabled={state.reviewing} onInsert={(name) => setRequest((r) => insertName(r, name))} />;
   const showPreview = !!review && !review.editing && review.review.status === "awaiting_confirmation";
   const numeric = dataset.columns.filter((c) => c.kind === "numeric");
   const text = dataset.columns.filter((c) => c.kind === "text");
@@ -150,9 +159,7 @@ function Builder({ dataset }: { dataset: DatasetSummary }) {
           <h1>{t("builder.title")}</h1>
         </div>
         <div className="row-gap">
-          <Badge tone={ax.tone} icon={<Cpu size={12} aria-hidden />}>
-            {t("mode.ax01")} · {ax.label}
-          </Badge>
+          <Ax01StatusPill prefix={t("mode.ax01")} />
         <Segmented
           label={t("builder.mode")}
           value={mode}
@@ -160,7 +167,7 @@ function Builder({ dataset }: { dataset: DatasetSummary }) {
           options={[
             { value: "manual", label: t("mode.manual") },
             { value: "rules", label: t("mode.rules") },
-            { value: "ax01", label: t("mode.ax01"), hint: t("mode.ax01.desc") },
+            { value: "ax01", label: t("mode.ax01"), hint: ax.state === "ready" || ax.working ? t("mode.ax01.descReady") : t("mode.ax01.desc") },
           ]}
         />
         </div>
@@ -255,8 +262,9 @@ function Builder({ dataset }: { dataset: DatasetSummary }) {
             <Card title={t("rules.title")}>
               <p className="muted pad-bottom">{t("rules.lede")}</p>
               <Field label={t("ax01.input")}>
-                <textarea className="input textarea" rows={3} value={request} maxLength={2000} placeholder={t("rules.placeholder")} onChange={(e) => setRequest(e.target.value)} />
+                <textarea className="input textarea" rows={3} value={request} maxLength={2000} placeholder={placeholder} onChange={(e) => setRequest(e.target.value)} />
               </Field>
+              {chips}
               <div className="action-row">
                 <span className="grow" />
                 <Button variant="primary" busy={state.reviewing} disabled={!request.trim() || state.running} onClick={() => void proposeRules(request)}>
@@ -280,7 +288,7 @@ function Builder({ dataset }: { dataset: DatasetSummary }) {
 
           {mode === "ax01" && (
             <Card title={t("ax01.title")}>
-              <Ax01Ask request={request} onRequest={setRequest} onAsk={() => void proposeAx01(request)} />
+              <Ax01Ask request={request} onRequest={setRequest} onAsk={() => void proposeAx01(request)} placeholder={placeholder} chips={chips} />
               {review?.mode === "ax01" && review.review.router_input && (
                 <details className="advanced pad-top">
                   <summary>{t("ax01.saw")}</summary>
@@ -426,7 +434,7 @@ function PlanPreview({ view, dataset, running, onRun, onEdit, onDiscard }: { vie
           ...(params.length
             ? ([[t("preview.parameters"), <ul key="p" className="plan-params">{params.map(([k, v]) => <li key={k}><span className="faint">{k}</span> <span className="mono">{String(v)}</span></li>)}</ul>]] as [React.ReactNode, React.ReactNode][])
             : []),
-          [t("preview.missing"), <span key="m">{view.missing_values}</span>],
+          [t("preview.missing"), <div key="m"><span>{view.missing_values}</span><EligibilityPreview view={view} datasetId={dataset.dataset_id} /></div>],
           [t("preview.dataset"), <span key="d" className="selectable">{dataset.name} · {t("preview.dataset.rows", { n: formatInteger(dataset.n_rows, lang) })} · <Hash value={view.dataset_raw_sha256} label={t("dataset.rawHash")} /></span>],
           [t("preview.planDigest"), <Hash key="h" value={view.plan_sha256} label={t("preview.planDigest")} />],
           [t("preview.policy"), <span key="pol" className="mono faint small">{view.policy_version} · {view.guard_policy_version}</span>],
@@ -441,6 +449,8 @@ function ReviewIssue({ review }: { review: Review }) {
   const { t, state } = useStudio();
   const lang = state.settings.language;
   const key = review.code ? maybeTranslate(lang, `err.${review.code}`) : null;
+  // CLARIFY and REJECT carry a reason from a fixed vocabulary (axiom_router.contract): say it in plain words.
+  const reasonText = review.reason ? maybeTranslate(lang, `reason.${review.reason}`) : null;
   const model = state.review?.mode === "ax01";
   const title = model
     ? review.status === "clarify"
@@ -455,12 +465,12 @@ function ReviewIssue({ review }: { review: Review }) {
         : t("preview.refused");
   return (
     <Card title={title} className="issue-card">
-      <p className="inline-alert" role="alert"><TriangleAlert size={14} aria-hidden /> <span>{key ?? review.reason ?? review.code ?? review.status}</span></p>
+      <p className="inline-alert" role="alert"><TriangleAlert size={14} aria-hidden /> <span>{reasonText ?? key ?? review.reason ?? review.code ?? review.status}</span></p>
       <KeyValue
         rows={[
-          ["status", <span key="s" className="mono">{review.status}</span>],
-          ...(review.code ? ([["code", <span key="c" className="mono">{review.code}</span>]] as [React.ReactNode, React.ReactNode][]) : []),
-          ...(review.reason ? ([[t("rules.reason"), <span key="r" className="mono">{review.reason}</span>]] as [React.ReactNode, React.ReactNode][]) : []),
+          [t("review.status"), <span key="s" className="mono">{review.status}</span>],
+          ...(review.code ? ([[t("review.code"), <span key="c" className="mono">{review.code}</span>]] as [React.ReactNode, React.ReactNode][]) : []),
+          ...(review.reason ? ([[t("review.reasonCode"), <span key="r" className="mono">{review.reason}</span>]] as [React.ReactNode, React.ReactNode][]) : []),
         ]}
       />
       <p className="faint small pad-top">{model ? t("ax01.review.nothingRun") : t("preview.discarded")}</p>

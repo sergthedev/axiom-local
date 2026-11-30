@@ -114,11 +114,15 @@ describe("Insights on the Results screen", () => {
     await waitFor(() => expect(ask).toBeEnabled());
     fireEvent.click(ask);
     const cancel = await screen.findByRole("button", { name: "Cancel" });
-    expect(screen.getByText(/AX-01 is selecting/)).toBeInTheDocument();
+    // the shared AX-01 status says what is running (here and in the status bar), not "Ready"
+    expect(screen.getAllByText(/Working · selecting insights/).length).toBeGreaterThanOrEqual(2);
     fireEvent.click(cancel);
     expect(bridge.count("insight_cancel")).toBe(1);
     await act(async () => release(ok(reply(doc({ fallback: "cancelled", notices: ["Cancelled."] }), "cancelled"))));
     expect(await screen.findByText("Cancelled.")).toBeInTheDocument();
+    // the outcome is told where the button was pressed, with a measured time, and the status returns to Ready
+    expect(screen.getByText(/^Cancelled after \d+\.\d s\. The deterministic summary is shown\.$/)).toBeInTheDocument();
+    expect(screen.queryByText(/Working · selecting insights/)).toBeNull();
     expect(screen.getAllByText("Deterministic summary").length).toBeGreaterThan(0);
   });
 

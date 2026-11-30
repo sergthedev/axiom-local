@@ -1,6 +1,7 @@
 import { Check, Copy, Info, TriangleAlert, X, CircleCheck, CircleX, CircleDashed, CircleMinus } from "lucide-react";
 import {
   cloneElement,
+  useEffect,
   useId,
   useRef,
   useState,
@@ -240,6 +241,11 @@ export function EmptyState({ icon, title, hint, action }: { icon: ReactNode; tit
 
 export function NoticeStack() {
   const { state, dismissNotice, describeFailure, t } = useStudio();
+  // Information notices clear themselves; a refusal stays until the person dismisses it.
+  useEffect(() => {
+    const timers = state.notices.filter((n) => n.tone === "info").map((n) => window.setTimeout(() => dismissNotice(n.id), 8000));
+    return () => timers.forEach((id) => window.clearTimeout(id));
+  }, [state.notices, dismissNotice]);
   return (
     <div className="notices" role="region" aria-label={t("err.title")} aria-live="polite">
       {state.notices.map((n) => (
