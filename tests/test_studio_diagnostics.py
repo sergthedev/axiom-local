@@ -867,3 +867,233 @@ def test_worker_and_pack_errors_with_unexpected_codes_degrade_to_unspecified() -
     exc = WorkerError("some_future_code", "x")
     d = dg.planner_diagnostic("router_error", code=exc.code, route="model")
     assert d["code"] == "unspecified" and d["message"]["en"] and d["message"]["tr"]
+
+
+# =========================================================================== E. review revision (Issue #31, PR #37)
+
+
+def test_the_provider_state_vocabulary_matches_the_provider() -> None:
+    from axiom_studio.ax01.provider import STATES
+
+    assert set(dg._PROVIDER_STATES) == set(STATES)  # noqa: SLF001
+    for state in set(STATES) - {"ready", "busy"}:  # every state in which the model cannot be asked
+        assert state in dg.INSIGHT_CODES["model_unavailable"], state
+    assert {"insight_unsupported", "invalid_purpose"} <= dg.INSIGHT_CODES["model_unavailable"]
+    assert "busy" in dg.INSIGHT_CODES["model_busy"]
+    for state in ("installing", "verifying", "unloading"):  # the states the first version omitted
+        assert dg.insight_diagnostic("model_unavailable", code=state, route=None)["code"] == state
+    assert (
+        dg.insight_diagnostic("model_unavailable", code="rebooting", route=None)["code"]
+        == "unspecified"
+    )
+
+
+def test_unavailable_wording_is_neutral_and_never_says_not_loaded_unless_that_is_the_state() -> (
+    None
+):
+    generic = dg.insight_diagnostic("model_unavailable", code=None, route=None)["message"]
+    assert "not loaded" not in generic["en"].lower() and "yüklü değil" not in generic["tr"].lower()
+    for state in sorted(set(dg._PROVIDER_STATES) - {"ready", "busy"}):  # noqa: SLF001
+        message = dg.insight_diagnostic("model_unavailable", code=state, route=None)["message"]
+        assert message["en"] != generic["en"] and message["tr"] != generic["tr"], (
+            state
+        )  # specific, not generic
+        assert message["en"].strip() and message["tr"].strip()
+        if state != "installed":
+            assert "not loaded" not in message["en"].lower(), state
+            assert "yüklü değil" not in message["tr"].lower(), state
+    unsupported = dg.insight_diagnostic(
+        "model_unavailable", code="insight_unsupported", route="model"
+    )["message"]
+    assert "Insights" in unsupported["en"] and "not loaded" not in unsupported["en"].lower()
+    assert "İçgörü" in unsupported["tr"] and "yüklü değil" not in unsupported["tr"].lower()
+    for outcome in dg.INSIGHT_CODES:
+        for code in [None, *sorted(dg.INSIGHT_CODES[outcome])]:
+            text = dg.insight_diagnostic(outcome, code=code, route=None)["message"]
+            if (
+                outcome != "ok"
+            ):  # a diagnostic never claims inference or an executed analysis on a failure
+                assert (
+                    "selected and ordered" not in text["en"] and "seçip sıraladı" not in text["tr"]
+                )
+
+
+@posix_only
+@pytest.mark.parametrize(
+    "state",
+    [
+        "unsupported",
+        "not_installed",
+        "installed",
+        "installing",
+        "verifying",
+        "loading",
+        "unloading",
+        "error",
+    ],
+)
+def test_every_provider_state_that_blocks_a_request_is_reported_truthfully(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, state: str
+) -> None:
+    svc = make_service(tmp_path)
+    try:
+        aid = analysed(svc)
+        monkeypatch.setattr(type(svc.ax01), "state", property(lambda _self: state))
+        before = ask(svc, aid, "insight_get")["insight"]
+        out = ask(svc, aid)
+        d = out["diagnostic"]
+        assert out["status"] == "fallback" and out["insight"]["source"] == "deterministic"
+        assert (
+            out["insight"]["fallback"] == "model_unavailable"
+        )  # the existing fields are unchanged
+        assert (d["outcome"], d["code"], d["route"], d["pack"]) == (
+            "model_unavailable",
+            state,
+            None,
+            None,
+        )
+        assert (
+            d["message"]["en"]
+            == dg.insight_diagnostic("model_unavailable", code=state, route=None)["message"]["en"]
+        )
+        skip = ("fallback", "notices", "identity")
+        assert {k: v for k, v in out["insight"].items() if k not in skip} == {
+            k: v for k, v in before.items() if k not in skip
+        }
+        assert svc.ax01.requests_made == 0  # the worker was never asked
+    finally:
+        svc.close()
+
+
+@posix_only
+def test_a_loaded_pack_without_the_insights_contract_is_not_reported_as_not_loaded(
+    tmp_path: Path,
+) -> None:
+    reg, pack = make_registry_and_pack(tmp_path)
+    reg["packs"][0].pop("insight")  # this pack has no Insights contract
+    provider = Ax01Provider(
+        tmp_path / "data", registry=reg, client_factory=fake_factory("ok"), sampler=no_sample,
+        platform_ok=lambda: True, monitor_interval=0.05,
+    )  # fmt: skip
+    provider.install(pack)
+    svc = Service(data_dir=tmp_path / "data", ax01=provider)
+    try:
+        aid = analysed(svc)
+        svc.dispatch("ax01_load", {})
+        assert svc.ax01.state == "ready"
+        out = ask(svc, aid)
+        d = out["diagnostic"]
+        assert out["status"] == "fallback" and out["insight"]["fallback"] == "model_unavailable"
+        assert out["error"] == "insight_unsupported"  # the existing field is unchanged
+        assert (d["outcome"], d["code"]) == ("model_unavailable", "insight_unsupported")
+        assert d["pack"] == {"pack_id": "ax01-test-pack", "pack_version": "0.0.1"}
+        assert "Insights" in d["message"]["en"] and "not loaded" not in d["message"]["en"].lower()
+        assert "yüklü değil" not in d["message"]["tr"].lower()
+        assert (
+            svc.ax01.state == "ready" and svc.ax01.requests_made == 0
+        )  # nothing was sent to the worker
+        assert svc.dispatch("ax01_status", {})["state"] == "ready"
+    finally:
+        svc.close()
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "ax01-test-pack\n",
+        "ax01-test-pack \n",
+        " ax01-test-pack",
+        "ax01 test",
+        "ax01/test",
+        "ax01\ttest",
+        "-ax01",
+        "",
+        "a" * 65,
+        "ax01-pakı",  # a non-ASCII letter
+        "１２",  # full-width digits
+        "ax01\x00",
+    ],
+)
+def test_pack_identifiers_must_match_completely_and_never_pass_with_trailing_text(bad: str) -> None:
+    assert (
+        dg.planner_diagnostic(
+            "cancelled", route="model", pack={"pack_id": bad, "pack_version": "0.0.1"}
+        )["pack"]
+        is None
+    )
+    assert (
+        dg.planner_diagnostic(
+            "cancelled", route="model", pack={"pack_id": "ax01-test-pack", "pack_version": bad}
+        )["pack"]
+        is None
+    )
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        RULES_VERSION + "\n",
+        " " + RULES_VERSION,
+        RULES_VERSION + " ",
+        "axiom rules/0.1",
+        "axiom.rules\\0.1",
+        "",
+        "x" * 65,
+        "axiom.rules/0.1;",
+        "axiom.rules/0.١",
+    ],
+)
+def test_the_rules_version_must_match_completely(bad: str) -> None:
+    d = dg.planner_diagnostic(
+        "clarify", reason="missing_cluster_count", route="rules", route_version=bad
+    )
+    assert d["route_version"] is None and d["route"] == "rules"
+
+
+def test_valid_registry_identifiers_and_the_current_rules_version_still_pass() -> None:
+    registry = json.loads(
+        (SRC / "axiom_studio" / "ax01" / "registry.json").read_text(encoding="utf-8")
+    )
+    assert registry["packs"]
+    for entry in registry["packs"]:
+        pack = {"pack_id": entry["pack_id"], "pack_version": entry["pack_version"]}
+        assert dg.planner_diagnostic("cancelled", route="model", pack=pack)["pack"] == pack
+    for pack_id, version in (
+        ("ax01-test-pack", "0.0.1"),
+        ("A", "1"),
+        ("a.b_c-d", "10.20.30"),
+        ("a" * 64, "9" * 64),
+    ):
+        pack = {"pack_id": pack_id, "pack_version": version}
+        assert dg.planner_diagnostic("cancelled", route="model", pack=pack)["pack"] == pack
+    d = dg.planner_diagnostic(
+        "clarify", reason="missing_cluster_count", route="rules", route_version=RULES_VERSION
+    )
+    assert d["route_version"] == RULES_VERSION
+
+
+def test_the_ticket_status_text_matches_the_open_tickets() -> None:
+    path = ROOT / "docs" / "research" / "intelligence-001" / "TICKETS_AND_DEPENDENCIES.md"
+    text = path.read_text(encoding="utf-8")
+    head = text.split("## 1. Priority and dependency table")[0]
+    assert head.startswith("# INT-001A proposed tickets")
+    assert (
+        "Historical status" in head and "Current status" in head
+    )  # proposal text kept apart from status
+    for needle in (
+        "Issue #32",
+        "Issue #33",
+        "Issue #34",
+        "Issue #35",
+        "start gate",
+        "not separately authorized",
+    ):
+        assert needle in head, needle
+    assert (
+        "T5 | none | **not separately authorized**" in head
+        and "T7 | none | **not separately authorized**" in head
+    )
+    assert "T2 to T7 are *not* open" not in text and "Status: **proposal. No ticket" not in text
+    assert "No work on any of them has started" in (
+        ROOT / "docs" / "evidence" / "int-001b" / "GOVERNANCE_STATUS.md"
+    ).read_text(encoding="utf-8")

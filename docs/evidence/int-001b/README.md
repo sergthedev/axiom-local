@@ -65,7 +65,7 @@ edit made early).
 
 ### Tests (FAKE worker and synthetic fixtures only; contract tests, not evaluation)
 
-`tests/test_studio_diagnostics.py` (46 tests):
+`tests/test_studio_diagnostics.py` (80 tests, 46 in the first head and 34 added in the review revision below):
 
 - allow-list and message coverage, and drift guards against the source of every raising module;
 - planner: each of `invalid_json` (three codes), `invalid_candidate`, `semantic_invalid` (unknown column, wrong column
@@ -87,7 +87,7 @@ exists; older replies unchanged; Insights specific reason; Insights unchanged wi
 | Check | Result |
 |---|---|
 | Baseline on the PR #29 head before any change | `pytest`: 961 passed, 4 skipped; vitest 144 passed |
-| `uv run pytest` after T1 | **1012 passed, 4 skipped** (4 skipped are the macOS installer tests); +51 tests: 46 diagnostics, 5 governance |
+| `uv run pytest` after T1 (revised) | **1046 passed, 4 skipped** (4 skipped are the macOS installer tests); +85 tests: 80 diagnostics, 5 governance (the first head had 1012) |
 | `uv run ruff check .` and `ruff format --check .` | clean |
 | `npm test` (vitest) | **149 passed** (+5) |
 | `npx tsc --noEmit`, `npx eslint .` | clean |
@@ -120,4 +120,22 @@ exists; older replies unchanged; Insights specific reason; Insights unchanged wi
 No model load, generation or inference; no training; no benchmark, including timing; no validation, held-out or sealed
 file opened; no human data collection; no model download; no network in the runtime; no installation; no merge, rebase,
 force-push or cherry-pick; no change to any frozen experiment branch (PR #11, #13, #15, #16), to PR #26, #29 or #36, to
-user data, or to the installed application. T2, T3, T4 and T6 were not started.
+user data, or to the installed application. T2, T3, T4 and T6 (Issues #32 to #35, approved in principle, blocked at their start gates) were not started.
+
+## Review revision (Technical Lead, PR #37 comment 7289918997; head `c64f44d` revised)
+
+Four narrow corrections, tests written first. No provider, Guard, model or runtime behaviour changed; fallback status,
+route and the original reply fields are as before.
+
+| # | Correction | Before (tests first, on `c64f44d`) | After |
+|---|---|---|---|
+| 1 | `model_unavailable` wording: the outcome sentence no longer says "not loaded"; each known sub-code has its own static EN/TR sentence (`unsupported`, `not_installed`, `installed`, `installing`, `verifying`, `loading`, `unloading`, `error`, `insight_unsupported`, `invalid_purpose`); `model_busy` wording made neutral with specific sentences for `busy` and `insight_in_progress`. No sentence claims inference or an executed analysis; "selected and ordered" appears only for `ok` | a loaded pack without the Insights contract was reported as "AX-01 is not loaded" | specific sentence ("has no Insights capability, so it was not asked"); route and pack as before; the worker is not asked (`requests_made == 0`) |
+| 2 | `_PROVIDER_STATES` reconciled with `provider.STATES`: `installing`, `verifying`, `unloading` were missing and became `unspecified`; `model_unavailable` now allows every state in which the model cannot be asked (all but `ready` and `busy`) plus `insight_unsupported` and `invalid_purpose`; unknown values still become `unspecified`; a drift test compares the vocabulary with the provider | the three states reported as `unspecified` | reported by name; drift test added |
+| 3 | `re.match` replaced by `fullmatch` for pack id, pack version and the rules version (the patterns lost their anchors). The old patterns accepted a trailing newline (`"ax01-test-pack\n"` and `"axiom.rules/0.1\n"` passed) | those two inputs passed the check | rejected; tests for trailing newline and spaces, tabs, `/` and `\\` separators, a leading `-`, empty, 65 characters, non-ASCII letters and digits, a NUL; every id and version in `registry.json`, the test pack and the current `RULES_VERSION` still pass |
+| 4 | `TICKETS_AND_DEPENDENCIES.md`: the historical status ("no ticket is open") kept as the record of the proposal and separated from a current-status table: T2 #32, T3 #33, T4 #34, T6 #35 are open, approved in principle and blocked at their start gates; T5 and T7 not separately authorized; dependency order unchanged. `GOVERNANCE_STATUS.md` and the development log say the same | text said T2 to T7 were not open | corrected; a test keeps the text and the status table in step |
+
+Before the fixes, 9 of the 34 new tests failed (3 provider states, the loaded-pack case, the wording test, the pack
+and rules newline cases, the provider vocabulary drift test, the ticket text); after, all 80 pass. Local checks on the
+revised tree: `uv run pytest` **1046 passed, 4 skipped**; `ruff check` and `ruff format --check` clean; vitest **149
+passed**; `tsc` and `eslint` clean. The frontend was not changed in the revision (it renders the service's sentence).
+The exact head and the macOS and Windows Core and Studio CI results are reported on the pull request.

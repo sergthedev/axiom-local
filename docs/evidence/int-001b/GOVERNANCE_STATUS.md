@@ -24,8 +24,10 @@ uninstalled. It makes **no claim that all earlier ADRs are ratified**: only ADR 
 
 ## Gates that remain closed
 
-- T2 (deterministic understanding layer), T3 (output mask), T4 (correlation matrix and the `scipy` pin), T5, T6 and T7
-  are **not open**. The reviews of T0 (draft PR #36, independent fix) and of T1 precede T2 and T3.
+- T2 (Issue #32), T3 (#33), T4 (#34) and T6 (#35) are open and approved **in principle only**; each is blocked until its
+  own technical start gate (T2 on the accepted T1 head, T3 on a reviewed T2, T4 and T6 on the T0 and T1 reviews and the
+  governance acceptance). **No work on any of them has started.** T5 and T7 are not separately authorized. The reviews of T0
+  (draft PR #36, independent fix) and of T1 precede T2 and T3.
 - Installation of any build, composition of T0 with the research and T1 branches, and any merge each need their own
   reviewed approval.
 - Model load, generation, training, benchmark or timing run, validation, held-out or sealed access, human data

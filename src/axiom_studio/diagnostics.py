@@ -65,9 +65,20 @@ _WORKER_CODES = frozenset(
     }
 )
 _TIMEOUT_CODES = frozenset({"timeout", "worker_timeout"})
-#: Provider states an Insights request can find the model in before it asks anything.
+#: ``axiom_studio.ax01.provider.STATES``, repeated here so the closed list stays visible; a test keeps them equal.
 _PROVIDER_STATES = frozenset(
-    {"unsupported", "not_installed", "installed", "loading", "ready", "busy", "error"}
+    {
+        "unsupported",
+        "not_installed",
+        "installed",
+        "installing",
+        "verifying",
+        "loading",
+        "ready",
+        "busy",
+        "unloading",
+        "error",
+    }
 )
 
 #: Planner outcomes (``ReviewStatus`` values plus the service-level ``cancelled``) and their sub-codes.
@@ -120,8 +131,10 @@ PLANNER_CODES: dict[str, frozenset[str]] = {
 INSIGHT_CODES: dict[str, frozenset[str]] = {
     "ok": frozenset(),
     "model_busy": frozenset({"not_ready", "busy", "insight_in_progress"}),
+    # Every provider state in which the model cannot be asked (``ready`` and ``busy`` can), plus the two provider
+    # refusals that happen before anything is sent to the worker.
     "model_unavailable": frozenset(
-        {"not_ready", "insight_unsupported", "invalid_purpose"} | (_PROVIDER_STATES - {"ready"})
+        {"insight_unsupported", "invalid_purpose"} | (_PROVIDER_STATES - {"ready", "busy"})
     ),
     "timeout": _TIMEOUT_CODES,
     "model_error": _WORKER_CODES | {"output_too_large", "invalid_reply"},
@@ -192,12 +205,12 @@ _OUTCOME_MESSAGES: dict[tuple[str, str], _Msg] = {
         "AX-01 yalnızca sunulan öğeleri seçip sıraladı; her cümle ve sayı yine deterministik motordan gelir.",
     ),
     ("insight", "model_busy"): (
-        "AX-01 is busy with another request. The deterministic interpretation is shown.",
-        "AX-01 başka bir istekle meşgul. Deterministik yorum gösteriliyor.",
+        "AX-01 could not take this request right now (it is busy or changing state). The deterministic interpretation is shown.",
+        "AX-01 şu anda bu isteği alamadı (meşgul ya da durum değiştiriyor). Deterministik yorum gösteriliyor.",
     ),
     ("insight", "model_unavailable"): (
-        "AX-01 is not loaded. The deterministic interpretation is shown.",
-        "AX-01 yüklü değil. Deterministik yorum gösteriliyor.",
+        "AX-01 could not be asked for this request. The deterministic interpretation is shown.",
+        "AX-01'e bu istek için sorulamadı. Deterministik yorum gösteriliyor.",
     ),
     ("insight", "timeout"): (
         "AX-01 did not answer in time. The deterministic interpretation is shown.",
@@ -243,6 +256,54 @@ _CODE_MESSAGES: dict[tuple[str, str, str], _Msg] = {
         "The dataset changed while AX-01 was working, so its answer was discarded.",
         "AX-01 çalışırken veri kümesi değişti; bu yüzden yanıtı atıldı.",
     ),
+    ("insight", "model_busy", "busy"): (
+        "AX-01 is busy with another request. The deterministic interpretation is shown.",
+        "AX-01 başka bir istekle meşgul. Deterministik yorum gösteriliyor.",
+    ),
+    ("insight", "model_busy", "insight_in_progress"): (
+        "Another Insights request is already running. The deterministic interpretation is shown.",
+        "Başka bir İçgörü isteği zaten çalışıyor. Deterministik yorum gösteriliyor.",
+    ),
+    ("insight", "model_unavailable", "unsupported"): (
+        "AX-01 is not supported on this computer (it needs macOS on Apple Silicon). The deterministic interpretation is shown.",
+        "AX-01 bu bilgisayarda desteklenmiyor (Apple Silicon üzerinde macOS gerekir). Deterministik yorum gösteriliyor.",
+    ),
+    ("insight", "model_unavailable", "not_installed"): (
+        "No AX-01 model pack is installed. The deterministic interpretation is shown.",
+        "Kurulu bir AX-01 model paketi yok. Deterministik yorum gösteriliyor.",
+    ),
+    ("insight", "model_unavailable", "installed"): (
+        "AX-01 is installed but not loaded. The deterministic interpretation is shown.",
+        "AX-01 kurulu ancak yüklü değil. Deterministik yorum gösteriliyor.",
+    ),
+    ("insight", "model_unavailable", "installing"): (
+        "An AX-01 pack is being installed, so AX-01 was not asked. The deterministic interpretation is shown.",
+        "Bir AX-01 paketi kuruluyor; bu yüzden AX-01'e sorulmadı. Deterministik yorum gösteriliyor.",
+    ),
+    ("insight", "model_unavailable", "verifying"): (
+        "An AX-01 pack is being verified, so AX-01 was not asked. The deterministic interpretation is shown.",
+        "Bir AX-01 paketi doğrulanıyor; bu yüzden AX-01'e sorulmadı. Deterministik yorum gösteriliyor.",
+    ),
+    ("insight", "model_unavailable", "loading"): (
+        "AX-01 is still loading, so it was not asked. The deterministic interpretation is shown.",
+        "AX-01 hâlâ yükleniyor; bu yüzden ona sorulmadı. Deterministik yorum gösteriliyor.",
+    ),
+    ("insight", "model_unavailable", "unloading"): (
+        "AX-01 is being unloaded, so it was not asked. The deterministic interpretation is shown.",
+        "AX-01 bellekten kaldırılıyor; bu yüzden ona sorulmadı. Deterministik yorum gösteriliyor.",
+    ),
+    ("insight", "model_unavailable", "error"): (
+        "AX-01 is in an error state, so it was not asked. The deterministic interpretation is shown.",
+        "AX-01 hata durumunda; bu yüzden ona sorulmadı. Deterministik yorum gösteriliyor.",
+    ),
+    ("insight", "model_unavailable", "insight_unsupported"): (
+        "This AX-01 pack has no Insights capability, so it was not asked. The deterministic interpretation is shown.",
+        "Bu AX-01 paketinin İçgörü yeteneği yok; bu yüzden ona sorulmadı. Deterministik yorum gösteriliyor.",
+    ),
+    ("insight", "model_unavailable", "invalid_purpose"): (
+        "AX-01 did not accept this kind of request, so it was not asked. The deterministic interpretation is shown.",
+        "AX-01 bu tür bir isteği kabul etmedi; bu yüzden ona sorulmadı. Deterministik yorum gösteriliyor.",
+    ),
     ("insight", "validation_failed", "invalid_json"): (
         "The AX-01 selection was not valid JSON and was discarded. The deterministic interpretation is shown.",
         "AX-01 seçimi geçerli JSON değildi ve atıldı. Deterministik yorum gösteriliyor.",
@@ -271,8 +332,10 @@ _GENERIC: _Msg = (
     "İstek tamamlanamadı. Hiçbir şey çalıştırılmadı.",
 )
 
-_SAFE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
-_SAFE_VERSION = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,63}$")  # e.g. axiom.rules/0.1
+_SAFE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")  # used with fullmatch only
+_SAFE_VERSION = re.compile(
+    r"[A-Za-z0-9][A-Za-z0-9._/-]{0,63}"
+)  # fullmatch only; e.g. axiom.rules/0.1
 
 
 # --------------------------------------------------------------------------- building the record
@@ -293,8 +356,8 @@ def _clean_pack(pack: Any) -> dict[str, str] | None:
     if (
         isinstance(pack_id, str)
         and isinstance(version, str)
-        and _SAFE_ID.match(pack_id)
-        and _SAFE_ID.match(version)
+        and _SAFE_ID.fullmatch(pack_id)
+        and _SAFE_ID.fullmatch(version)
     ):
         return {"pack_id": pack_id, "pack_version": version}
     return None
@@ -327,7 +390,7 @@ def _build(
         "route": route,
         # The rules version is a constant of the code, not a model fact; a model has a pack instead.
         "route_version": route_version
-        if route == "rules" and _SAFE_VERSION.match(route_version or "")
+        if route == "rules" and _SAFE_VERSION.fullmatch(route_version or "")
         else None,
         "pack": _clean_pack(pack) if route == "model" else None,
         "message": {"en": en, "tr": tr},
