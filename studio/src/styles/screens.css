@@ -288,7 +288,9 @@ details[open] > summary::before { transform: translateY(-2px) rotate(45deg); }
 .members-search svg { color: var(--text-3); }
 .members-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); margin-top: var(--s3); }
 .scale-controls { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--s2) var(--s5); margin-top: var(--s3); }
-.scale-ctl { display: grid; gap: 4px; }
+.scale-ctl { display: grid; gap: 4px; justify-items: start; }
+.scale-ctl .segmented { width: max-content; }
+.members-search input { min-width: 200px; }
 .scale-controls > p { flex-basis: 100%; margin: 0; }
 .saved-notice { justify-content: space-between; align-items: center; flex-wrap: wrap; }
 .plot-unavailable { display: grid; gap: var(--s2); justify-items: start; }

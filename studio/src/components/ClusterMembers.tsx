@@ -6,6 +6,7 @@ import { formatInteger, formatNumber } from "../lib/format";
 import { useStudio } from "../state/studio";
 
 const PAGE = 25;
+const NAME_LIKE = /^(name|province|city|il|sehir|şehir|ad|isim|label|title|country|region|district|ilce|ilçe)$/i;
 type Loaded = { key: string; value: Members | null };
 
 /**
@@ -22,7 +23,8 @@ export function ClusterMembers({ analysis }: { analysis: AnalysisPayload }) {
   const loaded = analysis.dataset_loaded !== null;
   const [scope, setScope] = useState<"members" | "excluded">("members");
   const [cluster, setCluster] = useState<number | null>(null);
-  const [labelColumn, setLabelColumn] = useState<string>(textColumns[0] ?? "");
+  // A suggestion only (the person can change or clear it): a text column that is named like a label, else the first text column.
+  const [labelColumn, setLabelColumn] = useState<string>(textColumns.find((c) => NAME_LIKE.test(c)) ?? textColumns[0] ?? "");
   const [queryInput, setQueryInput] = useState("");
   const [query, setQuery] = useState("");
   const [offset, setOffset] = useState(0);

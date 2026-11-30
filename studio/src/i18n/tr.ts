@@ -656,7 +656,7 @@ export const tr: Dict = {
   "members.cluster": "Küme",
   "members.label": "Satırları şununla tanımla",
   "members.noLabel": "Yalnızca satır numarası",
-  "members.search": "Ad veya satır numarası ara",
+  "members.search": "Ad veya satır ara",
   "members.row": "Satır",
   "members.showing": "{total} satırın {from}–{to} arası",
   "members.counts": "{eligible} satır kümelerde; {excluded} satır, bir özellik eksik olduğu için dışarıda bırakıldı.",

@@ -32,7 +32,7 @@ function extent(values: number[]): [number, number] {
 
 const W = 640;
 const H = 340;
-const M = { l: 58, r: 16, t: 14, b: 40 };
+const M = { l: 58, r: 34, t: 14, b: 40 };
 
 const SHAPES = ["circle", "square", "triangle", "diamond", "cross", "plus", "ring", "star"] as const;
 function Marker({ shape, x, y, r, fill, opacity = 0.8 }: { shape: (typeof SHAPES)[number]; x: number; y: number; r: number; fill: string; opacity?: number }) {

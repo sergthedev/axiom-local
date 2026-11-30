@@ -654,7 +654,7 @@ export const en = {
   "members.cluster": "Cluster",
   "members.label": "Identify rows by",
   "members.noLabel": "Row number only",
-  "members.search": "Search name or row number",
+  "members.search": "Search name or row",
   "members.row": "Row",
   "members.showing": "Rows {from}–{to} of {total}",
   "members.counts": "{eligible} rows are in clusters; {excluded} were left out because a feature was missing.",
