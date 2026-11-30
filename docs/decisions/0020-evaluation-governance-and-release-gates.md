@@ -1,6 +1,6 @@
 # ADR 0020: Independent evaluation governance and release gates
 
-- Status: Proposed (research only; awaiting technical review and owner approval)
+- Status: Accepted for protocol preparation only (Issue #31, INT-001B T1, 2026-11-30). Collection, custody and every threshold remain gated; no model execution is authorized. Originally proposed in INT-001A.
 - Date: 2026-11-30
 - Issue / PR: Issues #27 and #28 (INT-001A); documentation-only draft PR targeting `feat/studio-005-product-excellence`
 - Extends ADR 0011 (benchmark metrics and sealing); touches none of the sealed or held-out files
@@ -63,3 +63,19 @@ human-authored evaluation no change, including a better model, can be shown to h
 ## References
 
 REF-021, REF-031, REF-059 to REF-064, REF-072; ADR 0011, ADR 0012; `docs/research/intelligence-001/DATA_EVAL_PROTOCOL_DRAFT.md`.
+
+## Acceptance record (INT-001B T1, Issue #31)
+
+**Accepted.** The evaluation governance design (independent, human-authored, bilingual items; adjudicated acceptable-outcome
+sets; grouped splits; layered scoring; freeze before tuning; burned and sealed sets; uncertainty reporting; systems
+compared; Insights rubric) as the basis for *preparing* a protocol and its tooling.
+
+**Still gated, owner decisions (D-7):** any collection from people; consent text, licence of authored items,
+compensation, number of authors, custody and deletion; the final value of every threshold in G-A to G-K (all remain
+proposals); the sealed-test custody; and any model execution or comparison of systems S0 to S5. Until those decisions are
+made and recorded, no human data is collected and no evaluation is run. Existing burned and sealed sets (AXBENCH validation,
+the sealed final test, the TR04 held-out 346) are untouched.
+
+Not shipped: no evaluation exists. T1 adds only a ledger template for future authorized runs
+([MODEL_REQUEST_LEDGER_TEMPLATE.md](../evidence/int-001b/MODEL_REQUEST_LEDGER_TEMPLATE.md)); the existing STUDIO-005
+ledger is unchanged.

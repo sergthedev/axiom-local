@@ -1,6 +1,6 @@
 # ADR 0019: Core+ method registry, dependency policy and engine identity
 
-- Status: Proposed (research only; awaiting technical review and owner approval; scope amendments need the owner)
+- Status: Accepted with the approved dependency policy as a bounded design decision (Issue #31, INT-001B T1, 2026-11-30). **Not a build authorization**: no dependency edit and no Core+ code is part of T1. Originally proposed in INT-001A.
 - Date: 2026-11-30
 - Issue / PR: Issues #27 and #28 (INT-001A); documentation-only draft PR targeting `feat/studio-005-product-excellence`
 - Extends ADR 0004, ADR 0005, ADR 0007, ADR 0008; changes none of them
@@ -67,3 +67,38 @@ numerically (ADR 0007, ADR 0008). AGENTS.md lists forecasting and retrieval as o
 
 REF-007, REF-009 to REF-012, REF-016, REF-017, REF-050, REF-065 to REF-078; ADR 0004 to ADR 0008;
 `docs/research/intelligence-001/CORE_PLUS_ROADMAP.md`.
+
+## Acceptance record (INT-001B T1, Issue #31)
+
+**Accepted: the method registry design, oracle layers, explicit plan policies, staged release and the dependency
+policy**, with the following clarifications from the Technical Lead.
+
+1. **Dependency policy (owner-approved).**
+   - `scipy` becomes a **direct, pinned** dependency at the version already locked. Inspection of `uv.lock` on this
+     branch: `scipy` 1.18.1 is locked as a dependency of `scikit-learn` 1.9.1, so the pin adds no new package. The actual
+     edit of `pyproject.toml` and `uv.lock` belongs to ticket **T4** and is **not** made in T1.
+   - `statsmodels` and a high-precision library are **development-only oracles**, added only when a method needs them,
+     never shipped in the application.
+   - `pandas` is not introduced.
+2. **Reconciliation.** `TICKETS_AND_DEPENDENCIES.md` section 2 (T4) said "`scipy` remains transitive in this ticket" while
+   this ADR says "direct pinned". The owner's policy governs: **direct pinned, edited in T4**. The ticket text was
+   amended to say so.
+3. **Engine identity.** The first new file under `src/axiom/` changes the engine code identity. **Correction of a
+   name:** the field the code records is `code.package_files_sha256` (`axiom.environment.package_files_sha256`, a SHA-256
+   over the relative names and bytes of the `axiom` package's `.py` files; ADR 0007); the body of this ADR calls it
+   `engine_sha256`, which exists only in that prose. The change is acknowledged. It must come with: legacy Passports and
+   their historical digests unchanged (no recomputation, no rewrite); accurate replay classification (a changed code
+   identity is an observed environment difference, so an older Passport replays in `cross_environment_numeric` mode under
+   ADR 0008, and is reported by that ADR's categories, never as a byte-identical `exact_match` on the strength of a
+   claim that nothing changed); an explicit release note; and a Passport that contains a new operation failing on an
+   older engine with the existing unknown-operation error. **No Passport v2 now.**
+4. **Authorized Core+ scope.** Only the **correlation matrix** (ticket T4, CORE-PLUS-1a) is explicitly authorized *in
+   principle and under review*; it still needs its own approval and review gates before any code. This is not a broad
+   method rollout. CP2 and later stages, benchmark forecasting and any retrieval beyond lookup stay excluded.
+5. **Static method-card lookup** is allowed as design scope: local, versioned, static files shipped with the application and
+   looked up by method identifier. It excludes retrieval over user text, embeddings, vector search, any network access and
+   any model that writes method content. RAG, advanced retrieval and forecasting remain excluded by the scope lock in
+   `AGENTS.md`.
+6. Bibliographic-only references (REF-065 to REF-074) must be read in full before a method card relies on them.
+
+Not shipped: nothing in this ADR is implemented. The scope lock text is in `AGENTS.md`; no other roadmap item can weaken it.

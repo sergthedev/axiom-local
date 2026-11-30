@@ -1,8 +1,28 @@
 # INT-001A proposed tickets, priorities and dependencies
 
-Status: **proposal. No ticket below is open, approved or started.** Per Issue #27 they are roadmap labels, not
-permissions. Each needs its own approval before any branch or code exists. "Boundary" lists what a ticket may *not* do
-even once approved.
+Historical status (INT-001A, as written on 2026-11-30, kept as the record of the proposal): **proposal. No ticket below
+was open, approved or started.** Per Issue #27 they were roadmap labels, not permissions. Each needed its own approval
+before any branch or code existed. "Boundary" lists what a ticket may *not* do even once approved. The tables and ticket
+text below are that proposal; the current status is the next block.
+
+> **Current status (Issue #31 and its follow-ups; updated in INT-001B T1 revision).**
+>
+> | Ticket | Issue | Current status |
+> |---|---|---|
+> | T0 | draft PR #36 | independent product fix, reviewed separately; not merged, not part of this branch |
+> | T1 | Issue #31, draft PR #37 | implemented as a draft, under technical review; final acceptance pending |
+> | T2 | Issue #32 | open, approved in principle, **blocked** until the T1 exact head is accepted as its base (start gate) |
+> | T3 | Issue #33 | open, approved in principle, **blocked** until T2 is reviewed (start gate) |
+> | T4 | Issue #34 | open, approved in principle (the correlation matrix only), **blocked** until T0 and T1 are reviewed and the governance and scope lock are accepted (start gate) |
+> | T5 | none | **not separately authorized** |
+> | T6 | Issue #35 | open, approved in principle (preparation only, no collection or scoring), **blocked** until T0 and T1 are reviewed and the evaluation-governance preparation is approved (start gate) |
+> | T7 | none | **not separately authorized** |
+>
+> "Approved in principle" is not a start: no T2, T3, T4 or T6 work has begun, and each begins only at its own technical
+> start gate. The dependency order below is unchanged and nothing here expands any authorization. Decisions D-1 to D-3,
+> D-5, D-7 and D-8 to D-11 have a recorded outcome in
+> [GOVERNANCE_STATUS.md](../../evidence/int-001b/GOVERNANCE_STATUS.md); ADRs 0017 to 0020 are accepted as bounded design
+> decisions (not runtime authorizations). Lines that carry an *Amended* note were changed after the proposal.
 
 ## 1. Priority and dependency table
 
@@ -114,7 +134,7 @@ Core+ method (T4), not whether to train a larger model.**
   Passport replays are identical to a direct Core run before and after (R1 pattern); (g) fresh-process replay of a new
   Passport returns `exact_match` on the development machine, and a Windows CI comparison report is recorded; (h) a
   reviewed English and Turkish method card; (i) documentation states the engine-identity change.
-- **Boundary.** No inferential output; no new dependency; `scipy` remains transitive in this ticket; no change to
+- **Boundary.** No inferential output; no new shipped package: `scipy` is made a **direct dependency pinned to the version already locked** in this ticket (*Amended by Issue #31: ADR 0019's direct-pin policy governs; this line previously said "remains transitive"*); `statsmodels` and high-precision oracles are development-only and only if needed; no change to
   existing result bytes; no interface copy that implies causation.
 
 ### T5 to T7 in brief

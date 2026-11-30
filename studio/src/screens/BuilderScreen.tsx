@@ -465,12 +465,14 @@ function ReviewIssue({ review }: { review: Review }) {
         : t("preview.refused");
   return (
     <Card title={title} className="issue-card">
-      <p className="inline-alert" role="alert"><TriangleAlert size={14} aria-hidden /> <span>{reasonText ?? key ?? review.reason ?? review.code ?? review.status}</span></p>
+      <p className="inline-alert" role="alert"><TriangleAlert size={14} aria-hidden /> <span>{reasonText ?? key ?? review.diagnostic?.message[lang] ?? review.reason ?? review.code ?? review.status}</span></p>
       <KeyValue
         rows={[
           [t("review.status"), <span key="s" className="mono">{review.status}</span>],
           ...(review.code ? ([[t("review.code"), <span key="c" className="mono">{review.code}</span>]] as [React.ReactNode, React.ReactNode][]) : []),
           ...(review.reason ? ([[t("review.reasonCode"), <span key="r" className="mono">{review.reason}</span>]] as [React.ReactNode, React.ReactNode][]) : []),
+          ...(review.diagnostic?.route ? ([[t("review.route"), <span key="rt" className="mono">{review.diagnostic.route}{review.diagnostic.pack ? ` · ${review.diagnostic.pack.pack_id} ${review.diagnostic.pack.pack_version}` : ""}</span>]] as [React.ReactNode, React.ReactNode][]) : []),
+          ...(review.diagnostic ? ([[t("review.diagnostic"), <span key="dg" className="mono selectable">{review.diagnostic.id}</span>]] as [React.ReactNode, React.ReactNode][]) : []),
         ]}
       />
       <p className="faint small pad-top">{model ? t("ax01.review.nothingRun") : t("preview.discarded")}</p>

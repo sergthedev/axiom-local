@@ -1,6 +1,6 @@
 # ADR 0017: Staged hybrid architecture for AX-01 and the research assistant
 
-- Status: Proposed (research only; awaiting technical review and owner approval)
+- Status: Accepted as a bounded design decision (Issue #31, INT-001B T1, 2026-11-30). **Not a runtime authorization**; nothing in it is shipped except the diagnostics of S0 (see the acceptance record). Originally proposed in INT-001A.
 - Date: 2026-11-30
 - Issue / PR: Issues #27 and #28 (INT-001A); documentation-only draft PR targeting `feat/studio-005-product-excellence`,
   read-only snapshot at PR #26 head `1a7c3fee820557c1d366225c45f8bb0a2832174d`
@@ -71,3 +71,30 @@ E. Rules v0.1 only. Rejected: measured 26/160 wrong executable proposals and 0/2
 
 REF-033, REF-042 to REF-048, REF-051 to REF-060, REF-063; ADR 0009, ADR 0010, ADR 0011, ADR 0014, ADR 0015;
 `docs/research/intelligence-001/`.
+
+## Acceptance record (INT-001B T1, Issue #31)
+
+Decided by the Technical Lead on Issue #31 (parent #27; research #28, draft PR #29). Recorded here so that the ADR
+states its own status; the text above is unchanged.
+
+**Accepted.** The staged hybrid (cascade, independent verifier, unchanged Guard, high-precision clear gate, provenance
+labels, truthful failure states, staging S0 to S5 with exit gates and rollback, reconciled evidence) as the *design
+basis* for the next implementation tickets.
+
+**Not accepted or authorized by this record.** Any runtime behaviour change. Each stage and ticket needs its own
+approval and review gate (T0 and T1 reviews precede T2 and T3). No model run, training, benchmark, held-out access or
+data collection follows from this acceptance. The accuracy of the installed adapter remains unmeasured.
+
+**Status of each decision item above.** Item 5 (provenance on every preview) and the failure-state half of item 6 are
+partly realised by the S0 diagnostics of INT-001B T1 (`src/axiom_studio/diagnostics.py`): additive, local, closed
+identifiers, route labels, no behaviour change; draft pull request, not merged, not released. Items 1 to 4 and 7 to 9
+are design only. Item 7 (Insights): the deterministic order is recommended until a blind expert comparison exists; the
+runtime selection is unchanged in T1 and the button stays labelled experimental (decision D-8).
+
+**Design policy for relationship questions (decision D-9; not implemented).** A relationship question that names no
+method is answered with a clarification that carries one concise sentence for each method: Pearson describes linear
+association between the values; Spearman describes monotonic association between ranks (ADR 0004). The person chooses.
+T1 does not change the live routes, the Rules baseline, the candidate contract or the existing
+`missing_correlation_method` reason; any change to a live route needs its own ticket and evaluation.
+
+See [GOVERNANCE_STATUS.md](../evidence/int-001b/GOVERNANCE_STATUS.md) for proposed, accepted and shipped side by side.

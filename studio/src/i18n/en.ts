@@ -579,6 +579,8 @@ export const en = {
   "review.status": "Answer",
   "review.code": "Code",
   "review.reasonCode": "Reason code",
+  "review.route": "Route",
+  "review.diagnostic": "Diagnostic",
   "reason.missing_operation": "Say what to do: inspect columns, relate two numeric columns, compare a measure across groups, or cluster rows.",
   "reason.multiple_operations": "The request asks for more than one analysis. Ask for one at a time.",
   "reason.missing_column": "Name the columns to use exactly as they appear in the dataset. The column chips below the request insert them.",

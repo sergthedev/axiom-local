@@ -43,6 +43,9 @@ select = ["E", "F", "I", "B", "UP"]
 "src/axiom_studio/ax01/*.py" = ["E501"]
 # Bilingual prose templates and the Insights tests (long sentences are data, not logic).
 "src/axiom_studio/insights/*.py" = ["E501"]
+# Bilingual one-line reasons of the failure diagnostics (data, not logic).
+"src/axiom_studio/diagnostics.py" = ["E501"]
 "tests/test_insights*.py" = ["E501"]
+"tests/test_studio_diagnostics.py" = ["E501"]
 "studio/scripts/*.py" = ["E501"]
 "studio/intro-source/*.py" = ["E501"]

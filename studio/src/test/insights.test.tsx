@@ -102,6 +102,36 @@ describe("Insights on the Results screen", () => {
     expect(bridge.count("insight_generate")).toBe(0);
   });
 
+  it("tells which validation rule rejected the model's selection, with the code, in the app language", async () => {
+    const diagnostic = {
+      version: "axiom.diagnostic/1", kind: "insight" as const, id: "insight.validation_failed.unknown_id", outcome: "validation_failed", code: "unknown_id",
+      route: "model" as const, route_version: null, pack: { pack_id: "p", pack_version: "1" },
+      message: { en: "DIAG-EN selection named an item that was not offered.", tr: "DIAG-TR sunulmayan öğe." },
+    };
+    const bridge = scriptedBridge()
+      .on("ax01_status", () => ok(ax01Status("ready")))
+      .on("insight_get", () => ok(reply(doc())))
+      .on("insight_generate", () => ok({ ...reply(doc({ fallback: "validation_failed" }), "fallback"), error: "unknown_id", diagnostic }));
+    await openResults(bridge);
+    const ask = await screen.findByRole("button", { name: /Refine with AX-01/ });
+    await waitFor(() => expect(ask).toBeEnabled());
+    fireEvent.click(ask);
+    expect(await screen.findByText(/DIAG-EN selection named an item that was not offered\. \(\d+\.\d s\)/)).toBeInTheDocument();
+    expect(screen.getByText("insight.validation_failed.unknown_id")).toBeInTheDocument();
+  });
+
+  it("without a diagnostic the existing translated outcome line is used unchanged", async () => {
+    const bridge = scriptedBridge()
+      .on("ax01_status", () => ok(ax01Status("ready")))
+      .on("insight_get", () => ok(reply(doc())))
+      .on("insight_generate", () => ok(reply(doc({ fallback: "timeout" }), "fallback")));
+    await openResults(bridge);
+    const ask = await screen.findByRole("button", { name: /Refine with AX-01/ });
+    await waitFor(() => expect(ask).toBeEnabled());
+    fireEvent.click(ask);
+    expect(await screen.findByText(/AX-01 did not answer in time, so the deterministic summary is shown/)).toBeInTheDocument();
+  });
+
   it("shows an honest fallback notice and a cancel control while the model works", async () => {
     let release: (r: ReturnType<typeof ok>) => void = () => undefined;
     const bridge = scriptedBridge()
