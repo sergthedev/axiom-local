@@ -71,6 +71,8 @@ def test_verdict_contract_shape() -> None:
         "no_unrequested_columns",
         "language_consistent",
         "refusal_cue_respected",
+        "reading_admissible",
+        "clarification_supported",
     )
     assert all(c["result"] in RESULTS for c in d["checks"]) and d["outcome"] in OUTCOMES
     assert d["outcome"] == "consistent" and d["readings"] == []

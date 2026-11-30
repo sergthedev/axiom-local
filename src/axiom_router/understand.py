@@ -492,7 +492,7 @@ class KForm:
     span: Span
     form: Literal["digit", "word", "k_equals", "count_phrase"]
     value: int | None
-    issue: Literal["range", "bound", "decimal", "nonascii_digits", "too_large"] | None
+    issue: Literal["range", "bound", "decimal", "signed", "nonascii_digits", "too_large"] | None
     negated: bool
     inside_mention: bool
 
@@ -1018,7 +1018,12 @@ def _is_num(toks: list[_Tok], i: int) -> bool:
     return 0 <= i < len(toks) and _number(toks[i])[2] != ""
 
 
-_KEQ_GAP = re.compile(r"\s*[=:]\s*")
+# Signs that may precede a number: ASCII hyphen-minus and plus, U+2010 to U+2015 dashes, U+2212
+# minus, small and full-width hyphen-minus and plus. A signed count is never read as a positive one.
+_SIGN_CHARS = "-+\u2010\u2011\u2012\u2013\u2014\u2015\u2212\ufe62\ufe63\uff0b\uff0d"
+_SIGN = "[" + re.escape(_SIGN_CHARS) + "]"
+_KEQ_GAP = re.compile(r"\s*[=:]\s*(?:" + _SIGN + r"\s*)?")
+_COUNT_GAP = re.compile(r"[ \t]*(?:[=:][ \t]*)?(?:" + _SIGN + r"[ \t]*)?")
 _NOUN_GAP = re.compile(r"[ \t]*[-+]?[ \t]*")
 _RANGE_GAP = re.compile(r"\s*[-–—/]\s*")
 _DECIMAL_GAP = re.compile(r"[.,]")
@@ -1048,6 +1053,13 @@ def _k_forms(
             return "decimal"
         before = text[toks[i_num - 1].end if i_num > 0 else 0 : toks[i_num].start]
         after_num = _gap(text, toks, i_num)
+        lead = before.rstrip(" \t")
+        if (
+            lead
+            and lead[-1] in _SIGN_CHARS
+            and not (i_num > 0 and num(i_num - 1) and _RANGE_GAP.fullmatch(before))
+        ):
+            return "signed"  # "-4", "−4", "k=-4", "+4": never read as a positive count
         if "+" in after_num or any(ch in before for ch in "~≈<>≤≥"):
             return "bound"
         # ranges and lists: "3-5", "3, 4", "3 or 4", "3 ya da 4", "between 3 and 5"
@@ -1128,10 +1140,14 @@ def _k_forms(
     # Form C: "number of clusters 4", "küme sayısı: 4", "cluster count is 4"
     for lo, hi in _find_entries(keys, _COUNT_PHRASES):
         j = hi
-        if j < len(toks) and keys[j] in ("is", "olarak"):
+        if (
+            j < len(toks)
+            and keys[j] in ("is", "olarak")
+            and _COUNT_GAP.fullmatch(_gap(text, toks, j - 1))
+        ):
             j += 1
-        if j >= len(toks):
-            continue
+        if j >= len(toks) or not _COUNT_GAP.fullmatch(_gap(text, toks, j - 1)):
+            continue  # "cluster count is. 4 ...": punctuation ends the count phrase
         value, issue, kind = _number(toks[j])
         if not kind or _covered(decided, lo, j + 1):
             continue
@@ -1160,7 +1176,7 @@ def _k_parameter(forms: list[KForm], limits: Limits) -> KParameter:
     if not effective:
         return KParameter("absent", None, (), tuple(forms))
     issues = {f.issue for f in effective}
-    if issues & {"decimal", "nonascii_digits", "too_large"}:
+    if issues & {"decimal", "signed", "nonascii_digits", "too_large"}:
         return KParameter("invalid", None, values, tuple(forms))
     if "range" in issues:
         return KParameter("range", None, values, tuple(forms))

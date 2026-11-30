@@ -60,6 +60,40 @@ CHECK_IDS: tuple[str, ...] = (
     "no_unrequested_columns",
     "language_consistent",
     "refusal_cue_respected",
+    # Added in the T2 review revision (PR #38): a reading the reader itself blocked can never
+    # support agreement, and a clarification's reason and column ids are checked too.
+    "reading_admissible",
+    "clarification_supported",
+)
+# Reasons in a reading's ``missing`` that block interpretation as such (safety or reading
+# blockers), as opposed to a slot or parameter the person simply has not given yet.
+READING_BLOCKERS: tuple[str, ...] = (
+    "format_characters",
+    "too_many_mentions",
+    "cue_inside_column_name",
+    "negation",
+    "unexpected_parameter",
+    "candidate_invalid",
+)
+_REQUIRED_SLOTS: dict[str, frozenset[str]] = {
+    "inspect": frozenset({"columns"}),
+    "relate": frozenset({"x", "y"}),
+    "compare": frozenset({"group_by", "measure"}),
+    "cluster": frozenset({"features"}),
+}
+_INVALID_PARAMETER_EVIDENCE = frozenset(
+    {
+        "k_conflict",
+        "k_range",
+        "k_bound",
+        "k_invalid",
+        "k_out_of_range",
+        "k_negated",
+        "method_conflict",
+        "method_negated",
+        "too_many_columns",
+        "column_scope_conflict",
+    }
 )
 RESULTS: tuple[str, ...] = ("pass", "fail", "insufficient_evidence", "not_applicable")
 OUTCOMES: tuple[str, ...] = (
@@ -337,6 +371,83 @@ def check_refusal_cue_respected(
     return Check(cid, "pass", "no_refusal_cue")
 
 
+def check_reading_admissible(
+    candidate: Candidate, reading: Reading, view: SchemaView, limits: Limits
+) -> Check:
+    """A reading blocked by its own reader (format characters, negation, a cue inside a column
+    name, the mention cap, an unexpected parameter) cannot support agreement with any candidate.
+    """
+    cid = "reading_admissible"
+    blockers = [code for code in reading.missing if code in READING_BLOCKERS]
+    if blockers:
+        return Check(cid, "insufficient_evidence", f"blocked_{blockers[0]}")
+    return Check(cid, "pass", "no_reading_blocker")
+
+
+def check_clarification_supported(
+    candidate: Candidate, reading: Reading, view: SchemaView, limits: Limits
+) -> Check:
+    """A clarification's column ids must exist, and its reason must not contradict the reading.
+
+    ``missing_column`` and ``missing_operation`` fail when the reading established what they say
+    is missing; ``missing_cluster_count`` and ``missing_correlation_method`` are checked by
+    ``k_matches_request`` and ``method_matches_request``; ``ambiguous_column``,
+    ``column_type_mismatch``, ``multiple_operations`` and ``invalid_parameter`` pass only with
+    matching evidence in the reading; anything else is insufficient evidence.
+    """
+    cid = "clarification_supported"
+    if not isinstance(candidate, ClarifyCandidate):
+        return Check(cid, "not_applicable", "not_a_clarification")
+    known = {c.id for c in view.columns}
+    if any(c not in known for c in candidate.columns or ()):
+        return Check(cid, "fail", "unknown_column_id")
+    missing = set(reading.missing)
+    reason = candidate.reason
+    op = candidate.operation or reading.operation
+    unresolved = any(m.status != "decided" for m in reading.mentions)
+    established = (
+        op is not None
+        and reading.operation == op
+        and _REQUIRED_SLOTS[op] <= set(reading.slots)
+        and not unresolved
+    )
+    if reason == "missing_column":
+        if established:
+            return Check(cid, "fail", "columns_established")
+        if "columns" in missing:
+            return Check(cid, "pass", "columns_missing_in_reading")
+        return Check(cid, "insufficient_evidence", "columns_not_established")
+    if reason == "missing_cluster_count":
+        return Check(cid, "not_applicable", "checked_by_k_matches_request")
+    if reason == "missing_correlation_method":
+        return Check(cid, "not_applicable", "checked_by_method_matches_request")
+    if reason == "missing_operation":
+        if reading.operation is not None:
+            return Check(cid, "fail", "operation_established")
+        if "operation" in missing:
+            return Check(cid, "pass", "operation_missing_in_reading")
+        return Check(cid, "insufficient_evidence", "operation_not_established")
+    if reason == "multiple_operations":
+        if reading.operation is not None:
+            return Check(cid, "fail", "single_operation_established")
+        if "multiple_operations" in missing:
+            return Check(cid, "pass", "multiple_operations_in_reading")
+        return Check(cid, "insufficient_evidence", "operations_not_established")
+    if reason == "ambiguous_column":
+        if unresolved or "column_collision" in missing:
+            return Check(cid, "pass", "ambiguity_in_reading")
+        return Check(cid, "insufficient_evidence", "no_ambiguity_found")
+    if reason == "column_type_mismatch":
+        if missing & {"column_kind_mismatch", "operation_infeasible"}:
+            return Check(cid, "pass", "kind_mismatch_in_reading")
+        return Check(cid, "insufficient_evidence", "no_kind_mismatch_found")
+    if reason == "invalid_parameter":
+        if missing & _INVALID_PARAMETER_EVIDENCE:
+            return Check(cid, "pass", "invalid_parameter_in_reading")
+        return Check(cid, "insufficient_evidence", "no_invalid_parameter_found")
+    return Check(cid, "insufficient_evidence", "reason_not_checkable")
+
+
 _CHECKS = (
     check_kinds_feasible,
     check_limits_ok,
@@ -347,6 +458,8 @@ _CHECKS = (
     check_no_unrequested_columns,
     check_language_consistent,
     check_refusal_cue_respected,
+    check_reading_admissible,
+    check_clarification_supported,
 )
 
 

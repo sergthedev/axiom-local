@@ -115,7 +115,10 @@ are ignored (a column called `cluster_id` is not a request to cluster).
 
 A number is a `k` only in these forms: whitespace, one hyphen or a plus sign may separate it from the noun; a comma or
 other punctuation ends the phrase ("for 1990, cluster ..." is not k = 1990; a property test found this case and it was
-fixed). Numbers elsewhere (years, "table 3", "two columns", "into 4" with no noun) are reported in `other_numbers` and are
+fixed). A count phrase reaches its number only across spaces, an optional `=` or `:` and an optional sign ("cluster count
+is. 4 ..." and "küme sayısı? 4" are not counts; review revision). A sign directly before the number (ASCII hyphen-minus or
+plus, U+2010 to U+2015 dashes, U+2212 minus, small and full-width forms) makes the count `invalid`; a negative count is
+never read as a positive one. A dash between two numbers stays a range ("3-5"). Numbers elsewhere (years, "table 3", "two columns", "into 4" with no noun) are reported in `other_numbers` and are
 not a `k`. Numbers inside a decided column mention are never a `k`.
 
 | `k.status` | When | Clear? |
@@ -124,7 +127,7 @@ not a `k`. Numbers inside a decided column mention are never a `k`.
 | `absent` | no form | no (`k`); proposal `missing_cluster_count` |
 | `range` | "3-5", "3 to 5", "3 or 4", "3 ya da 4", "3 veya 4", "between 3 and 5", "3, 4", "4 clusters or 5" | no (`k_range`) |
 | `bound` | "at least 3", "en az 3", "4+", "4 clusters or more", "approximately 4" | no (`k_bound`) |
-| `invalid` | "4.5", "4,5", non-ASCII digits, more than six digits | no (`k_invalid`) |
+| `invalid` | "4.5", "4,5", a sign before the number ("-4", "−4", "k=-4", "+4"; review revision), non-ASCII digits, more than six digits | no (`k_invalid`) |
 | `out_of_range` | "1 cluster", "0", "65" with the default cap | no (`k_out_of_range`) |
 | `conflict` | two different values ("4 kümeye, k=5") | no (`k_conflict`); both values offered, none chosen |
 | `negated` | a negation marker within three words | no (`k_negated`) |
@@ -192,10 +195,15 @@ candidate and the schema projection; it never sees model text, prompts or rows, 
 | `no_unrequested_columns` | the candidate uses only decided columns | a column no decided mention names while every mention is decided | only suggested columns, or no evidence either way |
 | `language_consistent` | | | always `not_applicable`: `axiom.candidate/1` has no language field |
 | `refusal_cue_respected` | no refusal cue and a plan; or a `REJECT` with a cue's reason | a plan or clarification despite a refusal cue | a `REJECT` with no cue found (the list is small) or with another reason; a negated cue |
+| `reading_admissible` (review revision) | the reading has no blocker | | the reader itself blocked the reading: `format_characters`, `too_many_mentions`, `cue_inside_column_name`, `negation`, `unexpected_parameter` or `candidate_invalid` |
+| `clarification_supported` (review revision; `CLARIFY` only) | `missing_column` when the reading lacks the columns; `missing_operation` or `multiple_operations` when the reading says so; `ambiguous_column`, `column_type_mismatch`, `invalid_parameter` with matching evidence in the reading | a column id not in the schema; `missing_column` when the reading established every slot of the operation; `missing_operation` or `multiple_operations` when the reading resolved one operation | `column_not_found`, or a reason without matching evidence. `missing_cluster_count` and `missing_correlation_method` are `not_applicable` here because `k_matches_request` and `method_matches_request` check them |
 
 Outcome precedence: `infeasible` (kinds or limits fail), `unsupported` (the refusal check fails), `discrepancy` (any other
 fail), `insufficient_evidence` (no fail, some applicable check without evidence), `consistent` (every applicable check
-passes). When the outcome is a failure and the reading has a proposal candidate, it is attached in `readings`, next to the
+passes). Because `reading_admissible` is a check, a reading its reader blocked can never give `consistent`, while a real
+infeasibility, refusal or contradiction keeps its priority. `consistent` means only that the candidate agrees with the
+objective facts the reader established; it is not agreement with the person's full intent and never a permission.
+`insufficient_evidence` is never semantic agreement and never a permission either. When the outcome is a failure and the reading has a proposal candidate, it is attached in `readings`, next to the
 candidate, never instead of it.
 
 ## 5. Designed behaviour on the recorded STUDIO-005 request shapes
@@ -232,7 +240,8 @@ a stated `k`.
 | Check (local, Linux container, Python 3.12 via uv) | Result |
 |---|---|
 | Baseline at the T1 head before any change | `uv run pytest`: 1046 passed, 4 skipped |
-| `uv run pytest` after T2 | **1229 passed, 4 skipped** (+183; the 4 skipped are the macOS installer tests) |
+| `uv run pytest` after T2 (first head `c9c92bd`) | **1229 passed, 4 skipped** (+183; the 4 skipped are the macOS installer tests) |
+| `uv run pytest` after the review revision | see section 10 |
 | `uv run ruff check .`, `uv run ruff format --check .` | clean |
 | `benchmarks/checkout_line_endings.py` | ran, no mismatch reported |
 | Frontend (vitest, `tsc`, eslint) and `cargo test` | not run locally: no frontend or Rust file changed; the Studio workflow runs them in CI on macOS |
@@ -282,3 +291,59 @@ experiment branches untouched. T3 (Issue #33) was not started.
 2. Should `suffix` links on a *confirmed* alias decide (it would make many Turkish requests clear), or stay suggestions
    until an independent evaluation measures their precision?
 3. Is the global negation rule the right conservative default for v0?
+
+## 10. Review revision (Technical Lead, PR #38 comment 7293435731)
+
+### 10.1 Design decisions recorded (accepted for shadow-only v0; not live-route or release clearance)
+
+| Decision | Recorded as |
+|---|---|
+| Fifth verdict outcome `insufficient_evidence` | accepted; it must never equal semantic agreement or permission (section 4) |
+| Additive request fields and the suggestion-only link kinds `partial` and `alias_suggested` (limitation 10) | accepted; no reduction to the original sketch |
+| `language_consistent` not applicable under `axiom.candidate/1` | accepted |
+| Conservative global negation rule | retained |
+| Every suffix match, including a suffix on a *confirmed* alias, stays non-deciding until independent evidence exists | retained (questions 1 to 3 of section 9 are answered by these decisions) |
+
+The historical ADRs are not rewritten; these decisions are recorded here only.
+
+### 10.2 Blocking corrections: tests first, actual reproductions on `c9c92bd`
+
+`tests/test_router_t2_revision.py` (85 tests) was written before any fix. On the unrevised head **75 of the 85 failed**.
+Reproductions observed in this container on `c9c92bd` (not reviewer runs):
+
+| # | Counterexample | Observed on `c9c92bd` | After the revision |
+|---|---|---|---|
+| 1 | "cluster year and gdp_growth_pct into -4 clusters", the same with U+2212 "−4", "cluster count is -4" | `k.status = stated`, `k = 4`, **clear**, `PLAN cluster k=4`. Of 48 signed cases (8 phrasings, 6 sign characters), **36 were read as k = 4 and gave a clear plan**; the 12 `k=-4` cases gave `absent` (no form matched) | all 48 `invalid`, not clear, no `k` prefilled, a k = 4 plan is not `consistent`; "+4" also `invalid`; positive counts, "four-cluster", "k=4", "number of clusters: 4" and unrelated years ("for 2024-2025, ...") unchanged |
+| 1 | "cluster count is. 4 is my lucky number" | read as `count_phrase` k = 4 | no count form; not clear. Also "number of clusters, 4 times" and "küme sayısı? 4 değil" |
+| 2 | Inspect `c1` for "summarize year\u200b" (an actual U+200B) | reading not clear (`format_characters`), verdict **`consistent`** | `reading_admissible` is `insufficient_evidence`, outcome `insufficient_evidence`; the same for negation, a cue inside a column name, the mention cap and an unexpected `k`; infeasible, unsupported and discrepancy keep priority; a matching `REJECT` and a genuine method clarification stay `consistent` |
+| 3 | `CLARIFY missing_column` (Inspect) for "summarize year" | verdict **`consistent`** although the reading is clear | `clarification_supported` fails (`columns_established`), outcome `discrepancy` |
+| 3 | `CLARIFY missing_column` with column id `c99` | **`consistent`** | fails (`unknown_column_id`) |
+| 3 | `CLARIFY missing_operation` for "summarize year" | **`consistent`** | fails (`operation_established`) |
+
+Genuine clarifications pass: `missing_column` for "summarize" and for a Relate request naming one column,
+`missing_cluster_count` with no stated `k`, `missing_correlation_method` with no named method, `missing_operation` with
+no operation cue. `column_not_found` gives `insufficient_evidence`.
+
+### 10.3 What changed
+
+- `understand.py`: a closed set of sign characters; `qualify` returns `signed` for a sign directly before the number
+  (except a dash between two numbers, which stays a range); `KForm.issue` gains `signed`, which makes `k.status`
+  `invalid`; the `k=` gap accepts a sign so that the sign is seen and the form fails closed instead of disappearing;
+  count phrases reach their number only across spaces, an optional `=` or `:` and an optional sign. No table, lexicon or
+  morphology was broadened.
+- `verdict.py`: two closed checks appended, `reading_admissible` and `clarification_supported` (section 4), with
+  `READING_BLOCKERS` listing the blocking reasons. `CHECK_IDS` has 11 entries; the nine original ids and their
+  semantics are unchanged.
+- No change to `axiom.candidate/1`, the live runtime, routing, the Guard, the Core, the UI or dependencies.
+
+### 10.4 Results after the revision (local, Linux container)
+
+| Check | Result |
+|---|---|
+| `tests/test_router_t2_revision.py` before the fixes | 75 failed, 10 passed |
+| the four T2 test files after the fixes | 268 passed |
+| `uv run pytest` | **1314 passed, 4 skipped** (+85 over the first T2 head; 4 skipped are the macOS installer tests) |
+| `uv run ruff check .`, `uv run ruff format --check .` | clean |
+
+The revised head and CI are reported on the pull request. T2 is on hold and T3 is not authorized until this revision is
+reviewed.
