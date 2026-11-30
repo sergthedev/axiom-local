@@ -349,3 +349,41 @@ def test_concurrent_projections_and_requests_never_dispatch(env: Env) -> None:
     assert errors == []
     assert env.executed == []
     assert env.refused(did, view) == "preview_not_current"
+
+
+# ------------------------------------------------------------------ results are unchanged
+
+
+@pytest.mark.parametrize("operation", sorted(PLANS))
+def test_result_hash_equals_a_direct_core_run_after_lifetime_traffic(
+    env: Env, operation: str
+) -> None:
+    """Superseded, expired and refused previews around a confirmation change no result byte."""
+    import json
+
+    from axiom import ColumnSpec, CsvProfile, load_csv, parse_plan_json
+    from axiom import run as core_run
+
+    path = env.csv("direct.csv")
+    direct = core_run(
+        load_csv(
+            path, CsvProfile(columns=tuple(ColumnSpec(name=n, kind=k) for n, k in KINDS.items()))
+        ),
+        parse_plan_json(json.dumps({"schema_version": "axiom.plan/1", **PLANS[operation]})),
+    )
+    did = env.load("served.csv")
+    stale = env.preview(did, OTHER)
+    env.rules(did, "forecast next year's a")  # supersedes `stale`
+    expired = env.preview(did, PLANS["inspect"])
+    env.now[0] += TTL + 1
+    assert env.refused(did, stale) == "preview_not_current"
+    assert env.refused(did, expired) == "preview_not_current"
+    view = env.preview(did, PLANS[operation])
+    env.eligibility(did, view)
+    out = env.svc.dispatch(
+        "confirm_run",
+        {"dataset_id": did, "token": view["token"], "digest": view["confirmation_digest"]},
+    )
+    assert out["result_sha256"] == direct.result_sha256
+    assert out["core"] == direct.core
+    assert env.executed == [view["plan_sha256"]]

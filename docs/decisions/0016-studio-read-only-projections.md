@@ -82,3 +82,14 @@ change what the Core computes, what the Guard authorizes or what a hash covers.
   after confirmation remains the record. Label columns are the person's choice; a suggestion (a name-like text
   column) is only a default. The Insights prose (Core and template text) keeps its ASCII hyphen-minus and its
   wording; only labels, tables and charts use the typographic minus.
+
+## Addendum (Issue #30): the preview is current only if the Guard says so
+
+Decision 5 bound the eligibility preview to "the Guard's current pending preview", which the service tracked in a
+private pointer. The pointer was not cleared when a later request, a failed edit or a failed confirmation closed the
+preview, and it ignored expiry, so counts could be shown for a preview the Guard would refuse to confirm. No
+authorization bypass existed (`confirm_run` refused every such token). The pointer is removed. The service now asks
+a new read-only query, `Guard.pending_preview(token)`, which answers from the Guard's own record with its own clock and
+TTL, and asks again after the counts are computed. `Guard.ttl_seconds` replaces the service's own copy of the TTL.
+Authorization policy, tokens, digest, expiry, plans, results and the Passport are unchanged. Evidence:
+[PREVIEW_LIFETIME_ISSUE30.md](../evidence/studio-005/PREVIEW_LIFETIME_ISSUE30.md).

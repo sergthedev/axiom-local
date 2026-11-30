@@ -458,10 +458,10 @@ def test_inspect_preview_counts_cells_per_column_and_leaves_no_rows_out(
 def test_preview_runs_nothing_and_leaves_the_guard_untouched(svc: Service, tmp_path: Path) -> None:
     did = gap_dataset(svc, tmp_path)
     view = preview(svc, did, {"operation": "relate", "x": "a", "y": "b", "method": "pearson"})
-    before = (len(svc._analyses), svc._latest_view, dict(svc._views[view["token"]]))
+    before = (len(svc._analyses), dict(svc._views[view["token"]]))
     for _ in range(3):
         eligibility(svc, did, view)
-    assert (len(svc._analyses), svc._latest_view, svc._views[view["token"]]) == before
+    assert (len(svc._analyses), svc._views[view["token"]]) == before
     out = confirm(svc, did, view)  # still confirmable exactly once with the same digest
     assert out["provenance"] == "executed"
     with pytest.raises(GuardError) as err:
