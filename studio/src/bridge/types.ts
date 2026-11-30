@@ -199,6 +199,23 @@ export interface Review {
   metrics?: Ax01Metrics;
   router_input?: { request: string; schema: { columns: { id: string; name: string; type: string }[] } };
   candidate_text?: string;
+  /** Additive local diagnostic (INT-001B T1): closed identifiers and a bilingual reason; never model text. */
+  diagnostic?: Diagnostic;
+}
+
+/** `axiom.diagnostic/1`: what happened and which route produced it, from closed allow-lists only. */
+export interface Diagnostic {
+  version: string;
+  kind: "planner" | "insight";
+  /** Stable identifier such as `planner.semantic_invalid.wrong_column_kind`. */
+  id: string;
+  outcome: string;
+  code: string | null;
+  /** The route the request was handed to; null when none was used. */
+  route: "manual" | "rules" | "model" | null;
+  route_version: string | null;
+  pack: { pack_id: string; pack_version: string } | null;
+  message: { en: string; tr: string };
 }
 
 /* ---- Core result payloads (axiom.result/1) ---- */
@@ -597,4 +614,5 @@ export interface InsightReply {
   insight: InsightDoc;
   cached: boolean;
   error?: string;
+  diagnostic?: Diagnostic;
 }

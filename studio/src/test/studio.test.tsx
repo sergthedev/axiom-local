@@ -278,6 +278,43 @@ describe("AX-01 (optional local model)", () => {
     }
   });
 
+  it("shows the diagnostic reason in the person's language with the code and the actual route, and nothing from the model", async () => {
+    const diagnostic = {
+      version: "axiom.diagnostic/1", kind: "planner", id: "planner.semantic_invalid.wrong_column_kind", outcome: "semantic_invalid", code: "wrong_column_kind",
+      route: "model", route_version: null, pack: { pack_id: "ax01-tr04-qwen3-1.7b", pack_version: "0.1.0" },
+      message: { en: "DIAG-EN wrong kind sentence.", tr: "DIAG-TR yanlış tür cümlesi." },
+    };
+    const refused = { status: "semantic_invalid", code: "wrong_column_kind", reason: null, details: {}, confirmation: null, candidate_text: "MODEL-TEXT-SENTINEL {", router_input: { request: "x", schema: { columns: [] } }, diagnostic };
+    const bridge = scriptedBridge().on("ax01_status", () => ready()).on("ax01_propose", () => ok(refused));
+    fireEvent.click(await askModel(bridge));
+    // the existing translated error text is kept; the diagnostic adds the route and the stable identifier
+    expect(await screen.findByText("planner.semantic_invalid.wrong_column_kind")).toBeInTheDocument();
+    expect(screen.getByText(/^model · ax01-tr04-qwen3-1\.7b 0\.1\.0$/)).toBeInTheDocument();
+    expect(bridge.count("confirm_run")).toBe(0);
+  });
+
+  it("falls back to the diagnostic sentence when no translated text exists for a code", async () => {
+    const diagnostic = {
+      version: "axiom.diagnostic/1", kind: "planner", id: "planner.router_error.worker_error", outcome: "router_error", code: "worker_error",
+      route: "model", route_version: null, pack: null,
+      message: { en: "DIAG-EN technical error sentence.", tr: "DIAG-TR teknik hata cümlesi." },
+    };
+    const refused = { status: "router_error", code: "zz_unknown_code", reason: null, details: {}, confirmation: null, router_input: { request: "x", schema: { columns: [] } }, diagnostic };
+    const bridge = scriptedBridge().on("ax01_status", () => ready()).on("ax01_propose", () => ok(refused));
+    fireEvent.click(await askModel(bridge));
+    expect(await screen.findByText("DIAG-EN technical error sentence.")).toBeInTheDocument();
+    expect(screen.getByText("planner.router_error.worker_error")).toBeInTheDocument();
+    expect(screen.getByText("model")).toBeInTheDocument(); // the route alone: no pack is invented when none was reported
+  });
+
+  it("an older service reply without a diagnostic still renders exactly as before", async () => {
+    const refused = { status: "router_error", code: "worker_crashed", reason: null, details: {}, confirmation: null, router_input: { request: "x", schema: { columns: [] } } };
+    const bridge = scriptedBridge().on("ax01_status", () => ready()).on("ax01_propose", () => ok(refused));
+    fireEvent.click(await askModel(bridge));
+    expect(await screen.findByText(/AX-01 failed/)).toBeInTheDocument();
+    expect(screen.queryByText("Diagnostic")).toBeNull();
+  });
+
   it("a cancelled request leaves no review behind", async () => {
     const bridge = scriptedBridge().on("ax01_status", () => ready()).on("ax01_propose", () => ok({ status: "cancelled", code: null, reason: null, details: {}, confirmation: null }));
     fireEvent.click(await askModel(bridge));

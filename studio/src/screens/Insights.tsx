@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   INSIGHT_CONTEXT_TAGS,
   type AnalysisPayload,
+  type Diagnostic,
   type InsightContextEntry,
   type InsightContextTag,
   type InsightDoc,
@@ -53,7 +54,7 @@ export function InsightsPanel({ analysis }: { analysis: AnalysisPayload }) {
   const [copied, setCopied] = useState(false);
   // What the last "Refine with AX-01" did, shown where the person pressed it, with the measured wall time. Only the
   // outcome code and the time are kept: the sentence is written at render time, in the language the app has now.
-  const [outcome, setOutcome] = useState<{ key: string; code: string; seconds: number; ok: boolean } | null>(null);
+  const [outcome, setOutcome] = useState<{ key: string; code: string; seconds: number; ok: boolean; diag?: Diagnostic } | null>(null);
   const [showAllHyp, setShowAllHyp] = useState(false);
   const activityRef = useRef<number | null>(null); // the status this panel owns, if a request is running
   const seq = useRef(0); // a newer request makes every older answer stale
@@ -99,7 +100,7 @@ export function InsightsPanel({ analysis }: { analysis: AnalysisPayload }) {
     if (mine !== seq.current) return;
     if (r && r.ok) {
       const fb = r.result.status === "cancelled" ? "cancelled" : r.result.status === "ok" ? null : (r.result.insight.fallback ?? "model_error");
-      setOutcome({ key, code: fb ?? "ok", seconds, ok: fb === null });
+      setOutcome({ key, code: fb ?? "ok", seconds, ok: fb === null, diag: r.result.diagnostic });
       setStored({ key, phase: { kind: "ready", doc: r.result.insight, cached: r.result.cached } });
     } else {
       const code = r ? r.error.code : "service_unavailable";
@@ -117,6 +118,8 @@ export function InsightsPanel({ analysis }: { analysis: AnalysisPayload }) {
     if (!outcome || outcome.key !== key) return null;
     const time = formatSeconds(outcome.seconds, state.settings.language);
     if (outcome.code.startsWith("error:")) return t("insights.outcome.error", { code: outcome.code.slice(6), time });
+    // A fallback with a local diagnostic says its specific reason (for example which validation rule failed).
+    if (outcome.code !== "ok" && outcome.diag) return `${outcome.diag.message[state.settings.language]} (${time})`;
     return outcome.code === "ok" ? t("insights.outcome.ok", { time }) : (maybeTranslate(state.settings.language, `insights.outcome.${outcome.code}`, { time }) ?? t("insights.outcome.model_error", { time }));
   }, [outcome, key, state.settings.language, t]);
 
@@ -177,7 +180,7 @@ export function InsightsPanel({ analysis }: { analysis: AnalysisPayload }) {
       </header>
 
       {asking && <p className="faint small insights-outcome"><Ax01StatusPill compact /></p>}
-      {!asking && outcome && outcomeText && <p className={`small insights-outcome ${outcome.ok ? "ok" : "fallback"}`} role="status">{outcomeText}</p>}
+      {!asking && outcome && outcomeText && <p className={`small insights-outcome ${outcome.ok ? "ok" : "fallback"}`} role="status">{outcomeText}{outcome.diag && !outcome.ok && <> <span className="mono faint selectable" title={t("review.diagnostic")}>{outcome.diag.id}</span></>}</p>}
       {phase.kind === "loading" && <p className="faint" role="status">{t("insights.loading")}</p>}
       {phase.kind === "error" && (
         <p className="inline-alert bad" role="alert">

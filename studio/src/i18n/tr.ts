@@ -581,6 +581,8 @@ export const tr: Dict = {
   "review.status": "Yanıt",
   "review.code": "Kod",
   "review.reasonCode": "Gerekçe kodu",
+  "review.route": "Yol",
+  "review.diagnostic": "Tanılama",
   "reason.missing_operation": "Ne yapılacağını söyleyin: sütunları inceleyin, iki sayısal sütunu ilişkilendirin, bir ölçüyü gruplar arasında karşılaştırın veya satırları kümeleyin.",
   "reason.multiple_operations": "İstek birden fazla analiz istiyor. Her seferinde bir analiz isteyin.",
   "reason.missing_column": "Kullanılacak sütunları veri kümesindeki adlarıyla aynen yazın. İsteğin altındaki sütun düğmeleri adları ekler.",

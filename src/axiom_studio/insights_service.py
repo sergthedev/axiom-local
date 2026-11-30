@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any
 
 from .ax01.client import WorkerError
 from .ax01.manifest import PackError
+from .diagnostics import insight_diagnostic
 from .insights import PROMPT_VERSION
 from .insights.compose import InsightError, candidates, compose, validate_context, validate_language
 from .insights.facts import EvidenceError
@@ -108,16 +109,39 @@ class InsightRuntime:
         svc = self.service
         ax = svc.ax01
 
-        def fallback(reason: str, status: str = "fallback", **extra: Any) -> dict[str, Any]:
+        asked: dict[str, Any] = {
+            "route": None,
+            "pack": None,
+        }  # set only once the model is really asked
+
+        def reply(
+            outcome: str,
+            doc: dict[str, Any],
+            status: str,
+            code: str | None = None,
+            **extra: Any,
+        ) -> dict[str, Any]:
+            diagnostic = insight_diagnostic(
+                outcome, code=code, route=asked["route"], pack=asked["pack"]
+            )
+            svc.diagnostics.record(diagnostic)
             return {
                 "status": status,
-                "insight": self._deterministic(record, language, context, hints, reason),
+                "insight": doc,
                 "cached": False,
                 **extra,
+                "diagnostic": diagnostic,
             }
 
+        def fallback(
+            reason: str, status: str = "fallback", *, code: str | None = None, **extra: Any
+        ) -> dict[str, Any]:
+            doc = self._deterministic(record, language, context, hints, reason)
+            return reply(reason, doc, status, code, **extra)
+
         if not ax.ready:
-            return fallback("model_busy" if ax.state == "busy" else "model_unavailable")
+            state = ax.state
+            return fallback("model_busy" if state == "busy" else "model_unavailable", code=state)
         core = record.result.core
         cand = candidates(core, context, hints)
         evidence_ids = {f["id"] for f in cand["facts"] if not f["core"]}
@@ -126,17 +150,22 @@ class InsightRuntime:
         msgs = messages(cand["op"], cand["facts"], hyp_ids, next_ids)
         with self._lock:
             if self._inflight is not None:
-                return fallback("model_busy")
+                return fallback("model_busy", code="insight_in_progress")
             self._inflight, self._cancelled = key, False
+        asked.update(
+            route="model", pack=svc._ax01_identity()
+        )  # the pack as asked, for the diagnostic
         try:
             result = ax.generate(msgs, timeout_s=INSIGHT_TIMEOUT_S, purpose="insight")
         except WorkerError as exc:
             reason = "timeout" if exc.code == "worker_timeout" else "model_error"
-            return self._finish(fallback(reason, error=exc.code))
+            return self._finish(fallback(reason, code=exc.code, error=exc.code))
         except PackError as exc:
             return self._finish(
                 fallback(
-                    "model_busy" if exc.code == "not_ready" else "model_unavailable", error=exc.code
+                    "model_busy" if exc.code == "not_ready" else "model_unavailable",
+                    code=exc.code,
+                    error=exc.code,
                 )
             )
         status, raw = result.get("status"), result.get("raw_output")
@@ -145,13 +174,19 @@ class InsightRuntime:
         if cancelled or status == "cancelled":
             return self._finish(fallback("cancelled", status="cancelled"))
         if status == "timeout":
-            return self._finish(fallback("timeout"))
+            return self._finish(fallback("timeout", code="timeout"))
         if status != "ok" or not isinstance(raw, str):
-            return self._finish(fallback("model_error", error=str(status)))
+            return self._finish(
+                fallback(
+                    "model_error",
+                    code="invalid_reply" if status == "ok" else str(status),
+                    error=str(status),
+                )
+            )
         try:
             selection = validate_candidate(raw, evidence_ids, set(hyp_ids), set(next_ids))
         except CandidateRejected as exc:
-            return self._finish(fallback("validation_failed", error=exc.code))
+            return self._finish(fallback("validation_failed", code=exc.code, error=exc.code))
         pack = svc._ax01_identity()
         model = {
             "pack_id": pack["pack_id"],
@@ -176,7 +211,7 @@ class InsightRuntime:
             self._cache[key] = doc
             while len(self._cache) > MAX_CACHED:
                 self._cache.popitem(last=False)
-        return self._finish({"status": "ok", "insight": doc, "cached": False})
+        return self._finish(reply("ok", doc, "ok"))
 
     def _finish(self, out: dict[str, Any]) -> dict[str, Any]:
         with self._lock:

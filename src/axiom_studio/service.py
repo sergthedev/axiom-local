@@ -51,6 +51,7 @@ from .ax01.client import WorkerError
 from .ax01.manifest import PackError
 from .ax01.provider import Ax01Provider
 from .csvprobe import file_problem, probe_file
+from .diagnostics import DiagnosticCounts, planner_diagnostic
 from .display_ops import (
     DisplayOpError,
     axis_domain,
@@ -202,6 +203,9 @@ class Service:
         self._rules = RuleRouter()
         self.ax01 = Ax01Provider(Path(data_dir) if data_dir else None) if ax01 is None else ax01
         self.insights = InsightRuntime(self)
+        self.diagnostics = (
+            DiagnosticCounts()
+        )  # counts of closed identifiers; memory only (INT-001B T1)
         self._inflight: Any = None  # the Guard request context of the AX-01 request being served
         self._inflight_cancelled = False
         # name -> (handler, heavy). Heavy operations touch files or compute and run off the reader.
@@ -497,14 +501,16 @@ class Service:
             self._inflight = None
         if cancelled or (failure is None and result.get("status") == "cancelled"):
             guard.cancel_request(context)
+            diagnostic = planner_diagnostic("cancelled", route="model", pack=extra["router"])
+            self.diagnostics.record(diagnostic)
             return {"status": "cancelled", "code": None, "reason": None, "details": {},
-                    "confirmation": None, **extra}  # fmt: skip
+                    "confirmation": None, **extra, "diagnostic": diagnostic}  # fmt: skip
         if failure is not None:
             review = guard.router_failure(context, failure[0], failure[1])
-            return self._review(review, extra)
+            return self._review(review, extra, route="model", pack=extra["router"])
         review = guard.review_candidate_text(context, raw, source="model")
         extra["candidate_text"] = raw
-        return self._review(review, extra)
+        return self._review(review, extra, route="model", pack=extra["router"])
 
     def _ax01_identity(self) -> dict[str, Any]:
         pack = self.ax01.status()["pack"] or {}
@@ -755,7 +761,15 @@ class Service:
         body = {"schema_version": PLAN_VERSION, **plan}
         return parse_plan_object(body, self.limits)  # strict; raises a structured PlanError
 
-    def _review(self, review: Review, extra: dict[str, Any] | None = None) -> dict[str, Any]:
+    def _review(
+        self,
+        review: Review,
+        extra: dict[str, Any] | None = None,
+        *,
+        route: str,
+        pack: dict[str, Any] | None = None,
+        route_version: str | None = None,
+    ) -> dict[str, Any]:
         view = None
         if review.confirmation is not None:
             view = dataclasses.asdict(review.confirmation)
@@ -775,13 +789,24 @@ class Service:
         }
         if extra:
             out.update(extra)
+        # Additive, local (INT-001B T1): closed identifiers and the route that produced this review.
+        diagnostic = planner_diagnostic(
+            review.status.value,
+            code=review.code,
+            reason=review.reason,
+            route=route,
+            pack=pack,
+            route_version=route_version,
+        )
+        self.diagnostics.record(diagnostic)
+        out["diagnostic"] = diagnostic
         return out
 
     def op_propose_plan(self, params: dict[str, Any]) -> dict[str, Any]:
         _only(params, {"dataset_id", "plan"})
         guard, _ = self._require_guard(_id_param(params, "dataset_id"))
         plan = self._plan_from(params["plan"])
-        return self._review(guard.propose_manual(plan))
+        return self._review(guard.propose_manual(plan), route="manual")
 
     def op_edit_plan(self, params: dict[str, Any]) -> dict[str, Any]:
         _only(params, {"dataset_id", "token", "plan"})
@@ -790,7 +815,7 @@ class Service:
         if not isinstance(token, str):
             raise ServiceError("invalid_params", "token must be text")
         plan = self._plan_from(params["plan"])
-        return self._review(guard.edit(token, plan))
+        return self._review(guard.edit(token, plan), route="manual")
 
     def op_cancel_preview(self, params: dict[str, Any]) -> dict[str, Any]:
         _only(params, {"dataset_id", "token"})
@@ -822,6 +847,8 @@ class Service:
                 },
                 "candidate_text": candidate_text,
             },
+            route="rules",
+            route_version=RULES_VERSION,
         )
 
     # ------------------------------------------------------------------ execution
