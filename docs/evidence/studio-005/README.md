@@ -11,6 +11,7 @@ Files in this folder:
 | [UX_AUDIT.md](UX_AUDIT.md) | Native walkthrough of the installed 0.2.0 app and 23 issues (U01–U23), written before any code change |
 | [DATA_SOURCES.md](DATA_SOURCES.md) | The two public Turkish datasets (World Bank WDI, Eurostat NUTS 3): sources, licences, hashes; no data committed |
 | [MODEL_REQUESTS.md](MODEL_REQUESTS.md) | Predeclared list and monotonic ledger of real AX-01 requests: **5 of 6 used**, reserve unused |
+| [R1_REPORT.md](R1_REPORT.md) | Round R1 (owner-approved backlog items and the histogram correctness fix): matrix, before/after, tests, protected hashes, limits |
 | [../../research/studio-005-product-research.md](../../research/studio-005-product-research.md) | Six mature products (public docs, cited) and the opportunity matrix that chose what to build |
 | [screens/](screens/) | Before (installed 0.2.0) and after (staged STUDIO-005 build) window captures, JPEG, 1440 px |
 

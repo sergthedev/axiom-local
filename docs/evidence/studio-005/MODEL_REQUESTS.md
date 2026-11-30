@@ -32,3 +32,6 @@ worker.
 **Reserve #6 was not used.** Total real generation requests in STUDIO-005: **5 of 6**. Loading the model at app start
 is not a generation request. The before and after results of #1/#4 and #2/#5 match, as expected with an unchanged model,
 adapter, prompt contract and validator; they say nothing about model accuracy.
+
+**Round R1 (2026-11-30):** zero real generation requests. The reserve was not used and no model pack was installed in the
+throwaway homes used for native checks. The ledger stays at **5 of 6**.
