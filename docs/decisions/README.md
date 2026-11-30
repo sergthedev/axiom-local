@@ -21,3 +21,11 @@ Statuses: Proposed, Accepted, Superseded, Rejected. Cite `REF-NNN` IDs from `REF
 | [0014](0014-studio-packaging-ax01-integration-and-update-contract.md) | Standalone Studio app, optional AX-01 worker and update contract | Proposed |
 | [0015](0015-ax01-insights.md) | AX-01 Insights: an evidence-grounded interpretation layer | Proposed |
 | [0016](0016-studio-read-only-projections.md) | Read-only display projections for Studio: histogram extrema, cluster members, eligibility preview, matching-file link, log axes | Proposed |
+| [0017](0017-hybrid-staged-assistant-architecture.md) | Staged hybrid architecture for AX-01 and the research assistant (INT-001A) | Proposed |
+| [0018](0018-constrained-generation-and-claim-verification.md) | Schema-conditioned constrained generation and claim verification (INT-001A) | Proposed |
+| [0019](0019-core-plus-method-registry-and-dependency-policy.md) | Core+ method registry, dependency policy and engine identity (INT-001A) | Proposed |
+| [0020](0020-evaluation-governance-and-release-gates.md) | Independent evaluation governance and release gates (INT-001A) | Proposed |
+
+Numbering note: the TR branches (PR #15, #16) and the Studio branches (PR #18, #20) both use 0013 and 0014 for different
+records. ADRs 0017 to 0020 avoid the collision and nothing was renumbered; the technical lead assigns final numbers
+(INT-001A decision D-11).

@@ -14,5 +14,6 @@ and each substantive step requires its research gate (see `docs/research/README.
 | P6 | AX-01: untuned baselines, LoRA pilot, frozen final evaluation (Phase 3B) | Protocols proposed; not started; requires review and owner approval |
 | P7 | Desktop UI (macOS Apple Silicon) | First slice implemented for development launch (STUDIO-001, draft PR); packaging and further analyses planned |
 | P8 | Windows support | Planned |
+| P9 | Research-assistant intelligence: hybrid AX-01 routing, constrained generation, Core+ methods, independent evaluation (INT-001A) | Research and architecture proposed (documentation-only draft PR); nothing implemented; stages and tickets in `docs/research/intelligence-001/`; forecasting and retrieval need an owner amendment of the scope lock |
 
 Not planned: authentication, cloud, telemetry, API keys, arbitrary code execution, RAG, forecasting.

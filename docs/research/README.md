@@ -12,3 +12,9 @@ Research gates. The technical lead reviewed six private AI-assisted Deep Researc
 | DR-004 | Intent routing | Lead synthesis recorded (Issue #4); raw report private | [DR-004-intent-routing.md](DR-004-intent-routing.md) |
 | DR-005 | Evaluation | Lead synthesis recorded (Issue #4); raw report private | [DR-005-evaluation.md](DR-005-evaluation.md) |
 | DR-006 | Related work | Reviewed by the lead ([Issue #5 comment](https://github.com/sergthedev/axiom-local/issues/5#issuecomment-7170027058)); no synthesis in the repository yet (Issue #5) | none |
+
+Product and architecture research (not gates):
+
+| ID | Topic | Status | Report |
+|----|-------|--------|--------|
+| INT-001A | Architecture and failure analysis: AX-01 failures, hybrid routing, constrained generation, verification, Core+ methods, evaluation, resources (Issues #27, #28) | Proposal for technical review; no training, inference or benchmark | [intelligence-001/](intelligence-001/README.md) |
