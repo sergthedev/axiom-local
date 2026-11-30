@@ -7,7 +7,7 @@
 | [AI_CONTRIBUTIONS.md](AI_CONTRIBUTIONS.md) | Actual AI/tool contributions and human checks |
 | [experiments/](experiments/README.md) | Experiment manifests and their sanitized result files (EXP-001) |
 | [intelligence-001/](intelligence-001/README.md) | INT-001A source snapshot (model, package and hardware metadata); research documents are in [docs/research/intelligence-001/](../research/intelligence-001/README.md) |
-| [int-001b/](int-001b/README.md) | INT-001B T1 report: governance changes and diagnostic provenance (tests, limits), governance status, ledger template |
+| [int-001b/](int-001b/README.md) | INT-001B T1 report: governance changes and diagnostic provenance (tests, limits), governance status, ledger template; T2 report: [deterministic understanding and verifier v0](int-001b/T2_UNDERSTANDING.md) (shadow only) |
 
 Statuses: **proposed** (idea only) · **implemented** (code/docs exist) · **measured** (observed in a recorded run)
 · **independently verified** (reproduced against an independent reference or by a different reviewer).

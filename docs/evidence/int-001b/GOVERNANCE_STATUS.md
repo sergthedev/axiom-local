@@ -28,6 +28,10 @@ uninstalled. It makes **no claim that all earlier ADRs are ratified**: only ADR 
   own technical start gate (T2 on the accepted T1 head, T3 on a reviewed T2, T4 and T6 on the T0 and T1 reviews and the
   governance acceptance). **No work on any of them has started.** T5 and T7 are not separately authorized. The reviews of T0
   (draft PR #36, independent fix) and of T1 precede T2 and T3.
+  *Update recorded in INT-001B T2:* the sentence above is the state at T1. The T2 start gate was opened by Issue #32
+  comment 7292658992 (T1 accepted conditionally; T1 Studio CI deferred until before integration), and T2 is now a draft
+  stacked on PR #37, shadow only, under review ([T2_UNDERSTANDING.md](T2_UNDERSTANDING.md)). T3, T4 and T6 have not
+  started.
 - Installation of any build, composition of T0 with the research and T1 branches, and any merge each need their own
   reviewed approval.
 - Model load, generation, training, benchmark or timing run, validation, held-out or sealed access, human data

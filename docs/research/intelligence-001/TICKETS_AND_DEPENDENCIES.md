@@ -5,20 +5,20 @@ was open, approved or started.** Per Issue #27 they were roadmap labels, not per
 before any branch or code existed. "Boundary" lists what a ticket may *not* do even once approved. The tables and ticket
 text below are that proposal; the current status is the next block.
 
-> **Current status (Issue #31 and its follow-ups; updated in INT-001B T1 revision).**
+> **Current status (Issue #31 and its follow-ups; updated in INT-001B T1 revision; T2 row updated in INT-001B T2).**
 >
 > | Ticket | Issue | Current status |
 > |---|---|---|
 > | T0 | draft PR #36 | independent product fix, reviewed separately; not merged, not part of this branch |
 > | T1 | Issue #31, draft PR #37 | implemented as a draft, under technical review; final acceptance pending |
-> | T2 | Issue #32 | open, approved in principle, **blocked** until the T1 exact head is accepted as its base (start gate) |
+> | T2 | Issue #32 | start authorized on the T1 head (Issue #32 comment 7292658992); implemented as a draft stacked on PR #37, shadow only, under technical review ([T2 report](../../evidence/int-001b/T2_UNDERSTANDING.md)) |
 > | T3 | Issue #33 | open, approved in principle, **blocked** until T2 is reviewed (start gate) |
 > | T4 | Issue #34 | open, approved in principle (the correlation matrix only), **blocked** until T0 and T1 are reviewed and the governance and scope lock are accepted (start gate) |
 > | T5 | none | **not separately authorized** |
 > | T6 | Issue #35 | open, approved in principle (preparation only, no collection or scoring), **blocked** until T0 and T1 are reviewed and the evaluation-governance preparation is approved (start gate) |
 > | T7 | none | **not separately authorized** |
 >
-> "Approved in principle" is not a start: no T2, T3, T4 or T6 work has begun, and each begins only at its own technical
+> "Approved in principle" is not a start: no T3, T4 or T6 work has begun (T2 began at its gate), and each begins only at its own technical
 > start gate. The dependency order below is unchanged and nothing here expands any authorization. Decisions D-1 to D-3,
 > D-5, D-7 and D-8 to D-11 have a recorded outcome in
 > [GOVERNANCE_STATUS.md](../../evidence/int-001b/GOVERNANCE_STATUS.md); ADRs 0017 to 0020 are accepted as bounded design
