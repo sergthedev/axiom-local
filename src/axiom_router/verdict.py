@@ -384,14 +384,23 @@ def check_reading_admissible(
     return Check(cid, "pass", "no_reading_blocker")
 
 
+_PARAMETER_REASON_OPERATION: dict[str, str] = {
+    "missing_cluster_count": "cluster",
+    "missing_correlation_method": "relate",
+}
+
+
 def check_clarification_supported(
     candidate: Candidate, reading: Reading, view: SchemaView, limits: Limits
 ) -> Check:
     """A clarification's column ids must exist, and its reason must not contradict the reading.
 
     ``missing_column`` and ``missing_operation`` fail when the reading established what they say
-    is missing; ``missing_cluster_count`` and ``missing_correlation_method`` are checked by
-    ``k_matches_request`` and ``method_matches_request``; ``ambiguous_column``,
+    is missing; ``missing_cluster_count`` and ``missing_correlation_method`` fail when the
+    candidate's operation hint or the reading's operation is not cluster or relate respectively,
+    pass when the reading establishes that operation (the stated value is then judged by
+    ``k_matches_request`` and ``method_matches_request``), and are insufficient evidence when the
+    operation is unresolved; ``ambiguous_column``,
     ``column_type_mismatch``, ``multiple_operations`` and ``invalid_parameter`` pass only with
     matching evidence in the reading; anything else is insufficient evidence.
     """
@@ -417,10 +426,16 @@ def check_clarification_supported(
         if "columns" in missing:
             return Check(cid, "pass", "columns_missing_in_reading")
         return Check(cid, "insufficient_evidence", "columns_not_established")
-    if reason == "missing_cluster_count":
-        return Check(cid, "not_applicable", "checked_by_k_matches_request")
-    if reason == "missing_correlation_method":
-        return Check(cid, "not_applicable", "checked_by_method_matches_request")
+    if reason in _PARAMETER_REASON_OPERATION:
+        required = _PARAMETER_REASON_OPERATION[reason]
+        if candidate.operation is not None and candidate.operation != required:
+            return Check(cid, "fail", "reason_irrelevant_to_operation_hint")
+        if reading.operation is not None and reading.operation != required:
+            return Check(cid, "fail", "operation_established_elsewhere")
+        if reading.operation == required:
+            # The value itself is judged by k_matches_request or method_matches_request.
+            return Check(cid, "pass", "operation_relevant")
+        return Check(cid, "insufficient_evidence", "operation_relevance_unresolved")
     if reason == "missing_operation":
         if reading.operation is not None:
             return Check(cid, "fail", "operation_established")

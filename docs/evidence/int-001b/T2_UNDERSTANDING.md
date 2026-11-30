@@ -117,8 +117,9 @@ A number is a `k` only in these forms: whitespace, one hyphen or a plus sign may
 other punctuation ends the phrase ("for 1990, cluster ..." is not k = 1990; a property test found this case and it was
 fixed). A count phrase reaches its number only across spaces, an optional `=` or `:` and an optional sign ("cluster count
 is. 4 ..." and "küme sayısı? 4" are not counts; review revision). A sign directly before the number (ASCII hyphen-minus or
-plus, U+2010 to U+2015 dashes, U+2212 minus, small and full-width forms) makes the count `invalid`; a negative count is
-never read as a positive one. A dash between two numbers stays a range ("3-5"). Numbers elsewhere (years, "table 3", "two columns", "into 4" with no noun) are reported in `other_numbers` and are
+plus, U+2010 to U+2015 dashes, U+2212 minus, small and full-width forms) makes the count `invalid`, also when only
+whitespace separates the sign from the number, including line breaks and Unicode spaces (second review revision); a
+negative count is never read as a positive one. A dash between two numbers stays a range ("3-5"). Numbers elsewhere (years, "table 3", "two columns", "into 4" with no noun) are reported in `other_numbers` and are
 not a `k`. Numbers inside a decided column mention are never a `k`.
 
 | `k.status` | When | Clear? |
@@ -196,7 +197,7 @@ candidate and the schema projection; it never sees model text, prompts or rows, 
 | `language_consistent` | | | always `not_applicable`: `axiom.candidate/1` has no language field |
 | `refusal_cue_respected` | no refusal cue and a plan; or a `REJECT` with a cue's reason | a plan or clarification despite a refusal cue | a `REJECT` with no cue found (the list is small) or with another reason; a negated cue |
 | `reading_admissible` (review revision) | the reading has no blocker | | the reader itself blocked the reading: `format_characters`, `too_many_mentions`, `cue_inside_column_name`, `negation`, `unexpected_parameter` or `candidate_invalid` |
-| `clarification_supported` (review revision; `CLARIFY` only) | `missing_column` when the reading lacks the columns; `missing_operation` or `multiple_operations` when the reading says so; `ambiguous_column`, `column_type_mismatch`, `invalid_parameter` with matching evidence in the reading | a column id not in the schema; `missing_column` when the reading established every slot of the operation; `missing_operation` or `multiple_operations` when the reading resolved one operation | `column_not_found`, or a reason without matching evidence. `missing_cluster_count` and `missing_correlation_method` are `not_applicable` here because `k_matches_request` and `method_matches_request` check them |
+| `clarification_supported` (review revision; `CLARIFY` only) | `missing_column` when the reading lacks the columns; `missing_operation` or `multiple_operations` when the reading says so; `ambiguous_column`, `column_type_mismatch`, `invalid_parameter` with matching evidence in the reading | a column id not in the schema; `missing_column` when the reading established every slot of the operation; `missing_operation` or `multiple_operations` when the reading resolved one operation | `column_not_found`, or a reason without matching evidence. `missing_cluster_count` (needs cluster) and `missing_correlation_method` (needs relate): pass when the reading establishes that operation, fail when the candidate's operation hint or the reading's operation is another one, otherwise `insufficient_evidence`; the stated `k` or method is still judged by `k_matches_request` and `method_matches_request` (second review revision) |
 
 Outcome precedence: `infeasible` (kinds or limits fail), `unsupported` (the refusal check fails), `discrepancy` (any other
 fail), `insufficient_evidence` (no fail, some applicable check without evidence), `consistent` (every applicable check
@@ -347,3 +348,44 @@ no operation cue. `column_not_found` gives `insufficient_evidence`.
 
 The revised head and CI are reported on the pull request. T2 is on hold and T3 is not authorized until this revision is
 reviewed.
+
+## 11. Second review revision (Technical Lead, PR #38 comment 7293665324)
+
+### 11.1 Residual corrections: tests first, actual reproductions on `9ce1c9a`
+
+`tests/test_router_t2_revision2.py` (143 tests) was written before any fix. On the unrevised head **110 of the 143
+failed**. Reproductions observed in this container on `9ce1c9a` (not reviewer runs):
+
+| # | Counterexample | Observed on `9ce1c9a` | After the revision |
+|---|---|---|---|
+| 1 | 120 signed counts: 5 phrasings (TR and EN, `into N clusters`, `k=`, `k =`, `cluster count is`, `N kümeye`) x 3 signs (`-`, U+2212, `+`) x 8 separators between sign and number (LF, CRLF, `" \n "`, NBSP, U+2003, U+3000, tab plus LF, U+2009) | **96 read as `k = 4` `stated` with a clear `PLAN cluster`**; the other 24 gave `absent` | all 96 that matched a form are `invalid`, none clear, no positive `k`, nothing prefilled; the 24 stay `absent` (not clear) |
+| 1 | Controls across the same 8 separators: "3 - 5 clusters", "for 2024 - cluster ... into 4 clusters", whitespace between column and "into 4 clusters" | unchanged | unchanged: `range`; `stated` 4; `stated` 4 and clear |
+| 2 | `CLARIFY missing_cluster_count` for "summarize year" or "correlation of year and gdp_growth_pct"; `missing_correlation_method` for "summarize year" or for "cluster ..." with hint `cluster`; either reason with hint `inspect` (6 cases) | `clarification_supported` **`not_applicable`**, outcome **`consistent`** | `fail` (`operation_established_elsewhere` or `reason_irrelevant_to_operation_hint`), outcome `discrepancy` |
+| 2 | Either reason for "year and gdp_growth_pct" (no operation cue), with or without hint `cluster` (3 cases) | `not_applicable`, outcome **`consistent`** | `insufficient_evidence` (`operation_relevance_unresolved`), outcome `insufficient_evidence` |
+| 2 | Genuine: `missing_cluster_count` for "cluster year and gdp_growth_pct", `missing_correlation_method` for "correlation of ...", with no hint or the matching hint (4 cases) | outcome `consistent`, check `not_applicable` | check `pass` (`operation_relevant`), outcome `consistent` |
+| 2 | Recorded request #3 (J2) and its recorded `missing_cluster_count` candidate | `discrepancy`, `k_matches_request` fail, check `not_applicable` | still `discrepancy` on `k_matches_request`; the check is `pass` (the operation is relevant; the stated k=4 is what contradicts the clarification) |
+| 3 | Mention-cap fixture | already triggered the cap | the test now asserts `too_many_mentions` and exactly `MAX_MENTIONS` mentions before checking the verdict |
+
+### 11.2 What changed
+
+- `understand.py`: one line in `qualify`. The text before the number is stripped of all whitespace (`str.rstrip()`)
+  instead of only spaces and tabs before the sign is looked for, so the sign is seen across line breaks and Unicode
+  spaces. The range exemption (a dash between two numbers, matched with `\s`) is unchanged. No table, lexicon, form or
+  gap pattern was broadened.
+- `verdict.py`: `clarification_supported` judges `missing_cluster_count` and `missing_correlation_method` by operation
+  relevance (section 4) instead of returning `not_applicable`. `CHECK_IDS`, the outcomes and their precedence are
+  unchanged.
+- No change to `axiom.candidate/1`, the live runtime, routing, the Guard, the Core, the UI or dependencies; no new
+  wiring.
+
+### 11.3 Results after the revision (local, Linux container)
+
+| Check | Result |
+|---|---|
+| `tests/test_router_t2_revision2.py` before the fixes | 110 failed, 33 passed |
+| the five T2 test files after the fixes | 411 passed |
+| `uv run pytest` | **1457 passed, 4 skipped** (+143 over `9ce1c9a`; 4 skipped are the macOS installer tests) |
+| `uv run ruff check .`, `uv run ruff format --check .` | clean |
+
+These are unit and regression tests of designed behaviour, not accuracy. The revised head and CI are reported on the
+pull request. T2 stays on hold; T3 is not authorized.

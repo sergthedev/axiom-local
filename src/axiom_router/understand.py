@@ -1053,7 +1053,7 @@ def _k_forms(
             return "decimal"
         before = text[toks[i_num - 1].end if i_num > 0 else 0 : toks[i_num].start]
         after_num = _gap(text, toks, i_num)
-        lead = before.rstrip(" \t")
+        lead = before.rstrip()
         if (
             lead
             and lead[-1] in _SIGN_CHARS
