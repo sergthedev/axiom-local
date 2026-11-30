@@ -26,6 +26,13 @@ GitHub is the single source of truth. Issues define scope; pull requests carry r
 3. Inspect the repository and `git status` before editing.
 4. Implement only the approved issue. Do not expand scope.
 5. Branch from `main`, make focused commits, run the real tests locally.
+   **Approved exception (stacked draft branches).** The Technical Lead may authorize, on the issue, a *stacked* draft
+   branch whose pull request targets another open pull request's branch instead of `main` (for example the INT-001A
+   research branch, PR #29, and the INT-001B work built on it). The exception is explicit and per-issue: the issue and the
+   authorization comment name the exact parent branch and commit; the stacked pull request stays a **draft**; nothing is
+   merged, rebased, cherry-picked or force-pushed across branches; work never lands on `main` except by a reviewed merge
+   the owner approves; independent fixes (for example PR #36) are not combined with stacked work without a separate,
+   explicit, reviewed composition. Without such an authorization, branch from `main`.
 6. Update `REFERENCES.md`, ADRs and `docs/evidence/` when the change touches them.
 7. Push the branch and open a pull request that links the issue. Fill in the PR template honestly.
 8. Report results and blockers on the issue. Stop and wait for review.
@@ -40,6 +47,18 @@ Capabilities: **Inspect** (descriptive statistics, data quality), **Relate** (Pe
 
 Out of scope: authentication, cloud services, telemetry, API keys, execution of model-generated code,
 RAG, forecasting. The application runtime must work offline after initial dependency/model setup.
+
+Amendments authorized by the Technical Lead and the owner (Issue #31, INT-001B T1; ADR 0019). They are narrow, and **no
+other roadmap item, ticket or ADR can widen the scope lock; only the owner can**:
+
+- **Static, local, versioned method-card lookup** is in scope as a design: method cards are files shipped with the
+  application and looked up by method identifier. It is not retrieval over user text, not embeddings or vector search,
+  not a network call, and not a model writing method content.
+- **One Core+ method, the correlation matrix, is explicitly authorized under review** (ticket T4). It is not implemented
+  or approved to be built until T4 has its own approval; it is not a broad rollout of methods, and every later method
+  needs its own owner-approved amendment, oracle and review.
+- **Still out of scope:** RAG and any advanced retrieval, forecasting (including benchmark forecasts) and any other new
+  method, until separately amended by the owner.
 
 ## Scientific integrity
 

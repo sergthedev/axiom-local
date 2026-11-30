@@ -1,6 +1,6 @@
 # ADR 0018: Schema-conditioned constrained generation and claim verification
 
-- Status: Proposed (research only; awaiting technical review and owner approval)
+- Status: Accepted as a bounded design decision (Issue #31, INT-001B T1, 2026-11-30). **Not a runtime authorization**: no mask, logits processor or worker change exists or is approved. Originally proposed in INT-001A.
 - Date: 2026-11-30
 - Issue / PR: Issues #27 and #28 (INT-001A); documentation-only draft PR targeting `feat/studio-005-product-excellence`
 - Builds on ADR 0009 (candidate contract) and ADR 0015 (Insights); implements the model-facing half of ADR 0017
@@ -64,3 +64,19 @@ semantic quality must be measured, not assumed.
 
 REF-048, REF-051 to REF-058, REF-063, REF-064; ADR 0009, ADR 0012, ADR 0015; `docs/research/intelligence-001/`
 (`ASSISTANT_CONTRACTS.md` sections 4 and 8).
+
+## Acceptance record (INT-001B T1, Issue #31)
+
+**Accepted.** The schema-conditioned constraint and independent claim verification as the design basis (decision items 1
+to 5), with the validator and Guard unchanged as defence in depth (item 2).
+
+**Not authorized.** Writing a mask (ticket T3), wiring `logits_processors` into the worker, adding `llguidance` or any
+other dependency (needs the owner's approval), and any constrained-versus-unconstrained comparison. Enumeration tests
+come before any model run (item 3). No Insights claim verifier exists yet (ticket T7).
+
+**Item 6 (failure sub-codes and route labels)** is implemented by T1 as additive diagnostics, with the code names
+verified against the code: planner `CandidateError`, `SemanticError`, `PlanError`, `WorkerError` and `PackError` codes
+and the Insights validation codes `invalid_json`, `invalid_shape`, `unknown_id`, `duplicate_id` and `invalid_list`. They
+are a closed allow-list with a safe `unspecified` fallback; the model's text, prompts, paths and rows are never
+included; nothing is persisted or logged by default. No prompt, validator, decoding setting or Guard semantic changed.
+It is a draft pull request, not merged or released.

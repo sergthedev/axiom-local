@@ -21,11 +21,17 @@ Statuses: Proposed, Accepted, Superseded, Rejected. Cite `REF-NNN` IDs from `REF
 | [0014](0014-studio-packaging-ax01-integration-and-update-contract.md) | Standalone Studio app, optional AX-01 worker and update contract | Proposed |
 | [0015](0015-ax01-insights.md) | AX-01 Insights: an evidence-grounded interpretation layer | Proposed |
 | [0016](0016-studio-read-only-projections.md) | Read-only display projections for Studio: histogram extrema, cluster members, eligibility preview, matching-file link, log axes | Proposed |
-| [0017](0017-hybrid-staged-assistant-architecture.md) | Staged hybrid architecture for AX-01 and the research assistant (INT-001A) | Proposed |
-| [0018](0018-constrained-generation-and-claim-verification.md) | Schema-conditioned constrained generation and claim verification (INT-001A) | Proposed |
-| [0019](0019-core-plus-method-registry-and-dependency-policy.md) | Core+ method registry, dependency policy and engine identity (INT-001A) | Proposed |
-| [0020](0020-evaluation-governance-and-release-gates.md) | Independent evaluation governance and release gates (INT-001A) | Proposed |
+| [0017](0017-hybrid-staged-assistant-architecture.md) | Staged hybrid architecture for AX-01 and the research assistant (INT-001A) | Accepted as a bounded design decision (Issue #31); not a runtime authorization |
+| [0018](0018-constrained-generation-and-claim-verification.md) | Schema-conditioned constrained generation and claim verification (INT-001A) | Accepted as a bounded design decision (Issue #31); not a runtime authorization |
+| [0019](0019-core-plus-method-registry-and-dependency-policy.md) | Core+ method registry, dependency policy and engine identity (INT-001A) | Accepted with the approved dependency policy (Issue #31); not a build authorization |
+| [0020](0020-evaluation-governance-and-release-gates.md) | Independent evaluation governance and release gates (INT-001A) | Accepted for protocol preparation only (Issue #31); collection and thresholds gated |
 
-Numbering note: the TR branches (PR #15, #16) and the Studio branches (PR #18, #20) both use 0013 and 0014 for different
-records. ADRs 0017 to 0020 avoid the collision and nothing was renumbered; the technical lead assigns final numbers
-(INT-001A decision D-11).
+Numbering: the experiment lineage (PR #15, #16) and the product lineage (PR #18 to #26) both used 0013 and 0014 for different
+records. The product lineage keeps 0013 and 0014 and 0015 to 0020; the original experiment ADRs are **reserved 0021 and
+0022** and nothing was renamed. The provenance map with original hashes and the verification is in
+[ID_RESERVATIONS.md](ID_RESERVATIONS.md). The next unused identifier is 0023.
+
+Status vocabulary: **Proposed** (written, not decided), **Accepted** (decided as a design; the row says exactly what is
+and is not authorized), **Superseded**, **Rejected**. An accepted ADR is not an implemented or released feature, and no
+row here claims that every earlier ADR was ratified: rows 0002 to 0006, 0009 to 0016 are still **Proposed**. What is
+proposed, accepted and shipped is summarized in [GOVERNANCE_STATUS](../evidence/int-001b/GOVERNANCE_STATUS.md).

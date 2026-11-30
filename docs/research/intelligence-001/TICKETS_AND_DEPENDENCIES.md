@@ -4,6 +4,12 @@ Status: **proposal. No ticket below is open, approved or started.** Per Issue #2
 permissions. Each needs its own approval before any branch or code exists. "Boundary" lists what a ticket may *not* do
 even once approved.
 
+> **Status update (INT-001B, Issue #31).** Decisions D-1 to D-3, D-5, D-7 and D-8 to D-11 have a recorded outcome in
+> [GOVERNANCE_STATUS.md](../../evidence/int-001b/GOVERNANCE_STATUS.md); ADRs 0017 to 0020 are accepted as bounded design
+> decisions (not runtime authorizations). **T1** is implemented as a draft pull request awaiting review. T0 is an
+> independent product fix (draft PR #36). T2 to T7 are *not* open or authorized; the review of T0 and T1 precedes T2 and
+> T3. The proposal text below is otherwise unchanged, except where a line carries an *Amended* note.
+
 ## 1. Priority and dependency table
 
 Priority reflects expected harm removed per unit of risk and effort (`EVIDENCE_AND_FAILURES.md`, section 6).
@@ -114,7 +120,7 @@ Core+ method (T4), not whether to train a larger model.**
   Passport replays are identical to a direct Core run before and after (R1 pattern); (g) fresh-process replay of a new
   Passport returns `exact_match` on the development machine, and a Windows CI comparison report is recorded; (h) a
   reviewed English and Turkish method card; (i) documentation states the engine-identity change.
-- **Boundary.** No inferential output; no new dependency; `scipy` remains transitive in this ticket; no change to
+- **Boundary.** No inferential output; no new shipped package: `scipy` is made a **direct dependency pinned to the version already locked** in this ticket (*Amended by Issue #31: ADR 0019's direct-pin policy governs; this line previously said "remains transitive"*); `statsmodels` and high-precision oracles are development-only and only if needed; no change to
   existing result bytes; no interface copy that implies causation.
 
 ### T5 to T7 in brief

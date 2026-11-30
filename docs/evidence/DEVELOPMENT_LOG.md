@@ -639,3 +639,14 @@ for a comprehensive final audit of AXIOM Verify.
 - Discrepancies recorded, none fixed: ADR numbering collision between TR and Studio branches; `_latest_view` consistency with the Guard (by reading); AGENTS.md scope lock versus forecasting and retrieval. R1 CI re-read on 2026-11-30: all three check runs for head `1a7c3fee` completed with success; a local run on that head gave 961 passed, 4 skipped, ruff clean.
 - Limits: no host reached for some sources from the container (Apple page read through the device browser pane); mlx-lm support for newer architectures not verified (ticket T5); methods papers are bibliographic records only; every number beyond cited figures is arithmetic or a proposal.
 - Open: technical review; owner decisions D-1 to D-11; no implementation ticket opened.
+
+## 2026-11-30 - INT-001B T1 (Issue #31): diagnostic provenance and architecture governance
+
+- Input: Issue #31 and the Technical Lead clearance (comment 7289226944). Branch stacked on the exact PR #29 head `15d31fcb2be4843eacaabf177208c2fccbe3e7e4`; draft PR targeting that PR's branch; T0 (PR #36) not merged, cherry-picked or rebased. No model load or generation, training, benchmark or timing run, validation, held-out or sealed access, human data collection, download, network in the runtime, installation or merge.
+- Done (governance, documentation only): ADR 0017 to 0020 acceptance records; ADR 0021 and 0022 reserved with a provenance map verified over all branch and pull-request heads; scope-lock amendment (method-card lookup, correlation matrix under review; RAG, retrieval, forecasting still excluded); stacked-draft-branch exception; T4 dependency wording reconciled (direct `scipy` pin belongs to T4); ledger template; governance status table.
+- Done (code): additive `axiom.diagnostic/1` for planner and Insights replies, closed allow-lists checked against the source, bilingual reasons, route and pack identity where known, bounded in-memory counts, interface line; 46 Python tests (FAKE worker, synthetic fixtures), 5 frontend tests, 5 governance guard tests.
+- Measured (local): baseline 961 passed, 4 skipped and vitest 144 passed before; after: 1012 passed, 4 skipped, vitest 149 passed, ruff, `tsc` and eslint clean. CI on macOS and Windows is recorded on the pull request.
+- Found: the recorded identity field is `code.package_files_sha256`, not `engine_sha256` as ADR 0019 and the roadmap prose said (corrected in the acceptance record and the roadmap cell). My first edit of ADR 0019 matched the wrong occurrence of a heading and removed text; the new governance guard test caught it before commit and the file was restored and edited again.
+- Deferred: sanitized export of the counts (needs a new protocol operation or an `export_artifact` extension, which no existing contract supports). Not started: T2, T3, T4, T6.
+- Open: technical review of T1; T2 and T3 stay closed until the T0 and T1 reviews.
+
