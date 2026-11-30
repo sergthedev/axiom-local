@@ -1,0 +1,66 @@
+# ADR 0018: Schema-conditioned constrained generation and claim verification
+
+- Status: Proposed (research only; awaiting technical review and owner approval)
+- Date: 2026-11-30
+- Issue / PR: Issues #27 and #28 (INT-001A); documentation-only draft PR targeting `feat/studio-005-product-excellence`
+- Builds on ADR 0009 (candidate contract) and ADR 0015 (Insights); implements the model-facing half of ADR 0017
+
+## Context
+
+The worker passes no logits processor, so the model can emit any string and the validator rejects it afterwards.
+EXP-009 recorded 133 invalid-JSON outputs (0.6B) and 79 schema-invalid outputs (1.7B); EXP-010 recorded 28 invalid-JSON
+outputs and 8 at the 256-token cap. Infeasible slots (a group-by on a numeric column; Compare with no text column) and
+unread explicit parameters are decidable from the schema and the request without a model. The installed mlx-lm exposes
+`logits_processors` on `generate_step` and `stream_generate` (REF-048). Published work shows constrained decoding can
+enforce a grammar (REF-055, REF-056) but that format restriction can lower reasoning accuracy (REF-058), so the effect on
+semantic quality must be measured, not assumed.
+
+## Alternatives considered
+
+1. **Hand-written finite-state mask** over the candidate grammar and the schema's ids, via `logits_processors`. No
+   dependency; the grammar is small (ADR 0009's exact key set).
+2. **llguidance** (MIT, abi3 macOS arm64 wheel, no required dependencies; REF-051). Fallback if the hand-written mask
+   proves inadequate. Needs the owner's dependency approval.
+3. **xgrammar** (requires torch; REF-052). Rejected: size and ADR 0012's optional environment.
+4. **llama.cpp GBNF** (REF-053). Requires a different runtime; rejected for the current stack.
+5. **Outlines mlx-lm integration** (REF-054). Considered; adds a dependency for a grammar small enough to hand-write.
+6. **Retry and repair** of invalid output. Rejected; ADR 0015 already forbids repair.
+
+## Decision
+
+1. **Mask derived from the schema projection** (`axiom.schema-view/1`): operation values from the supported set,
+   `Compare` absent when the schema has no text column, `group_by` only text ids, `x`, `y`, `measure`, `features` only
+   numeric ids, `k` within Core limits, reason codes from the ADR 0009 list. Invalid prefixes are unreachable, so
+   structural validity is a property of construction.
+2. **The validator stays.** The mask is defence in depth; `validate_candidate`, the Guard and the confirmation flow are
+   unchanged and still run on every candidate.
+3. **Enumeration tests first.** Before any model run, tests enumerate the mask on synthetic schemas with a tokenizer file
+   only and show every string it admits passes `validate_candidate` or is a defined rejection. The gate "structural
+   validity at least 99 % by construction" is verified by enumeration, not by sampling.
+4. **Measure the cost.** A pre-registered constrained-versus-unconstrained comparison on the independent evaluation
+   (ADR 0020) decides whether the mask becomes default; semantic quality must not be worse (REF-058).
+5. **Insights claims.** For any explanation beyond the deterministic templates, claims are typed
+   (`axiom.insight/2`): each claim cites evidence ids and a predicate from a closed list, and a verifier checks the
+   predicate against the Core result. A claim with an unsupported predicate, number or id is dropped and recorded; the
+   deterministic document is always present. Hypotheses and limitations remain labelled apart from observations.
+6. **Failure sub-codes and route labels** are recorded in the ledger and status line (additive; no behaviour change).
+7. **No runtime change is authorized by this ADR.** It records the design for review.
+
+## Tradeoffs and consequences
+
+- A mask couples the decoder to the schema projection; schema changes need mask tests.
+- Constrained output removes malformed JSON but not wrong-but-valid plans; the verifier and evaluation address that.
+- Hand-written masks need tokenizer-aware testing (multi-token ids, Turkish characters in column names).
+- Claim verification covers claims the predicate list can express; free prose beyond it is not offered.
+
+## Unvalidated assumptions
+
+- That mlx-lm 0.32.2 `logits_processors` can carry the mask at acceptable latency (not measured; ticket T5 and later
+  tests).
+- That masking does not degrade semantic quality for this task (REF-058 warns it can; measure).
+- That the predicate list covers the facts worth stating (expert review).
+
+## References
+
+REF-048, REF-051 to REF-058, REF-063, REF-064; ADR 0009, ADR 0012, ADR 0015; `docs/research/intelligence-001/`
+(`ASSISTANT_CONTRACTS.md` sections 4 and 8).
