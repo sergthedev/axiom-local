@@ -98,7 +98,7 @@ export function devBridgePlugin(): Plugin {
         if (!(ALLOWED_OPS as readonly string[]).includes(op)) return fail("operation_not_allowed", "this operation is not available");
         const params = { ...((data.params as Record<string, unknown>) ?? {}) };
         if ("path" in params) return fail("invalid_params", "paths cannot be supplied by the interface");
-        const wantsFile = op === "probe_csv" || op === "load_dataset" ? "open" : op === "export_artifact" ? "save" : null;
+        const wantsFile = op === "probe_csv" || op === "load_dataset" || op === "load_matching_dataset" ? "open" : op === "export_artifact" ? "save" : null;
         if (wantsFile) {
           const g = typeof data.fileId === "string" ? grants.get(data.fileId) : undefined;
           if (!g || g.kind !== wantsFile) return fail("unknown_file", "this file was not granted by the person");
