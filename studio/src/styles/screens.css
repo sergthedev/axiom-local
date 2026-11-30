@@ -300,3 +300,6 @@ details[open] > summary::before { transform: translateY(-2px) rotate(45deg); }
 .mark-minus { font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) { .chip, .chip.on { transition: none; } }
 .insight-list > .insight-item { padding: 8px 12px; border-radius: var(--r-btn); border: 1px solid var(--edge); background: color-mix(in srgb, var(--hover) 60%, transparent); }
+.saved-notice p { margin: 0 0 2px; }
+.warnings li { display: block; }
+.warnings .warning-original { display: block; }

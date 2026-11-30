@@ -20,3 +20,4 @@ Statuses: Proposed, Accepted, Superseded, Rejected. Cite `REF-NNN` IDs from `REF
 | [0013](0013-studio-architecture.md) | AXIOM Studio desktop architecture, bridge protocol and design system | Proposed |
 | [0014](0014-studio-packaging-ax01-integration-and-update-contract.md) | Standalone Studio app, optional AX-01 worker and update contract | Proposed |
 | [0015](0015-ax01-insights.md) | AX-01 Insights: an evidence-grounded interpretation layer | Proposed |
+| [0016](0016-studio-read-only-projections.md) | Read-only display projections for Studio: histogram extrema, cluster members, eligibility preview, matching-file link, log axes | Proposed |

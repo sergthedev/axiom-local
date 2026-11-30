@@ -15,6 +15,7 @@ value. Each function is a pure projection that the Studio interface shows next t
 from __future__ import annotations
 
 import math
+import unicodedata
 from collections.abc import Sequence
 from typing import Any
 
@@ -25,6 +26,17 @@ from axiom.ingest import Dataset
 MAX_MEMBER_PAGE = 200
 MAX_QUERY_CHARS = 200
 MEMBER_CODES = frozenset({"members", "excluded"})
+
+
+def fold_for_search(text: str) -> str:
+    """Case- and diacritic-insensitive form for a view-only search, aware of Turkish letters.
+
+    ``İ``, ``I`` and ``ı`` all fold to ``i`` and ``ğ ş ç ö ü`` to their ASCII letters, so typing
+    ``AGRI`` or ``agri`` finds ``Ağrı``. It only decides which rows a person sees, never the data.
+    """
+    decomposed = unicodedata.normalize("NFKD", text.casefold())
+    stripped = "".join(c for c in decomposed if not unicodedata.combining(c))
+    return stripped.replace("ı", "i")
 
 
 class DisplayOpError(Exception):
@@ -201,7 +213,7 @@ def cluster_members(
         present = set(ordinals)
         rows = [(o, None) for o in range(1, n_total + 1) if o not in present]
 
-    needle = (query or "").strip().casefold()
+    needle = fold_for_search((query or "").strip())
     if needle:
 
         def matches(item: tuple[int, int | None]) -> bool:
@@ -210,7 +222,7 @@ def cluster_members(
                 return True
             if ds is not None and label_column is not None:
                 v = ds.columns[label_column][o - 1]
-                return v is not None and needle in str(v).casefold()
+                return v is not None and needle in fold_for_search(str(v))
             return False
 
         rows = [r for r in rows if matches(r)]

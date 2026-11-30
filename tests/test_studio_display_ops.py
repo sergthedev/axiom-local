@@ -206,11 +206,16 @@ def test_members_paginate_filter_and_search_without_changing_counts(
     one = members(svc, aid, cluster=0, limit=200)
     assert one["total_matching"] == one["cluster_counts"][0] and one["n_eligible"] == 16
     assert all(r["cluster"] == 0 for r in one["rows"])
-    hit = members(svc, aid, query="şırnak", label_column="name")  # case-insensitive, locale-free
-    assert [r["ordinal"] for r in hit["rows"]] in (
-        [9],
-        [],
-    )  # casefold keeps the dotless/dotted letter
+    for typed in (
+        "şırnak",
+        "ŞIRNAK",
+        "sirnak",
+        "SİRNAK",
+    ):  # Turkish case and diacritics fold together
+        hit = members(svc, aid, query=typed, label_column="name")
+        assert [r["ordinal"] for r in hit["rows"]] == [9], typed
+    agri = members(svc, aid, query="AGRI", label_column="name")
+    assert [r["ordinal"] for r in agri["rows"]] == [12]
     assert members(svc, aid, query="7", limit=200)["rows"][0]["ordinal"] == 7  # ordinal search
     assert members(svc, aid, query="zzz", label_column="name")["total_matching"] == 0
     for bad in ({"limit": 0}, {"limit": 201}, {"offset": -1}, {"cluster": 3}, {"scope": "x"},

@@ -62,9 +62,10 @@ export function ResultsScreen() {
 
       {analysis.provenance === "saved_file" && (
         <div className="inline-alert saved-notice" role="note">
-          <span>
-            {analysis.dataset_loaded ? t("results.savedLinked") : t("results.savedNoFile")} {!analysis.passport && t("results.passportSavedWhy")}
-          </span>
+          <div>
+            <p>{analysis.dataset_loaded ? t("results.savedLinked") : t("results.savedNoFile")}</p>
+            {!analysis.passport && <p className="faint small">{t("results.passportSavedWhy")}</p>}
+          </div>
           {!analysis.dataset_loaded && (
             <Button size="sm" icon={<FolderOpen size={14} aria-hidden />} onClick={() => void openMatchingFile(analysis.analysis_id)}>{t("members.openFile")}</Button>
           )}
@@ -96,7 +97,8 @@ function usePlot(analysis: AnalysisPayload, params: Record<string, unknown> = {}
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bridge, analysis.analysis_id, analysis.dataset_loaded, key]);
-  return stored && stored.key === key ? stored.plot : null;
+  // Without the open file there is nothing to show: a plot drawn before the file was closed is not kept on screen.
+  return stored && stored.key === key && analysis.dataset_loaded ? stored.plot : null;
 }
 
 /** Per-axis display scale for a scatter plot. Linear by default; logarithmic only when every represented value is positive. */
@@ -156,16 +158,9 @@ function ScaleControls({ labels, domain, scales, onChange, reset }: { labels: { 
 }
 
 function PlotUnavailable({ analysis }: { analysis: AnalysisPayload }) {
-  const { t, openMatchingFile } = useStudio();
+  const { t } = useStudio();
   if (analysis.dataset_loaded) return <p className="faint small">{t("common.loading")}</p>;
-  return (
-    <div className="plot-unavailable">
-      <p className="faint small">{t("results.plotUnavailable")}</p>
-      {analysis.provenance === "saved_file" && (
-        <Button size="sm" icon={<FolderOpen size={14} aria-hidden />} onClick={() => void openMatchingFile(analysis.analysis_id)}>{t("members.openFile")}</Button>
-      )}
-    </div>
-  );
+  return <p className="faint small">{t("results.plotUnavailable")}</p>;
 }
 
 function SampleNote({ plot }: { plot: { sampled: boolean; n_shown: number; n_used: number } }) {
