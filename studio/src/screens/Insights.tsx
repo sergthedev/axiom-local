@@ -19,6 +19,11 @@ import { useStudio } from "../state/studio";
 /** Context a person gave for columns of one analysis; kept for the session so it survives screen changes. */
 const contextMemory = new Map<string, InsightContextEntry[]>();
 
+/** Honors the system's reduced-motion setting for programmatic scrolling (CSS cannot reach scrollIntoView). */
+function prefersReducedMotion(): boolean {
+  return typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+}
+
 type Phase =
   | { kind: "loading" }
   | { kind: "ready"; doc: InsightDoc; cached: boolean }
@@ -36,7 +41,7 @@ function plainText(doc: InsightDoc, t: (k: never) => string): string {
 
 /** The interpretation layer for one result. The Core result above it is the only source of every number. */
 export function InsightsPanel({ analysis }: { analysis: AnalysisPayload }) {
-  const { state, t, bridge, prefillBuilder, go, setSettings, setInsightActivity } = useStudio();
+  const { state, t, bridge, prefillBuilder, go, setSettings, beginAx01Activity, endAx01Activity } = useStudio();
   // The text follows the application language; the person may read it in the other one without changing the app.
   const [override, setOverride] = useState<{ lang: Language; appLang: Language } | null>(null);
   const lang: Language = override && override.appLang === state.settings.language ? override.lang : state.settings.language;
@@ -46,8 +51,11 @@ export function InsightsPanel({ analysis }: { analysis: AnalysisPayload }) {
   const [stored, setStored] = useState<{ key: string; phase: Phase } | null>(null);
   const [asking, setAsking] = useState(false);
   const [copied, setCopied] = useState(false);
-  // What the last "Refine with AX-01" did, shown where the person pressed it, with the measured wall time.
-  const [outcome, setOutcome] = useState<{ key: string; text: string; tone: "ok" | "fallback" } | null>(null);
+  // What the last "Refine with AX-01" did, shown where the person pressed it, with the measured wall time. Only the
+  // outcome code and the time are kept: the sentence is written at render time, in the language the app has now.
+  const [outcome, setOutcome] = useState<{ key: string; code: string; seconds: number; ok: boolean } | null>(null);
+  const [showAllHyp, setShowAllHyp] = useState(false);
+  const activityRef = useRef<number | null>(null); // the status this panel owns, if a request is running
   const seq = useRef(0); // a newer request makes every older answer stale
   const autoAsked = useRef<string>("");
   const enabled = state.settings.insights_enabled !== false; // an older settings file has no such key: default on
@@ -73,26 +81,44 @@ export function InsightsPanel({ analysis }: { analysis: AnalysisPayload }) {
     if (asking) return;
     const mine = ++seq.current;
     setAsking(true);
-    setInsightActivity(true);
+    const activity = beginAx01Activity("insight");
+    activityRef.current = activity;
     const started = performance.now();
-    const r = await bridge.call<InsightReply>("insight_generate", params);
-    const appLang = state.settings.language; // the outcome speaks the app language, like the button
-    const time = formatSeconds((performance.now() - started) / 1000, appLang);
-    setAsking(false);
-    setInsightActivity(false);
+    const r = await (async () => {
+      try {
+        return await bridge.call<InsightReply>("insight_generate", params);
+      } catch {
+        return null; // a rejected bridge call is an authoritative failure, not a request that is still "working"
+      } finally {
+        endAx01Activity(activity); // a no-op when a newer request has taken the status over
+        if (activityRef.current === activity) activityRef.current = null;
+        setAsking(false);
+      }
+    })();
+    const seconds = (performance.now() - started) / 1000;
     if (mine !== seq.current) return;
-    if (r.ok) {
+    if (r && r.ok) {
       const fb = r.result.status === "cancelled" ? "cancelled" : r.result.status === "ok" ? null : (r.result.insight.fallback ?? "model_error");
-      const text = fb === null ? t("insights.outcome.ok", { time }) : (maybeTranslate(appLang, `insights.outcome.${fb}`, { time }) ?? t("insights.outcome.model_error", { time }));
-      setOutcome({ key, text, tone: fb === null ? "ok" : "fallback" });
+      setOutcome({ key, code: fb ?? "ok", seconds, ok: fb === null });
+      setStored({ key, phase: { kind: "ready", doc: r.result.insight, cached: r.result.cached } });
     } else {
-      setOutcome({ key, text: t("insights.outcome.error", { code: r.error.code, time }), tone: "fallback" });
+      const code = r ? r.error.code : "service_unavailable";
+      setOutcome({ key, code: `error:${code}`, seconds, ok: false });
+      setStored({ key, phase: { kind: "error", code } });
     }
-    setStored({ key, phase: r.ok ? { kind: "ready", doc: r.result.insight, cached: r.result.cached } : { kind: "error", code: r.error.code } });
-  }, [asking, bridge, params, key, state.settings.language, t, setInsightActivity]);
+  }, [asking, bridge, params, key, beginAx01Activity, endAx01Activity]);
 
-  // Leaving the result while a request runs must not leave every status saying "working".
-  useEffect(() => () => setInsightActivity(false), [setInsightActivity]);
+  // Leaving the result while a request runs must not leave every status saying "working" (and must not end a newer one).
+  useEffect(() => () => {
+    if (activityRef.current !== null) endAx01Activity(activityRef.current);
+  }, [endAx01Activity]);
+
+  const outcomeText = useMemo(() => {
+    if (!outcome || outcome.key !== key) return null;
+    const time = formatSeconds(outcome.seconds, state.settings.language);
+    if (outcome.code.startsWith("error:")) return t("insights.outcome.error", { code: outcome.code.slice(6), time });
+    return outcome.code === "ok" ? t("insights.outcome.ok", { time }) : (maybeTranslate(state.settings.language, `insights.outcome.${outcome.code}`, { time }) ?? t("insights.outcome.model_error", { time }));
+  }, [outcome, key, state.settings.language, t]);
 
   const cancel = useCallback(async () => {
     await bridge.call("insight_cancel", {});
@@ -150,8 +176,8 @@ export function InsightsPanel({ analysis }: { analysis: AnalysisPayload }) {
         </div>
       </header>
 
-      {asking && <p className="faint small insights-outcome" role="status"><Ax01StatusPill compact /></p>}
-      {!asking && outcome && outcome.key === key && <p className={`small insights-outcome ${outcome.tone}`} role="status">{outcome.text}</p>}
+      {asking && <p className="faint small insights-outcome"><Ax01StatusPill compact /></p>}
+      {!asking && outcome && outcomeText && <p className={`small insights-outcome ${outcome.ok ? "ok" : "fallback"}`} role="status">{outcomeText}</p>}
       {phase.kind === "loading" && <p className="faint" role="status">{t("insights.loading")}</p>}
       {phase.kind === "error" && (
         <p className="inline-alert bad" role="alert">
@@ -175,7 +201,7 @@ export function InsightsPanel({ analysis }: { analysis: AnalysisPayload }) {
               ["lim", t("insights.section.limitations"), doc.limitations.length],
               ["next", t("insights.section.next"), doc.next.length],
             ] as [string, string, number][]).map(([id, label, n]) => (
-              <button key={id} type="button" className="chip" onClick={() => document.getElementById(`insights-${id}-${analysis.analysis_id}`)?.scrollIntoView?.({ block: "start", behavior: "smooth" })}>
+              <button key={id} type="button" className="chip" onClick={() => document.getElementById(`insights-${id}-${analysis.analysis_id}`)?.scrollIntoView?.({ block: "start", behavior: prefersReducedMotion() ? "auto" : "smooth" })}>
                 {label} <span className="num faint">{n}</span>
               </button>
             ))}
@@ -206,13 +232,18 @@ export function InsightsPanel({ analysis }: { analysis: AnalysisPayload }) {
 
           <h3 id={`insights-hyp-${analysis.analysis_id}`}>{t("insights.section.hypotheses")}</h3>
           <ul className="insight-list">
-            {doc.hypotheses.map((h) => (
+            {(showAllHyp ? doc.hypotheses : doc.hypotheses.slice(0, 2)).map((h) => (
               <li key={h.id} className="insight-item">
                 <span className="insight-tag hyp">{t("insights.tag.hypothesis")}</span>
                 <span className="selectable">{h.text}</span>
               </li>
             ))}
           </ul>
+          {doc.hypotheses.length > 2 && (
+            <button type="button" className="link-btn" aria-expanded={showAllHyp} onClick={() => setShowAllHyp((v) => !v)}>
+              {showAllHyp ? t("insights.hypFewer") : t("insights.hypMore", { n: doc.hypotheses.length - 2 })}
+            </button>
+          )}
 
           <details className="insights-context">
             <summary>{t("insights.context")}</summary>

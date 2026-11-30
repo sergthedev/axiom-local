@@ -36,6 +36,8 @@ export interface ImportDraft {
   kinds: Record<string, ColumnKind>;
   busy: boolean;
   error?: ServiceFailure | null;
+  /** Set when the file is being opened to link it to a saved result (U18): it is checked against that result's two hashes. */
+  linkAnalysisId?: string;
 }
 
 export interface ReviewState {
@@ -78,8 +80,8 @@ export interface StudioState {
   introDone: boolean;
   /** A follow-up plan chosen in Insights: the Analysis screen loads it into its form (it is never run for you). */
   prefill: PlanInput | null;
-  /** The AX-01 request this interface has dispatched and is waiting for (planner or insight), with its start time. */
-  ax01Activity: { kind: "planning" | "insight"; since: number } | null;
+  /** The AX-01 request this interface has dispatched and is waiting for (planner or insight): an owner id (only the owner may end it) and a monotonic start time (performance.now). */
+  ax01Activity: { id: number; kind: "planning" | "insight"; since: number } | null;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -135,7 +137,7 @@ export interface StudioApi {
   go: (screen: Screen) => void;
   openCsv: () => Promise<void>;
   openSample: () => Promise<void>;
-  importGrant: (grant: Granted) => Promise<void>;
+  importGrant: (grant: Granted, linkAnalysisId?: string) => Promise<void>;
   updateDraft: (patch: { delimiter?: "," | ";"; decimal?: "." | ","; kind?: [string, ColumnKind] }) => Promise<void>;
   cancelImport: () => void;
   confirmImport: () => Promise<void>;
@@ -160,6 +162,8 @@ export interface StudioApi {
   createPassport: (analysisId: string) => Promise<void>;
   replayPassport: (analysisId: string) => Promise<void>;
   exportArtifact: (analysisId: string, kind: "result" | "passport") => Promise<void>;
+  openMatchingFile: (analysisId: string) => Promise<void>;
+  refreshAnalyses: () => Promise<void>;
   openRecent: (item: RecentItem) => Promise<void>;
   openSavedPassport: (sha: string) => Promise<unknown>;
   setSettings: (patch: Partial<Settings>) => Promise<void>;
@@ -171,8 +175,10 @@ export interface StudioApi {
   /** Load a suggested follow-up plan into the Analysis form and open it. Nothing runs until the person reviews and confirms. */
   prefillBuilder: (plan: PlanInput, datasetId?: string | null) => Promise<void>;
   consumePrefill: () => void;
-  /** Insights report a dispatched insight request (start) and its end, so every AX-01 status shows it. */
-  setInsightActivity: (active: boolean) => void;
+  /** A dispatched AX-01 request (planner or insight) reports its start and end, so every AX-01 status shows it. */
+  beginAx01Activity: (kind: "planning" | "insight") => number;
+  /** Ends an activity only if `id` still owns it: a late completion can never clear a newer request. */
+  endAx01Activity: (id: number) => void;
 }
 
 const Ctx = createContext<StudioApi | null>(null);
@@ -184,6 +190,7 @@ export function useStudio(): StudioApi {
 }
 
 let noticeSeq = 0;
+let activitySeq = 0;
 
 export function StudioProvider({ bridge, children }: { bridge: Bridge; children: ReactNode }) {
   const [state, dispatch] = useReducer(reducer, initial);
@@ -305,13 +312,13 @@ export function StudioProvider({ bridge, children }: { bridge: Bridge; children:
   const go = useCallback((screen: Screen) => dispatch({ screen }), []);
 
   const importGrant = useCallback(
-    async (grant: Granted) => {
+    async (grant: Granted, linkAnalysisId?: string) => {
       const probe = await ask<Probe>("probe_csv", {}, grant.file_id);
       if (!probe) return;
       const kinds: Record<string, ColumnKind> = {};
       probe.columns.forEach((c) => (kinds[c.name] = c.proposed_kind));
       dispatch({
-        draft: { grant, probe, delimiter: probe.delimiter, decimal: probe.decimal, kinds, busy: false },
+        draft: { grant, probe, delimiter: probe.delimiter, decimal: probe.decimal, kinds, busy: false, ...(linkAnalysisId ? { linkAnalysisId } : {}) },
         screen: "dataset",
       });
     },
@@ -327,6 +334,27 @@ export function StudioProvider({ bridge, children }: { bridge: Bridge; children:
     const grant = await bridge.grantSample().catch(() => null);
     if (grant) await importGrant(grant);
   }, [bridge, importGrant]);
+
+  /**
+   * Reopen the source file of a saved result. The person picks the file in the native dialog and reviews how it is
+   * read, exactly as for any import; the service then links it only if BOTH the raw and the typed (logical) SHA-256
+   * equal the saved result's, and never activates it or touches the open dataset and previews.
+   */
+  const openMatchingFile = useCallback(
+    async (analysisId: string) => {
+      const grant = await bridge.pickCsv().catch(() => null);
+      if (grant) await importGrant(grant, analysisId);
+    },
+    [bridge, importGrant],
+  );
+
+  const refreshAnalyses = useCallback(async () => {
+    const current = stateRef.current.analyses;
+    const fresh = await Promise.all(current.map((a) => ask<AnalysisPayload>("get_analysis", { analysis_id: a.analysis_id }, undefined, true)));
+    dispatch((s) => ({
+      analyses: s.analyses.map((a) => fresh.find((f) => f?.analysis_id === a.analysis_id) ?? a),
+    }));
+  }, [ask]);
 
   const updateDraft = useCallback(
     async (patch: { delimiter?: "," | ";"; decimal?: "." | ","; kind?: [string, ColumnKind] }) => {
@@ -373,16 +401,31 @@ export function StudioProvider({ bridge, children }: { bridge: Bridge; children:
     };
     let failure: ServiceFailure | null = null;
     let summary: DatasetSummary | null = null;
+    let linked: { dataset: DatasetSummary; already_open: boolean } | null = null;
     try {
-      const reply = await bridge.call<DatasetSummary>("load_dataset", { profile }, draft.grant.file_id);
-      if (reply.ok) summary = reply.result;
-      else failure = reply.error;
+      if (draft.linkAnalysisId) {
+        const reply = await bridge.call<{ dataset: DatasetSummary; already_open: boolean }>("load_matching_dataset", { profile, analysis_id: draft.linkAnalysisId }, draft.grant.file_id);
+        if (reply.ok) linked = reply.result;
+        else failure = reply.error;
+      } else {
+        const reply = await bridge.call<DatasetSummary>("load_dataset", { profile }, draft.grant.file_id);
+        if (reply.ok) summary = reply.result;
+        else failure = reply.error;
+      }
     } catch {
       failure = { code: "service_unavailable", message: "bridge failure", type: "ShellError", details: {} };
     } finally {
       locks.current.load = false;
     }
     const current = stateRef.current.draft;
+    if (linked && draft.linkAnalysisId) {
+      // Linked, not activated: the open dataset, its Guard and every preview stay as they were.
+      const list = await ask<DatasetList>("list_datasets", {}, undefined, true);
+      dispatch({ draft: null, datasets: list ? list.datasets : stateRef.current.datasets, currentId: draft.linkAnalysisId, screen: "results" });
+      await refreshAnalyses();
+      dispatch((s) => ({ notices: [...s.notices.slice(-3), { id: ++noticeSeq, tone: "info", text: translate(s.settings.language, "link.done") }] }));
+      return;
+    }
     if (!summary) {
       if (failure) fail(failure); // shown as a notice and beside the affected column
       if (current) dispatch({ draft: { ...current, busy: false, error: failure } });
@@ -397,7 +440,8 @@ export function StudioProvider({ bridge, children }: { bridge: Bridge; children:
       screen: "dataset",
       selectedColumn: null,
     });
-  }, [bridge, fail, ask]);
+    await refreshAnalyses(); // saved results can now find their plots and members
+  }, [bridge, fail, ask, refreshAnalyses]);
 
   const refreshDatasets = useCallback(async () => {
     const list = await ask<DatasetList>("list_datasets", {}, undefined, true);
@@ -425,8 +469,9 @@ export function StudioProvider({ bridge, children }: { bridge: Bridge; children:
       if (!r) return;
       dispatch({ review: null, selectedColumn: null });
       await refreshDatasets();
+      await refreshAnalyses();
     },
-    [ask, refreshDatasets],
+    [ask, refreshDatasets, refreshAnalyses],
   );
 
   const selectColumn = useCallback((name: string | null) => dispatch({ selectedColumn: name }), []);
@@ -511,13 +556,27 @@ export function StudioProvider({ bridge, children }: { bridge: Bridge; children:
 
   const markIntroDone = useCallback(() => dispatch({ introDone: true }), []);
 
+  const beginAx01Activity = useCallback((kind: "planning" | "insight") => {
+    const id = ++activitySeq;
+    dispatch({ ax01Activity: { id, kind, since: performance.now() } });
+    return id;
+  }, []);
+  const endAx01Activity = useCallback((id: number) => {
+    dispatch((s) => (s.ax01Activity?.id === id ? { ax01Activity: null } : {}));
+  }, []);
   const proposeAx01 = useCallback(
     async (text: string) => {
       const s = stateRef.current;
       if (!s.activeId) return;
-      dispatch({ reviewing: true, ax01Activity: { kind: "planning", since: Date.now() } });
-      const review = await withAx01Poll(() => ask<Review>("ax01_propose", { dataset_id: s.activeId!, request: text }));
-      dispatch({ ax01Activity: null });
+      dispatch({ reviewing: true });
+      const activity = beginAx01Activity("planning");
+      const review = await (async () => {
+        try {
+          return await withAx01Poll(() => ask<Review>("ax01_propose", { dataset_id: s.activeId!, request: text }));
+        } finally {
+          endAx01Activity(activity); // only if this request still owns the status
+        }
+      })();
       if (!review) {
         dispatch({ reviewing: false });
         return;
@@ -528,11 +587,8 @@ export function StudioProvider({ bridge, children }: { bridge: Bridge; children:
       }
       applyReview(review, { operation: "inspect", columns: [] }, "ax01", s.activeId);
     },
-    [ask, applyReview, withAx01Poll],
+    [ask, applyReview, withAx01Poll, beginAx01Activity, endAx01Activity],
   );
-  const setInsightActivity = useCallback((active: boolean) => {
-    dispatch((s) => (active ? { ax01Activity: { kind: "insight", since: Date.now() } } : s.ax01Activity?.kind === "insight" ? { ax01Activity: null } : {}));
-  }, []);
   const cancelAx01 = useCallback(async () => {
     await ask("ax01_cancel", {}, undefined, true);
   }, [ask]);
@@ -700,19 +756,19 @@ export function StudioProvider({ bridge, children }: { bridge: Bridge; children:
   const api = useMemo<StudioApi>(
     () => ({
       state, bridge, t, describeFailure, go, openCsv, openSample, importGrant, updateDraft, cancelImport,
-      confirmImport, activateDataset, closeDataset, selectColumn, propose, proposeRules, discardPlan, editPlan,
+      confirmImport, openMatchingFile, refreshAnalyses, activateDataset, closeDataset, selectColumn, propose, proposeRules, discardPlan, editPlan,
       ax01Install, ax01Remove, ax01Load, ax01Unload, ax01Refresh, markIntroDone, proposeAx01, cancelAx01,
       runPlan, createPassport, replayPassport, exportArtifact, openRecent, openSavedPassport, setSettings,
       restartEngine, dismissNotice, notify, loadEngineStatus, setCurrent, prefillBuilder, consumePrefill,
-      setInsightActivity,
+      beginAx01Activity, endAx01Activity,
     }),
     [
       state, bridge, t, describeFailure, go, openCsv, openSample, importGrant, updateDraft, cancelImport,
-      confirmImport, activateDataset, closeDataset, selectColumn, propose, proposeRules, discardPlan, editPlan,
+      confirmImport, openMatchingFile, refreshAnalyses, activateDataset, closeDataset, selectColumn, propose, proposeRules, discardPlan, editPlan,
       ax01Install, ax01Remove, ax01Load, ax01Unload, ax01Refresh, markIntroDone, proposeAx01, cancelAx01,
       runPlan, createPassport, replayPassport, exportArtifact, openRecent, openSavedPassport, setSettings,
       restartEngine, dismissNotice, notify, loadEngineStatus, setCurrent, prefillBuilder, consumePrefill,
-      setInsightActivity,
+      beginAx01Activity, endAx01Activity,
     ],
   );
   useLayoutEffect(() => {

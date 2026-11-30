@@ -8,6 +8,7 @@ import { maybeTranslate } from "../i18n";
 import { useStudio, type Mode } from "../state/studio";
 import { Ax01Ask } from "./Ax01";
 import { Ax01StatusPill, useAx01Activity } from "../components/Ax01Status";
+import { EligibilityPreview } from "../components/EligibilityPreview";
 import { ColumnChips, insertName } from "../components/ColumnChips";
 import { preferAnalytic } from "../lib/display";
 
@@ -433,7 +434,7 @@ function PlanPreview({ view, dataset, running, onRun, onEdit, onDiscard }: { vie
           ...(params.length
             ? ([[t("preview.parameters"), <ul key="p" className="plan-params">{params.map(([k, v]) => <li key={k}><span className="faint">{k}</span> <span className="mono">{String(v)}</span></li>)}</ul>]] as [React.ReactNode, React.ReactNode][])
             : []),
-          [t("preview.missing"), <span key="m">{view.missing_values}</span>],
+          [t("preview.missing"), <div key="m"><span>{view.missing_values}</span><EligibilityPreview view={view} datasetId={dataset.dataset_id} /></div>],
           [t("preview.dataset"), <span key="d" className="selectable">{dataset.name} · {t("preview.dataset.rows", { n: formatInteger(dataset.n_rows, lang) })} · <Hash value={view.dataset_raw_sha256} label={t("dataset.rawHash")} /></span>],
           [t("preview.planDigest"), <Hash key="h" value={view.plan_sha256} label={t("preview.planDigest")} />],
           [t("preview.policy"), <span key="pol" className="mono faint small">{view.policy_version} · {view.guard_policy_version}</span>],

@@ -1,4 +1,5 @@
 import {
+  ArrowRight,
   BarChart3,
   Command as CommandIcon,
   FileUp,
@@ -15,9 +16,10 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import type { AnalysisPayload } from "../bridge/types";
+import type { AnalysisPayload, Warning } from "../bridge/types";
 import { Ax01Panel } from "../screens/Ax01";
 import { Ax01StatusPill } from "./Ax01Status";
+import { classifyWarning } from "../lib/warnings";
 import { ColumnProfile } from "./ColumnProfile";
 import { maybeTranslate } from "../i18n";
 import { NARROW_INSPECTOR, NARROW_NAV } from "../lib/useWidth";
@@ -199,7 +201,7 @@ export function InspectorPanel({ width, drawerOpen, onClose }: { width: number; 
 }
 
 function InspectorContent() {
-  const { state, t, exportArtifact, createPassport, go } = useStudio();
+  const { state, t, exportArtifact, createPassport, go, openRecent, openCsv } = useStudio();
   const lang = state.settings.language;
   const ds = state.datasets.find((d) => d.dataset_id === state.activeId);
   const analysis = state.analyses.find((a) => a.analysis_id === state.currentId) ?? state.analyses[0];
@@ -222,6 +224,26 @@ function InspectorContent() {
           [t("inspector.readiness"), <Badge key="b" tone={blocked ? "warning" : "success"}>{blocked ? t("inspector.needsChoice") : t("inspector.readyToConfirm")}</Badge>],
         ]} />
         <p className="faint small pad-top">{t("inspector.reviewNote")}</p>
+      </section>
+    );
+  }
+
+  if (!ds && state.recent.length > 0) {
+    // A returning person is not walked through "first steps": the latest result and the real next actions instead.
+    const latest = state.recent[0]!;
+    return (
+      <section className="insp-section">
+        <h3>{t("inspector.nextActions")}</h3>
+        <ul className="next-actions">
+          <li>
+            <Button size="sm" icon={<ArrowRight size={14} aria-hidden />} onClick={() => void openRecent(latest)}>
+              {t("welcome.continue")}: {t(`op.${latest.operation}` as "op.inspect")}
+            </Button>
+          </li>
+          <li><Button size="sm" icon={<FileUp size={14} aria-hidden />} onClick={() => void openCsv()}>{t("welcome.dropTitle")}</Button></li>
+          <li><Button size="sm" icon={<ShieldCheck size={14} aria-hidden />} onClick={() => go("passports")}>{t("nav.passports")}</Button></li>
+        </ul>
+        <p className="faint small pad-top">{t("inspector.nextActionsNote")}</p>
       </section>
     );
   }
@@ -302,7 +324,7 @@ function ResultInspector({ analysis, onExport, onPassport }: { analysis: Analysi
         <section className="insp-section">
           <h3>{t("results.warnings")}</h3>
           <ul className="warnings">
-            {analysis.core.warnings.map((w) => (<li key={w.code}><span>{w.detail}</span></li>))}
+            {analysis.core.warnings.map((w, i) => (<WarningItem key={`${w.code}-${i}`} warning={w} />))}
           </ul>
         </section>
       )}
@@ -418,5 +440,26 @@ function PaletteInner({ onClose }: { onClose: () => void }) {
         <div className="palette-foot faint small">{t("palette.hint")}</div>
       </div>
     </div>
+  );
+}
+
+/** One Core warning, translated when its code and text are known (the original stays one click away), otherwise verbatim. */
+function WarningItem({ warning }: { warning: Warning }) {
+  const { state, t } = useStudio();
+  const lang = state.settings.language;
+  const c = classifyWarning(warning);
+  if (lang === "en" || c.kind === "verbatim") return <li><span>{warning.detail}</span></li>;
+  const text =
+    c.kind === "fixed" ? t(`warning.${c.code}` as "warning.not_causal")
+    : c.kind === "small_sample" ? t("warning.small_sample", { n: c.n })
+    : t("warning.small_group", { group: c.group, n: c.n });
+  return (
+    <li>
+      <span>{text}</span>
+      <details className="warning-original">
+        <summary>{t("warning.original")}</summary>
+        <span lang="en">{warning.detail}</span>
+      </details>
+    </li>
   );
 }

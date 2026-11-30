@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, FileUp, FlaskConical, Hash as HashIcon, Search, Table2, Type as TypeIcon, TriangleAlert } from "lucide-react";
+import { ChevronLeft, ChevronRight, FileUp, FlaskConical, Hash as HashIcon, Search, ShieldCheck, Table2, Type as TypeIcon, TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ColumnKind, DatasetSummary, PreviewRows, Probe } from "../bridge/types";
 import { Badge, Button, EmptyState, Field, Hash, IconButton, Segmented } from "../components/ui";
@@ -54,6 +54,9 @@ function ImportReview() {
   const err = draft.error;
   const errColumn = typeof err?.details.column === "string" ? err.details.column : null;
   const errRow = typeof err?.details.record_ordinal === "number" ? err.details.record_ordinal : null;
+  const linking = !!draft.linkAnalysisId;
+  const mismatch = linking && err?.code === "dataset_mismatch" ? (err.details as { raw_matches?: boolean; logical_matches?: boolean }) : null;
+  const mismatchKey = mismatch ? (mismatch.raw_matches ? "link.mismatch.reading" : mismatch.logical_matches ? "link.mismatch.bytes" : "link.mismatch.other") : null;
   return (
     <div className="screen">
       <div className="sheet">
@@ -64,6 +67,9 @@ function ImportReview() {
           </div>
           <span className="faint small">{t("import.sampleCount", { n: formatInteger(probe.sample_records, lang) })}</span>
         </div>
+
+        {linking && <p className="inline-alert" role="note"><ShieldCheck size={14} aria-hidden /> <span>{t("link.banner")}</span></p>}
+        {mismatchKey && <p className="inline-alert bad" role="alert"><TriangleAlert size={14} aria-hidden /> <span>{t(mismatchKey as "link.mismatch.other")}</span></p>}
 
         <div className="format-row">
           <Field label={t("import.encoding")}>
@@ -145,7 +151,7 @@ function ImportReview() {
           <span className="grow" />
           <Button variant="ghost" onClick={cancelImport} disabled={draft.busy}>{t("import.cancel")}</Button>
           <Button variant="primary" busy={draft.busy} disabled={blocked || bridge.kind === "none"} onClick={() => void confirmImport()}>
-            {draft.busy ? t("import.loading") : t("import.confirm")}
+            {draft.busy ? t("import.loading") : linking ? t("link.confirm") : t("import.confirm")}
           </Button>
         </div>
       </div>

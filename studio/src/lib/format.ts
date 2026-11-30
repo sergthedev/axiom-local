@@ -1,14 +1,25 @@
 import type { Language } from "../bridge/types";
 import { localeOf } from "../i18n";
 
+export const MINUS = "\u2212";
+
+/**
+ * The typographic minus (U+2212) for a negative value written for people. Only a leading sign is changed:
+ * hyphens inside identifiers, ranges, hashes and exponents are never touched, and machine-readable text
+ * (exact values in `fullNumber`, exports, plans, editable inputs) stays ASCII.
+ */
+export function withTypographicMinus(text: string): string {
+  return text.startsWith("-") ? `${MINUS}${text.slice(1)}` : text;
+}
+
 /** Display formatting only. The exact value is always available through `fullNumber`. */
 export function formatNumber(value: number | null | undefined, language: Language, digits = 6): string {
   if (value === null || value === undefined) return "—";
   if (!Number.isFinite(value)) return String(value);
-  if (value === 0) return "0";
+  if (value === 0) return "0"; // negative zero is shown as 0, never "-0"
   const abs = Math.abs(value);
-  if (abs < 1e-4 || abs >= 1e9) return value.toExponential(Math.max(0, digits - 1)).replace(/\.?0+e/, "e");
-  return new Intl.NumberFormat(localeOf(language), { maximumSignificantDigits: digits }).format(value);
+  if (abs < 1e-4 || abs >= 1e9) return withTypographicMinus(value.toExponential(Math.max(0, digits - 1)).replace(/\.?0+e/, "e"));
+  return withTypographicMinus(new Intl.NumberFormat(localeOf(language), { maximumSignificantDigits: digits, signDisplay: "negative" }).format(value));
 }
 
 /** Elapsed seconds with one decimal (a measured wall time, never an estimate). */

@@ -34,7 +34,7 @@ export interface Ax01Activity {
   working: boolean;
   /** What the request is for, when this interface dispatched it. */
   kind: "planning" | "insight" | null;
-  /** Wall-clock start of the dispatched request (ms since epoch), for an honest elapsed time. */
+  /** Monotonic start of the dispatched request (performance.now), for an honest elapsed time that a clock change cannot bend. */
   since: number | null;
   /** The label without any time: what assistive technology announces. */
   label: string;
@@ -63,10 +63,10 @@ export function useAx01Activity(): Ax01Activity {
 
 /** Seconds since `since`, refreshed a few times a second while it runs; null when nothing runs. */
 export function useElapsed(since: number | null): number | null {
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(() => performance.now());
   useEffect(() => {
     if (since === null) return;
-    const timer = window.setInterval(() => setNow(Date.now()), 200);
+    const timer = window.setInterval(() => setNow(performance.now()), 200);
     return () => window.clearInterval(timer);
   }, [since]);
   return since === null ? null : Math.max(0, (now - since) / 1000);

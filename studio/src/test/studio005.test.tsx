@@ -108,15 +108,15 @@ describe("Explorer and Inspector", () => {
   });
 
   it("profiles a selected numeric column with the service histogram, labelled as a display aid", async () => {
-    const bridge = scriptedBridge().on("histogram", (p) => ok({ column: p.column, n_valid: 34, edges: [-5.5, 0, 5, 11.2], counts: [4, 10, 20], kind: "display_histogram" }));
+    const bridge = scriptedBridge().on("histogram", (p) => ok({ column: p.column, n_valid: 34, n_missing: 0, min: -5.25, max: 11, constant: false, unavailable: null, edges: [-5.25, 0, 5, 11], counts: [4, 10, 20], kind: "display_histogram" }));
     await openMacro(bridge);
     act(() => holder.api!.go("dataset"));
     fireEvent.click(await screen.findByRole("button", { name: /gdp_growth_pct/ }));
-    expect(await screen.findByText(/Display histogram: 20 equal-width bins from the Studio service/)).toBeInTheDocument();
+    expect(await screen.findByText(/Display aid from the Studio service/)).toBeInTheDocument();
     expect(bridge.calls.find((c) => c.op === "histogram")!.params).toEqual({ dataset_id: "d1", column: "gdp_growth_pct", bins: 20 });
     const insp = inspector();
     expect(within(insp).getByText("34 / 10")).toBeInTheDocument();
-    expect(within(insp).getByText("-5.5 – 11.2")).toBeInTheDocument();
+    expect(within(insp).getByText("\u22125.25 – 11")).toBeInTheDocument(); // the actual extrema, typographic minus
     expect(bridge.count("confirm_run")).toBe(0);
   });
 

@@ -1,4 +1,4 @@
-import { BarChart3, Download, ShieldCheck } from "lucide-react";
+import { BarChart3, Download, FolderOpen, ShieldCheck } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import type {
   AnalysisPayload,
@@ -7,11 +7,13 @@ import type {
   Histogram,
   InspectResult,
   PlotData,
+  PlotDomain,
   RelateResult,
   Stats,
 } from "../bridge/types";
-import { HistogramBars, Legend, RangeRows, ScatterPlot } from "../components/charts";
-import { Badge, Button, Card, EmptyState, Segmented } from "../components/ui";
+import { HistogramBars, Legend, RangeRows, ScatterPlot, type AxisScale } from "../components/charts";
+import { ClusterMembers } from "../components/ClusterMembers";
+import { Badge, Button, Card, EmptyState, Segmented, Tooltip } from "../components/ui";
 import { orderGroups, type GroupOrder } from "../lib/display";
 import { formatInteger, formatNumber, fullNumber } from "../lib/format";
 import { useStudio } from "../state/studio";
@@ -20,7 +22,7 @@ import { InsightsPanel } from "./Insights";
 const STAT_KEYS: (keyof Stats)[] = ["min", "q1", "median", "mean", "q3", "max", "iqr", "sample_sd", "sample_variance"];
 
 export function ResultsScreen() {
-  const { state, t, exportArtifact, createPassport, go } = useStudio();
+  const { state, t, exportArtifact, createPassport, go, openMatchingFile } = useStudio();
   const analysis = state.analyses.find((a) => a.analysis_id === state.currentId) ?? state.analyses[0];
   if (!analysis) {
     return (
@@ -49,10 +51,25 @@ export function ResultsScreen() {
           {analysis.passport ? (
             <Button size="sm" icon={<ShieldCheck size={14} aria-hidden />} onClick={() => go("passports")}>{t("results.viewPassport")}</Button>
           ) : (
-            <Button size="sm" icon={<ShieldCheck size={14} aria-hidden />} disabled={analysis.provenance !== "executed"} onClick={() => void createPassport(analysis.analysis_id)}>{t("results.passport")}</Button>
+            <Tooltip label={analysis.provenance !== "executed" ? t("results.passportSavedWhy") : t("results.passport")}>
+              <span>
+                <Button size="sm" icon={<ShieldCheck size={14} aria-hidden />} disabled={analysis.provenance !== "executed"} onClick={() => void createPassport(analysis.analysis_id)}>{t("results.passport")}</Button>
+              </span>
+            </Tooltip>
           )}
         </div>
       </header>
+
+      {analysis.provenance === "saved_file" && (
+        <div className="inline-alert saved-notice" role="note">
+          <span>
+            {analysis.dataset_loaded ? t("results.savedLinked") : t("results.savedNoFile")} {!analysis.passport && t("results.passportSavedWhy")}
+          </span>
+          {!analysis.dataset_loaded && (
+            <Button size="sm" icon={<FolderOpen size={14} aria-hidden />} onClick={() => void openMatchingFile(analysis.analysis_id)}>{t("members.openFile")}</Button>
+          )}
+        </div>
+      )}
 
       {op === "inspect" && <InspectView analysis={analysis} />}
       {op === "relate" && <RelateView analysis={analysis} />}
@@ -72,13 +89,83 @@ function usePlot(analysis: AnalysisPayload, params: Record<string, unknown> = {}
     let alive = true;
     void bridge
       .call<PlotData>("plot_data", { analysis_id: analysis.analysis_id, ...params })
-      .then((r) => alive && r.ok && setStored({ key, plot: r.result }));
+      .then((r) => alive && r.ok && setStored({ key, plot: r.result }))
+      .catch(() => undefined); // the plot stays unavailable; the Core result above it is unaffected
     return () => {
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bridge, analysis.analysis_id, analysis.dataset_loaded, key]);
   return stored && stored.key === key ? stored.plot : null;
+}
+
+/** Per-axis display scale for a scatter plot. Linear by default; logarithmic only when every represented value is positive. */
+function useAxisScales(domain: PlotDomain | undefined) {
+  const [scales, setScales] = useState<{ x: AxisScale; y: AxisScale }>({ x: "linear", y: "linear" });
+  const [reset, setReset] = useState<("x" | "y")[]>([]);
+  // A log axis whose values are not all positive (a new source, a new axis) returns to linear at once, with a
+  // visible explanation: state is adjusted during render, guarded so it settles after one pass.
+  const bad = domain ? (["x", "y"] as const).filter((a) => scales[a] === "log10" && !domain[a].log_ok) : [];
+  if (bad.length > 0) {
+    setScales((cur) => ({ ...cur, ...Object.fromEntries(bad.map((a) => [a, "linear"])) }));
+    setReset(bad);
+  }
+  const change = (axis: "x" | "y", value: AxisScale) => {
+    setReset([]);
+    setScales((cur) => ({ ...cur, [axis]: value }));
+  };
+  return { scales, change, reset };
+}
+
+function ScaleControls({ labels, domain, scales, onChange, reset }: { labels: { x: string; y: string }; domain: PlotDomain | undefined; scales: { x: AxisScale; y: AxisScale }; onChange: (axis: "x" | "y", v: AxisScale) => void; reset: ("x" | "y")[] }) {
+  const { t, state } = useStudio();
+  const lang = state.settings.language;
+  const reason = (axis: "x" | "y") => {
+    const d = domain?.[axis];
+    if (!d) return t("scale.unknown");
+    if (d.log_ok) return null;
+    if (d.reason === "non_positive_values") return t("scale.nonPositive", { column: labels[axis], n: formatInteger(d.n_non_positive, lang) });
+    if (d.reason === "non_finite") return t("scale.nonFinite", { column: labels[axis] });
+    return t("scale.noValues", { column: labels[axis] });
+  };
+  const any = scales.x === "log10" || scales.y === "log10";
+  return (
+    <div className="scale-controls">
+      {(["x", "y"] as const).map((axis) => {
+        const why = reason(axis);
+        return (
+          <div key={axis} className="scale-ctl">
+            <span className="faint small mono">{axis.toUpperCase()} · {labels[axis]}</span>
+            <Segmented
+              label={t("scale.axisLabel", { axis: axis.toUpperCase() })}
+              value={scales[axis]}
+              onChange={(v) => onChange(axis, v)}
+              options={[
+                { value: "linear", label: t("scale.linear") },
+                { value: "log10", label: t("scale.log10"), disabled: why !== null, ...(why ? { hint: why } : {}) },
+              ]}
+            />
+            {why && <span className="faint small">{why}</span>}
+          </div>
+        );
+      })}
+      {reset.length > 0 && <p className="inline-alert" role="status">{t("scale.reset", { axes: reset.map((a) => a.toUpperCase()).join(", ") })}</p>}
+      {any && <p className="faint small">{t("scale.note")}</p>}
+    </div>
+  );
+}
+
+function PlotUnavailable({ analysis }: { analysis: AnalysisPayload }) {
+  const { t, openMatchingFile } = useStudio();
+  if (analysis.dataset_loaded) return <p className="faint small">{t("common.loading")}</p>;
+  return (
+    <div className="plot-unavailable">
+      <p className="faint small">{t("results.plotUnavailable")}</p>
+      {analysis.provenance === "saved_file" && (
+        <Button size="sm" icon={<FolderOpen size={14} aria-hidden />} onClick={() => void openMatchingFile(analysis.analysis_id)}>{t("members.openFile")}</Button>
+      )}
+    </div>
+  );
 }
 
 function SampleNote({ plot }: { plot: { sampled: boolean; n_shown: number; n_used: number } }) {
@@ -138,7 +225,7 @@ function InspectView({ analysis }: { analysis: AnalysisPayload }) {
           );
         })}
       </div>
-      {!analysis.dataset_loaded && <p className="faint small">{t("results.plotUnavailable")}</p>}
+      {!analysis.dataset_loaded && <PlotUnavailable analysis={analysis} />}
     </>
   );
 }
@@ -150,6 +237,7 @@ function RelateView({ analysis }: { analysis: AnalysisPayload }) {
   const lang = state.settings.language;
   const r = analysis.core.result as unknown as RelateResult;
   const plot = usePlot(analysis);
+  const axisScales = useAxisScales(plot?.kind === "scatter" ? plot.domain : undefined);
   return (
     <>
       <div className="headline">
@@ -163,11 +251,12 @@ function RelateView({ analysis }: { analysis: AnalysisPayload }) {
       <Card title={`${r.x} × ${r.y}`} className="chart-card">
         {plot?.kind === "scatter" ? (
           <>
-            <ScatterPlot xLabel={plot.x} yLabel={plot.y} points={plot.points.map(([x, y]) => ({ x, y }))} ariaLabel={`${t("results.plotDerived")} ${plot.x} / ${plot.y}`} />
+            <ScatterPlot xLabel={plot.x} yLabel={plot.y} points={plot.points.map(([x, y]) => ({ x, y }))} xScale={axisScales.scales.x} yScale={axisScales.scales.y} logSuffix={t("scale.logSuffix")} ariaLabel={`${t("results.plotDerived")} ${plot.x} / ${plot.y}${axisScales.scales.x === "log10" || axisScales.scales.y === "log10" ? `, ${t("scale.note")}` : ""}`} />
+            <ScaleControls labels={{ x: plot.x, y: plot.y }} domain={plot.domain} scales={axisScales.scales} onChange={axisScales.change} reset={axisScales.reset} />
             <SampleNote plot={plot} />
           </>
         ) : (
-          <p className="faint small">{analysis.dataset_loaded ? t("common.loading") : t("results.plotUnavailable")}</p>
+          <PlotUnavailable analysis={analysis} />
         )}
       </Card>
     </>
@@ -246,6 +335,7 @@ function ClusterView({ analysis }: { analysis: AnalysisPayload }) {
   const r = analysis.core.result as unknown as ClusterResult;
   const [axes, setAxes] = useState<{ x: string; y: string }>({ x: r.features[0]!, y: r.features[1] ?? r.features[0]! });
   const plot = usePlot(analysis, axes);
+  const axisScales = useAxisScales(plot?.kind === "cluster_scatter" ? plot.domain : undefined);
   return (
     <>
       <div className="stat-strip">
@@ -295,16 +385,21 @@ function ClusterView({ analysis }: { analysis: AnalysisPayload }) {
               yLabel={plot.y}
               points={plot.points.map(([x, y, g]) => ({ x, y, group: g }))}
               centers={plot.centers.map(([x, y], i) => ({ x, y, group: i }))}
-              ariaLabel={`${t("results.axes")}: ${plot.x} / ${plot.y}`}
+              xScale={axisScales.scales.x}
+              yScale={axisScales.scales.y}
+              logSuffix={t("scale.logSuffix")}
+              ariaLabel={`${t("results.axes")}: ${plot.x} / ${plot.y}${axisScales.scales.x === "log10" || axisScales.scales.y === "log10" ? `, ${t("scale.note")}` : ""}`}
             />
             <Legend items={r.clusters.map((c) => ({ group: c.id, label: `${c.id + 1} · ${formatInteger(c.size, lang)}` }))} />
+            <ScaleControls labels={{ x: plot.x, y: plot.y }} domain={plot.domain} scales={axisScales.scales} onChange={axisScales.change} reset={axisScales.reset} />
             <SampleNote plot={plot} />
           </>
         ) : (
-          <p className="faint small">{analysis.dataset_loaded ? t("common.loading") : t("results.plotUnavailable")}</p>
+          <PlotUnavailable analysis={analysis} />
         )}
         <p className="faint small pad-top">{t("results.clusterNote")}</p>
       </Card>
+      <ClusterMembers analysis={analysis} />
     </>
   );
 }
