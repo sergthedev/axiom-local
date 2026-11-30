@@ -114,6 +114,26 @@ class GuardError(AxiomError):
 
 
 @dataclass(frozen=True, slots=True)
+class PreviewIdentity:
+    """What the Guard itself holds for one preview that could still be confirmed right now.
+
+    Returned only by :meth:`Guard.pending_preview`, a read-only query: it carries no authority, is
+    not a token and cannot be used to confirm. It exists so that a read-only projection can bind
+    itself to the Guard's own record instead of keeping a second copy of the preview's lifetime.
+    """
+
+    token: str
+    confirmation_digest: str
+    plan_sha256: str
+    dataset_raw_sha256: str
+    dataset_logical_sha256: str
+    schema_sha256: str
+    policy_version: str
+    guard_policy_version: str
+    ttl_seconds: float
+
+
+@dataclass(frozen=True, slots=True)
 class ConfirmationView:
     """Everything the person must see before confirming, built from trusted values only."""
 
@@ -265,6 +285,58 @@ class Guard:
             self._close_requests(_RequestState.STALE)
             self._dataset = dataset
             self._view = project_schema(dataset)
+
+    @property
+    def ttl_seconds(self) -> float:
+        """The preview lifetime this Guard enforces (the one authoritative value)."""
+        return self._ttl
+
+    def pending_preview(self, token: Any) -> PreviewIdentity | None:
+        """Read-only: the identity of the preview ``token`` names if it is usable *now*, else None.
+
+        Usable means exactly what :meth:`confirm` would accept apart from the person's digest:
+        the token is a known preview of this session, still pending (not superseded, cancelled,
+        consumed or stale), not expired by this Guard's clock and TTL, and bound to the current
+        dataset snapshot, schema and policy. Nothing is minted, changed, expired or consumed, and
+        no plan is bound or executed. The answer is a snapshot: it can be outdated the next
+        instant, so a caller that needs consistency asks again after its own read-only work.
+        """
+        if not isinstance(token, str):
+            return None
+        with self._lock:
+            record = self._pending.get(token)
+            if (
+                record is None
+                or record.state is not _State.PENDING
+                or self._expired(record)
+                or not self._matches_current(record)
+            ):
+                return None
+            return PreviewIdentity(
+                token=token,
+                confirmation_digest=record.digest,
+                plan_sha256=record.bound.plan_sha256,
+                dataset_raw_sha256=record.bound.dataset_raw_sha256,
+                dataset_logical_sha256=record.bound.dataset_logical_sha256,
+                schema_sha256=record.schema_sha256,
+                policy_version=record.bound.policy_version,
+                guard_policy_version=GUARD_POLICY_VERSION,
+                ttl_seconds=self._ttl,
+            )
+
+    def _expired(self, record: _Pending) -> bool:
+        # Caller holds the lock. The one definition of expiry, used by confirm and the query.
+        return self._clock() - record.created > self._ttl
+
+    def _matches_current(self, record: _Pending) -> bool:
+        # Caller holds the lock. The one definition of "same snapshot, schema and policy".
+        dataset = self._dataset
+        return (
+            record.bound.dataset_raw_sha256 == dataset.raw_sha256
+            and record.bound.dataset_logical_sha256 == dataset.logical_sha256
+            and record.schema_sha256 == self._view.schema_sha256
+            and record.bound.policy_version == POLICY_VERSION
+        )
 
     def cancel(self, token: str) -> None:
         with self._lock:
@@ -485,16 +557,11 @@ class Guard:
                 raise GuardError(f"preview_{record.state.value}", "preview can no longer be used")
             if not hmac.compare_digest(record.digest, confirmation_digest):
                 raise GuardError("digest_mismatch", "confirmation does not match the preview")
-            if self._clock() - record.created > self._ttl:
+            if self._expired(record):
                 record.state = _State.STALE
                 raise GuardError("preview_expired", "preview expired; review the plan again")
             dataset = self._dataset
-            if (
-                record.bound.dataset_raw_sha256 != dataset.raw_sha256
-                or record.bound.dataset_logical_sha256 != dataset.logical_sha256
-                or record.schema_sha256 != self._view.schema_sha256
-                or record.bound.policy_version != POLICY_VERSION
-            ):
+            if not self._matches_current(record):
                 record.state = _State.STALE
                 raise GuardError("preview_stale", "dataset or policy changed since the preview")
             try:
@@ -521,6 +588,7 @@ __all__ = [
     "ConfirmationView",
     "Guard",
     "GuardError",
+    "PreviewIdentity",
     "RequestContext",
     "Review",
     "ReviewStatus",

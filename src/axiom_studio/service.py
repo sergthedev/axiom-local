@@ -196,8 +196,6 @@ class Service:
         self._active: str | None = None
         self._guard: Guard | None = None
         self._views: OrderedDict[str, dict[str, Any]] = OrderedDict()
-        # The Guard's only pending preview (older ones are superseded), for read-only projections.
-        self._latest_view: str | None = None
         self._analyses: OrderedDict[str, AnalysisRecord] = OrderedDict()
         self._rules = RuleRouter()
         self.ax01 = Ax01Provider(Path(data_dir) if data_dir else None) if ax01 is None else ax01
@@ -501,10 +499,10 @@ class Service:
                     "confirmation": None, **extra}  # fmt: skip
         if failure is not None:
             review = guard.router_failure(context, failure[0], failure[1])
-            return self._review(review, extra)
+            return self._review(guard, review, extra)
         review = guard.review_candidate_text(context, raw, source="model")
         extra["candidate_text"] = raw
-        return self._review(review, extra)
+        return self._review(guard, review, extra)
 
     def _ax01_identity(self) -> dict[str, Any]:
         pack = self.ax01.status()["pack"] or {}
@@ -657,7 +655,6 @@ class Service:
             else:
                 self._guard.set_dataset(ld.dataset)  # every open preview and request goes stale
             self._active = ld.id
-            self._latest_view = None  # every open preview just went stale
         self.cancel_ax01_request()
 
     def _dataset(self, dataset_id: str) -> LoadedDataset:
@@ -692,7 +689,6 @@ class Service:
                 self._active = None
                 self._guard = None  # previews of the closed dataset can never be confirmed
                 self._views.clear()
-                self._latest_view = None
                 if self._datasets:
                     self._activate(next(reversed(self._datasets.values())))
             return {"closed": ld.id, "active": self._active}
@@ -755,15 +751,16 @@ class Service:
         body = {"schema_version": PLAN_VERSION, **plan}
         return parse_plan_object(body, self.limits)  # strict; raises a structured PlanError
 
-    def _review(self, review: Review, extra: dict[str, Any] | None = None) -> dict[str, Any]:
+    def _review(
+        self, guard: Guard, review: Review, extra: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
         view = None
         if review.confirmation is not None:
             view = dataclasses.asdict(review.confirmation)
             view["columns"] = [dict(c) for c in view["columns"]]
-            view["ttl_seconds"] = 900
+            view["ttl_seconds"] = guard.ttl_seconds  # the Guard's own lifetime, never a copy
             with self._lock:
                 self._views[view["token"]] = view
-                self._latest_view = view["token"]
                 while len(self._views) > MAX_VIEWS:
                     self._views.popitem(last=False)
         out = {
@@ -781,7 +778,7 @@ class Service:
         _only(params, {"dataset_id", "plan"})
         guard, _ = self._require_guard(_id_param(params, "dataset_id"))
         plan = self._plan_from(params["plan"])
-        return self._review(guard.propose_manual(plan))
+        return self._review(guard, guard.propose_manual(plan))
 
     def op_edit_plan(self, params: dict[str, Any]) -> dict[str, Any]:
         _only(params, {"dataset_id", "token", "plan"})
@@ -790,7 +787,7 @@ class Service:
         if not isinstance(token, str):
             raise ServiceError("invalid_params", "token must be text")
         plan = self._plan_from(params["plan"])
-        return self._review(guard.edit(token, plan))
+        return self._review(guard, guard.edit(token, plan))
 
     def op_cancel_preview(self, params: dict[str, Any]) -> dict[str, Any]:
         _only(params, {"dataset_id", "token"})
@@ -801,8 +798,6 @@ class Service:
         guard.cancel(token)
         with self._lock:
             self._views.pop(token, None)
-            if self._latest_view == token:
-                self._latest_view = None
         return {"cancelled": True}
 
     def op_propose_rules(self, params: dict[str, Any]) -> dict[str, Any]:
@@ -813,6 +808,7 @@ class Service:
         candidate_text = self._rules.route(context.router_input)
         review = guard.review_candidate_text(context, candidate_text, source="rules")
         return self._review(
+            guard,
             review,
             {
                 "router": {"name": "rules", "version": RULES_VERSION},
@@ -839,8 +835,6 @@ class Service:
         seconds = time.perf_counter() - t0
         with self._lock:
             self._views.pop(token, None)
-            if self._latest_view == token:
-                self._latest_view = None
         record = AnalysisRecord(
             id=secrets.token_hex(8),
             result=result,
@@ -930,30 +924,44 @@ class Service:
     def op_preview_eligibility(self, params: dict[str, Any]) -> dict[str, Any]:
         """Exact row or cell counts for the plan the Guard is previewing (U21).
 
-        Bound to the server's own record of that preview: the token must be the Guard's current
-        pending preview, the digest must equal the one shown, and the dataset must still be the
-        active one with the same raw and logical SHA-256. The plan is read from that record, never
-        from the client. Nothing runs, and no Guard state is read, minted, changed or consumed.
+        Bound to the Guard's own record of that preview, asked through its read-only query: the
+        token must be a preview the Guard would still accept now (pending, not superseded,
+        cancelled, consumed or expired by the Guard's clock and TTL, same dataset, schema and
+        policy), the digest must equal the one shown, and the dataset must still be the active one
+        with the same raw and logical SHA-256. The plan is read from the service's record of that
+        preview, never from the client. The Guard is asked again after the counts are computed, so
+        a preview that was superseded, cancelled, consumed or expired meanwhile is refused instead
+        of reported. Nothing runs, and no Guard state is minted, changed, expired or consumed.
         """
         _only(params, {"dataset_id", "token", "digest"})
-        _, ld = self._require_guard(_id_param(params, "dataset_id"))
+        dataset_id = _id_param(params, "dataset_id")
+        guard, ld = self._require_guard(dataset_id)
         token, digest = params["token"], params["digest"]
         with self._lock:
             view = self._views.get(token) if isinstance(token, str) else None
-            current = self._latest_view == token
-        if view is None or not current or not isinstance(digest, str):
+        identity = guard.pending_preview(token)
+        if view is None or identity is None or not isinstance(digest, str):
             raise ServiceError("preview_not_current", "this preview is no longer the current one")
-        if view["confirmation_digest"] != digest:
+        if identity.confirmation_digest != digest or view["confirmation_digest"] != digest:
             raise ServiceError("digest_mismatch", "the digest does not match the preview")
         if (
-            view["dataset_raw_sha256"] != ld.dataset.raw_sha256
+            view["plan_sha256"] != identity.plan_sha256
+            or view["dataset_raw_sha256"] != ld.dataset.raw_sha256
             or view["dataset_logical_sha256"] != ld.dataset.logical_sha256
+            or identity.dataset_raw_sha256 != ld.dataset.raw_sha256
+            or identity.dataset_logical_sha256 != ld.dataset.logical_sha256
         ):
             raise ServiceError("preview_stale", "the dataset changed since the preview")
         try:
             body = eligibility_preview(ld.dataset, view["plan"])
         except DisplayOpError as exc:
             raise ServiceError(exc.code, exc.message, **exc.details) from exc
+        # Recheck: the answer is only reported if the same preview is still the Guard's, for the
+        # same Guard and the same active dataset, after the counts were computed.
+        with self._lock:
+            same_session = self._guard is guard and self._active == ld.id
+        if not same_session or guard.pending_preview(token) != identity:
+            raise ServiceError("preview_not_current", "this preview is no longer the current one")
         body["plan_sha256"] = view["plan_sha256"]
         body["dataset_sha256"] = ld.dataset.logical_sha256
         return body

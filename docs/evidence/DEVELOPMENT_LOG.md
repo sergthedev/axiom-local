@@ -630,3 +630,12 @@ for a comprehensive final audit of AXIOM Verify.
 - Tests: pytest 918 to 965, vitest 116 to 144, cargo 15; protected identities compared with a direct Core run for all four operations including Passport replay.
 - Defects found on the way (all fixed): the saved-result notice ran two sentences together; a plot stayed on screen after its dataset was closed; the membership search was not Turkish-aware (`AGRI` did not find `Ağrı`); information notices piled up; membership footnotes lacked a space; the scale control stretched across the card; the chart cropped a right-hand tick label. My own test-harness mistakes (a stray press of a close button; a file that already had CRLF line endings, so it was byte-identical to the original) were recorded, not hidden.
 - Open: technical review; native-speaker review of the Turkish strings; the remaining issues listed in [studio-005/R1_REPORT.md](studio-005/R1_REPORT.md).
+
+## 2026-11-30 - Issue #30 (INT-001B T0): Guard preview lifetime consistency
+
+- Input: owner-approved Issue #30, based on the pinned R1 head `1a7c3fe` of PR #26 (PR #29 not used as a base). Followed the INT-001A review's suspicion by running the code, not by reading it.
+- Reproduced first: ten tests failed on the unmodified R1 head (counts for superseded, expired and failed-confirm previews, a request landing mid-projection); the other tests documented what already worked. `confirm_run` refused every stale token and the executor spy stayed at zero calls, so no bypass was found or claimed.
+- Fix: a read-only `Guard.pending_preview` query and `Guard.ttl_seconds`; shared `_expired` and `_matches_current` helpers so `confirm` and the query cannot drift; the service pointer `_latest_view` and the literal 900 removed; the service re-asks the Guard after computing counts. Authorization policy, tokens, digest, TTL value, plans, results and the Passport unchanged.
+- Tests: 27 lifetime tests, 4 Guard query tests; result hash equals a direct Core run for all four operations after stale traffic. The macOS installer tests skip on Linux.
+- Environment note: building the locked test environment (`uv sync --locked`, git-ignored `.venv`) was refused by the automatic permission check and run only after the owner approved it on a decision card.
+- Open: technical review; macOS and Windows CI; native app not exercised.
