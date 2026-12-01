@@ -151,6 +151,8 @@ def test_no_junk_in_any_position_of_a_claim_raises_or_verifies(
                 continue
             if path == ("id",) and isinstance(junk, str) and junk and len(junk) <= 32:
                 continue  # another valid identifier is still a valid claim
+            if path == ("args", "code") and junk is None:
+                continue  # an undefined_value claim may leave the reason code unstated (a true, weaker claim)
             mutated = copy.deepcopy(claim)
             _set(mutated, path, junk)
             out = V.verify_claims([mutated], core, result_sha256=SHA)  # must not raise
@@ -575,10 +577,6 @@ def test_the_fixtures_really_collide_after_display_cleaning() -> None:
             lambda c: ranking(c, "highest", ["A"], evidence=[ref(c, "compare.group", 1)]),
         ),
         (
-            _collide_groups,
-            lambda c: ranking(c, "lowest", ["C"], evidence=[ref(c, "compare.group", 2)]),
-        ),
-        (
             _collide_long_groups,
             lambda c: ranking(
                 c, "highest", [V.clean_name("x" * 60 + "b")], evidence=[ref(c, "compare.group", 1)]
@@ -611,6 +609,29 @@ def test_names_that_render_identically_are_ambiguous_not_silently_resolved(
     out = one(claim, core)
     assert "subject_ambiguous" in out["reasons"], out
     assert out["status"] in {"insufficient", "rejected"} and out["status"] != "verified"
+
+
+def test_a_false_ranking_that_names_none_of_the_colliding_groups_is_rejected_not_ambiguous() -> (
+    None
+):
+    core = _collide_groups()  # 'A<tab>' (60) is the true highest; 'C' (41.25) is not
+    claim = ranking(core, "highest", ["C"], evidence=[ref(core, "compare.group", 2)])
+    out = one(claim, core)
+    assert out["status"] == "rejected" and "ranking_mismatch" in out["reasons"], out
+    assert "subject_ambiguous" not in out["reasons"]
+
+
+def test_a_ranking_that_names_a_colliding_group_is_ambiguous_even_when_not_the_extreme() -> None:
+    core = _collide_groups()
+    claim = ranking(core, "lowest", ["A"], evidence=[ref(core, "compare.group", 0)])
+    assert "subject_ambiguous" in one(claim, core)["reasons"]
+
+
+def test_a_claim_about_a_subject_the_collision_does_not_touch_is_still_verified() -> None:
+    """A and 'A<tab>' collide, but 'C' is the unique lowest group and the claim cites only C."""
+    core = _collide_groups()
+    claim = ranking(core, "lowest", ["C"], evidence=[ref(core, "compare.group", 2)])
+    assert one(claim, core)["status"] == "verified"
 
 
 @pytest.mark.parametrize("make", [_collide_groups, _collide_long_groups, _collide_columns])
@@ -725,6 +746,11 @@ def test_context_asserted_only_by_the_document_is_not_trusted() -> None:
     unconfirmed = V.verify_document(doc, core, result_sha256=SHA)
     reasons = {r for c in unconfirmed["document"] for r in c["reasons"]}
     assert "context_unconfirmed" in reasons and unconfirmed["status"] == "insufficient"
+    by_check = {c["check"]: c["reasons"] for c in unconfirmed["document"]}
+    assert "context_unconfirmed" in by_check["context"]  # the context itself ...
+    assert (
+        "context_unconfirmed" in by_check["hypotheses"]
+    )  # ... and the hypothesis that depends on it
     confirmed = V.verify_document(doc, core, result_sha256=SHA, confirmed_context=CTX)
     assert confirmed["status"] == "verified"
 
@@ -775,7 +801,10 @@ def test_the_report_states_what_was_checked_and_what_was_not(op: str, lang: str)
     for key in UNCHECKED_KEYS:
         changed = copy.deepcopy(doc)
         changed[key] = "anything"
-        assert V.verify_document(changed, core, result_sha256=SHA)["status"] == out["status"]
+        if key != "model":  # the producer's integrity hash covers every part but ``model``
+            assert V.verify_document(changed, core, result_sha256=SHA)["status"] != "verified"
+            rehash(changed)
+        assert V.verify_document(changed, core, result_sha256=SHA)["status"] == out["status"], key
 
 
 def test_a_claim_report_does_not_claim_to_cover_a_document() -> None:
@@ -835,17 +864,24 @@ def test_cluster_extremes_are_scoped_to_the_displayed_clusters() -> None:
     assert V.verify_document(doc, core, result_sha256=SHA)["status"] == "verified"
 
 
-def test_known_gap_cluster_extremes_sentence_does_not_say_it_covers_the_first_twelve_only() -> None:
-    """KNOWN GAP (recorded, not repaired): with more than 12 clusters the sentence 'highest cluster mean in cluster
-    11' is true of the displayed clusters only; cluster 13 has a higher mean. The truncation limitation is present,
-    so the document verifies, and the verifier restates exactly what the producer displayed."""
+def test_known_gap_cluster_extremes_evidence_covers_the_first_twelve_clusters_only() -> None:
+    """KNOWN GAP (recorded, not repaired): with more than 12 clusters the ``cluster.extremes`` evidence entry names
+    the extreme among the displayed clusters only (cluster 11); cluster 13 has a higher mean. The 14 findings are
+    already full of per-cluster sentences, so no extremes sentence is displayed, the truncation limitation is
+    present and the document verifies. The verifier restates exactly what the producer displayed."""
     core = cluster_core(tuple([2] * 14), n_excluded=0)
+    assert core["result"]["clusters"][13]["original_units"]["f1"]["mean"] == 23.0
     doc = compose(core, "en", {}, result_sha256=SHA)
     assert any(x["id"] == "l.truncated" for x in doc["limitations"])
-    text = next(
-        f["text"] for f in doc["findings"] if "highest cluster mean in cluster 11" in f["text"]
+    assert doc["truncated"] == ["clusters"]
+    assert not any("highest cluster mean" in f["text"] for f in doc["findings"])
+    extremes = next(
+        e
+        for e in doc["evidence"]
+        if e["kind"] == "cluster.extremes" and e["values"]["feature"] == "f1"
     )
-    assert "first" not in text and "displayed" not in text
+    assert extremes["values"]["hi_id"] == 11
+    assert V.verify_document(doc, core, result_sha256=SHA)["status"] == "verified"
 
 
 def test_known_gap_tied_cluster_extremes_name_one_cluster() -> None:
@@ -921,3 +957,10 @@ def test_every_verdict_class_is_consistent_with_the_reason_lists() -> None:
     assert not set(V.INSUFFICIENT_REASONS) & set(V.REJECT_REASONS)
     assert verdict([direction(relate_core())], relate_core())[0]["status"] == "verified"
     assert build_facts(relate_core())[0]
+
+
+def test_the_verifiers_display_constants_equal_the_fact_builders() -> None:
+    from axiom_studio.insights import facts as F
+
+    assert V.DISPLAY_CLUSTERS == F.MAX_CLUSTERS == 12
+    assert V.DISPLAY_FEATURES == F.MAX_FEATURES == 8

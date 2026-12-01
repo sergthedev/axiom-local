@@ -11,7 +11,12 @@ Three verdicts are kept apart:
   agrees with every part of the claim;
 * ``rejected``: the claim is malformed, forged, mismatched, contradicted by the Core result, or claims more than the
   analysis licenses;
-* ``insufficient``: the claim cannot be evaluated because the evidence it needs is missing or undefined.
+* ``insufficient``: the claim cannot be evaluated because the evidence it needs is missing, undefined or ambiguous.
+
+Trust boundary. The Core result, its identity, the policy parameters (``small_n``, ``limitations``,
+``confirmed_context``) are *trusted* inputs: a malformed one raises ``ValueError`` or ``EvidenceError``. Claims,
+documents and everything inside them are *untrusted*: any JSON-compatible value in any position yields a closed
+verdict, never an exception and never ``verified`` for something malformed. Input sizes are bounded.
 
 Nothing here changes ``axiom.insight/1``, a template, a fact, a result or a Passport; it is not wired into the
 service. See ``docs/evidence/int-001b/T7_CLAIM_VERIFIER.md`` for the contract, the predicate coverage and the limits.
@@ -25,8 +30,8 @@ import re
 from typing import Any
 
 from . import CATALOGUE_VERSION, INSIGHT_VERSION, LANGUAGES, TEMPLATE_VERSION
-from .catalogue import HYPOTHESIS_BY_ID, applicable_hypotheses
-from .compose import insight_hash
+from .catalogue import CONTEXT_TAGS, HYPOTHESIS_BY_ID, MAX_CONTEXT_ENTRIES, applicable_hypotheses
+from .compose import _truncation_text, insight_hash
 from .facts import EvidenceError, build_facts, clean_name
 from .texts import LIMITATIONS, headline, render_fact
 
@@ -65,11 +70,22 @@ ANALYSIS_LEVEL = {
     "cluster": "descriptive",
 }
 HEDGES = ("none", "tentative", "hypothesis")
-#: A group or sample with fewer valid values than this needs at least a ``tentative`` hedge. Policy parameter that
-#: mirrors the existing catalogue rule ``h.small_groups`` (fewer than 10); it is a convention, not a statistical result.
+#: A group or sample with fewer valid values than this needs at least a ``tentative`` hedge. Provisional descriptive
+#: caution policy mirroring the catalogue rule ``h.small_groups`` (fewer than 10); it is a convention, not an
+#: inferential significance threshold, and is a parameter of the trusted caller.
 SMALL_N = 10
 #: The imbalance rule the compare template states (largest group more than this many times the smallest).
 IMBALANCE_RATIO = 3.0
+#: What the fact builder displays of long lists (its own constants, written out here so a change is noticed).
+DISPLAY_CLUSTERS = 12
+DISPLAY_FEATURES = 8
+
+#: Input bounds for untrusted claims and documents.
+MAX_CLAIMS = 256
+MAX_ARG_DEPTH = 6
+MAX_ARG_ITEMS = 64
+MAX_TEXT = 20000
+MAX_DOC_LIST = 512
 
 #: Documented rule-of-thumb bands for |coefficient| (``texts.BAND_NOTE``), written out independently of ``facts``.
 _BANDS = ((0.1, "negligible"), (0.3, "weak"), (0.5, "moderate"), (0.8, "strong"))
@@ -81,7 +97,14 @@ STAT_NAMES = ("mean", "median", "q1", "q3", "iqr", "min", "max", "sample_sd", "s
 # --- reason codes -------------------------------------------------------------------------------------------------
 
 #: Reasons that mean "cannot be evaluated" (verdict ``insufficient``); every other reason is a rejection.
-INSUFFICIENT_REASONS = ("evidence_missing", "evidence_undefined", "result_identity_missing")
+INSUFFICIENT_REASONS = (
+    "evidence_missing",
+    "evidence_undefined",
+    "result_identity_missing",
+    "empty_batch",
+    "subject_ambiguous",
+    "context_unconfirmed",
+)
 REJECT_REASONS = (
     "invalid_claim_shape", "duplicate_claim_id", "unsupported_predicate", "predicate_deferred", "invalid_argument",
     "nonfinite_argument", "invalid_claim_level", "claim_level_exceeds_analysis", "causal_claim_not_licensed",
@@ -93,6 +116,8 @@ REJECT_REASONS = (
     "contradictory_claims", "version_mismatch", "language_mismatch", "insight_hash_mismatch", "evidence_forged",
     "finding_evidence_invalid", "text_mismatch", "headline_mismatch", "core_finding_missing",
     "limitation_text_mismatch", "hypothesis_invalid", "hypothesis_mislabelled",
+    "invalid_batch", "input_too_large", "invalid_document_shape", "limitation_unexpected", "limitation_duplicate",
+    "context_mismatch",
 )  # fmt: skip
 REASONS = INSUFFICIENT_REASONS + REJECT_REASONS
 _ORDER = {code: i for i, code in enumerate(REASONS)}
@@ -110,7 +135,7 @@ _DOMAIN: dict[str, tuple[tuple[str, ...], frozenset[str], frozenset[str]]] = {
     "association_strength_band": (("relate",), frozenset({"x", "y", "method", "strength"}), frozenset({"relate.direction_strength"})),
     "group_difference_direction": (("compare",), frozenset({"group_by", "measure", "higher", "lower"}), frozenset({"compare.extremes", "compare.group"})),
     "group_ranking": (("compare",), frozenset({"group_by", "measure", "rank", "keys"}), frozenset({"compare.extremes", "compare.group"})),
-    "cluster_sizes": (("cluster",), frozenset({"k", "sizes"}), frozenset({"cluster.sizes", "cluster.overview", "cluster.centroid"})),
+    "cluster_sizes": (("cluster",), frozenset({"k", "sizes", "complete"}), frozenset({"cluster.sizes", "cluster.overview", "cluster.centroid"})),
     "data_quality_issue": (("relate", "inspect", "compare", "cluster"), frozenset({"issue", "subject", "count"}), frozenset({"relate.exclusion", "cluster.overview", "inspect.missing", "inspect.numeric", "inspect.text", "compare.scope", "compare.balance"})),
     "undefined_value": (("relate", "inspect", "compare"), frozenset({"subject", "statistic", "code"}), frozenset({"relate.association", "inspect.numeric", "compare.group"})),
 }  # fmt: skip
@@ -122,7 +147,7 @@ _REQUIRED_LIMITATION = {
     "group_ranking": "l.compare_desc",
     "cluster_sizes": "l.cluster_desc",
 }
-#: data_quality_issue: issue -> (operation, evidence kinds)
+#: data_quality_issue: issue -> (operations, evidence kinds)
 _ISSUES = {
     "rows_excluded": (("relate", "cluster"), frozenset({"relate.exclusion", "cluster.overview"})),
     "missing_values": (
@@ -135,6 +160,21 @@ _ISSUES = {
 _SMALL_N_CAVEATS = (
     "l.compare_n",
 )  # limitation ids that count as a small-n caveat carried by a rendering
+
+#: The wording of the dynamic ``l.undefined`` limitation (``compose.py`` builds it inline; pinned by a test).
+UNDEFINED_LIMITATION = {
+    "en": "A value the Core marked undefined stays undefined here; nothing was estimated in its place.",
+    "tr": "Core'un tanımsız işaretlediği bir değer burada da tanımsız kalır; yerine tahmin yapılmadı.",
+}
+#: Exact top-level and identity keys of an ``axiom.insight/1`` document, and the parts this verifier does not examine.
+DOC_KEYS = frozenset({
+    "version", "language", "operation", "source", "fallback", "headline", "findings", "hypotheses",
+    "limitations", "next", "notices", "evidence", "context", "truncated", "identity", "model",
+})  # fmt: skip
+IDENTITY_KEYS = frozenset(
+    {"result_sha256", "template_version", "catalogue_version", "insight_sha256"}
+)
+UNCHECKED_PARTS = ("source", "fallback", "next", "notices", "model")
 
 
 # --- small helpers ------------------------------------------------------------------------------------------------
@@ -150,8 +190,15 @@ def _is_int(value: Any) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
-def _canon(value: Any) -> str:
-    return json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+def _is_str(value: Any) -> bool:
+    return isinstance(value, str)
+
+
+def _canon(value: Any) -> str | None:
+    try:
+        return json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    except (TypeError, ValueError):
+        return None
 
 
 def band(coefficient: float) -> str:
@@ -167,29 +214,58 @@ def sign(coefficient: float) -> str:
     return "positive" if coefficient > 0 else "negative" if coefficient < 0 else "zero"
 
 
-def _walk_nonfinite(value: Any) -> str | None:
-    """``nonfinite_argument`` for NaN/inf anywhere, ``invalid_argument`` for any float (no argument is a float)."""
+def _bounded(value: Any, depth: int = 0) -> str | None:
+    """A reason when an untrusted value is not bounded JSON data, else ``None``.
+
+    ``nonfinite_argument`` for NaN or infinity, ``invalid_argument`` for any float (no argument is a float) or a
+    non-JSON type, ``input_too_large`` beyond the depth, item and text bounds.
+    """
+    if depth > MAX_ARG_DEPTH:
+        return "input_too_large"
+    if value is None or isinstance(value, (bool, int)):
+        return None
     if isinstance(value, float):
         return "nonfinite_argument" if not math.isfinite(value) else "invalid_argument"
-    if isinstance(value, dict):
-        items: list[Any] = list(value.values())
-    elif isinstance(value, (list, tuple)):
-        items = list(value)
+    if isinstance(value, str):
+        return "input_too_large" if len(value) > MAX_TEXT else None
+    if isinstance(value, list):
+        items: list[Any] = value
+    elif isinstance(value, dict):
+        if not all(isinstance(k, str) for k in value):
+            return "invalid_argument"
+        items = list(value.values())
     else:
-        return None
+        return "invalid_argument"
+    if len(items) > MAX_ARG_ITEMS:
+        return "input_too_large"
     for item in items:
-        found = _walk_nonfinite(item)
+        found = _bounded(item, depth + 1)
         if found:
             return found
     return None
 
 
+def _positive_int(value: Any, name: str) -> int:
+    if not _is_int(value) or value < 1:
+        raise ValueError(f"{name} must be a positive integer")
+    return int(value)
+
+
+def _dupes(names: list[str]) -> set[str]:
+    seen: set[str] = set()
+    out: set[str] = set()
+    for n in names:
+        (out if n in seen else seen).add(n)
+    return out
+
+
 class _Context:
-    """The trusted view of one Core result: its operation, result, facts and identity."""
+    """The trusted view of one Core result: its operation, result, facts, identity and display-name collisions."""
 
     def __init__(self, core: dict[str, Any], result_sha256: str, small_n: int) -> None:
         if not isinstance(result_sha256, str) or not _SHA.fullmatch(result_sha256):
             raise ValueError("result_sha256 must be a lowercase 64-hex digest")
+        self.small_n = _positive_int(small_n, "small_n")
         try:
             self.op: str = core["operation"]
             self.res: dict[str, Any] = core["result"]
@@ -197,12 +273,18 @@ class _Context:
             raise EvidenceError("not a Core result") from exc
         self.core = core
         self.sha = result_sha256
-        self.small_n = small_n
         facts, self.truncated, _ = build_facts(
             core
-        )  # EvidenceError propagates: the Core result is the trusted input
+        )  # EvidenceError propagates: the Core result is trusted input
         self.facts = {f["id"]: f for f in facts}
         self.fact_list = facts
+        # Display names are not identities: ``clean_name`` removes control characters and truncates, so two raw
+        # names can render identically. Subjects named by such a clean name cannot be resolved and fail closed.
+        self.dup_groups = _dupes([clean_name(g.get("key")) for g in self.res.get("groups", [])]) if self.op == "compare" else set()  # fmt: skip
+        self.dup_columns = _dupes([clean_name(c.get("name")) for c in self.res.get("columns", [])]) if self.op == "inspect" else set()  # fmt: skip
+        self.relate_dup = self.op == "relate" and clean_name(self.res.get("x")) == clean_name(
+            self.res.get("y")
+        )
 
 
 # --- evidence references and restatement --------------------------------------------------------------------------
@@ -214,7 +296,9 @@ def _check_refs(
     """Typed evidence references: present, known, exactly the trusted id/kind/path, and of an allowed kind."""
     reasons: list[str] = []
     refs = args.get("evidence")
-    if not isinstance(refs, list) or not refs:
+    if not isinstance(refs, list):
+        return ["invalid_argument"], []
+    if not refs:
         return ["evidence_missing"], []
     found: list[dict[str, Any]] = []
     for ref in refs:
@@ -260,10 +344,6 @@ def _same(a: Any, b: Any) -> bool:
     return bool(a == b)
 
 
-def _group_by_key(res: dict[str, Any], key: str) -> dict[str, Any] | None:
-    return next((g for g in res.get("groups", []) if clean_name(g.get("key")) == key), None)
-
-
 def _eq(a: Any, b: Any) -> bool:
     """Equal numbers (relative tolerance 1e-12), or both absent, or equal non-numbers."""
     if a is None or b is None:
@@ -271,12 +351,37 @@ def _eq(a: Any, b: Any) -> bool:
     return _same(a, b)
 
 
+def _group_rows(res: dict[str, Any]) -> list[tuple[str, float | None, int | None]]:
+    """``(display name, finite mean or None, valid count or None)`` for every raw group, in result order."""
+    rows = []
+    for g in res.get("groups", []):
+        n = g.get("n_valid")
+        rows.append(
+            (
+                clean_name(g.get("key")),
+                _finite((g.get("stats") or {}).get("mean")),
+                n if _is_int(n) else None,
+            )
+        )
+    return rows
+
+
+def _fact_node(ctx: _Context, fact: dict[str, Any]) -> dict[str, Any]:
+    """The column or group a fact's typed path points at (``.stats`` stripped)."""
+    path = fact["path"]
+    node = _resolve(ctx.core, path[: -len(".stats")] if path.endswith(".stats") else path)
+    if not isinstance(node, dict):
+        raise KeyError(path)
+    return node
+
+
 def _restate(fact: dict[str, Any], ctx: _Context) -> list[str]:
     """Re-read the Core value behind a fact and compare it with the values the fact stores.
 
     Every one of the sixteen fact kinds is covered. Where the path names a single place it is resolved (a dangling
-    path is ``path_unresolved``); the others are re-read by kind. Display-only bookkeeping that depends on the
-    builder's own truncation constants (``n_shown``, ``truncated_input``) is only bounds-checked, and the
+    path is ``path_unresolved``); the others are re-read by kind. Extremes are re-derived from the scope the fact
+    builder displays (all groups; the first ``DISPLAY_CLUSTERS`` clusters). Display-only bookkeeping that depends on
+    the builder's own truncation constants (``n_shown``, ``truncated_input``) is only bounds-checked, and the
     ``imbalanced`` flag is recomputed with the verifier's own rule. Returns reason codes (empty when consistent).
     """
     kind, v, res = fact["kind"], fact["values"], ctx.res
@@ -315,8 +420,7 @@ def _restate(fact: dict[str, Any], ctx: _Context) -> list[str]:
                 0 < v["n_shown"] <= len(cols),
             ]
         elif kind in ("inspect.numeric", "inspect.asymmetry", "inspect.text"):
-            path = fact["path"]
-            col = _resolve(ctx.core, path[: -len(".stats")] if path.endswith(".stats") else path)
+            col = _fact_node(ctx, fact)
             st = col.get("stats", {})
             checks = [v["name"] == clean_name(col["name"])]
             if kind != "inspect.asymmetry":
@@ -350,7 +454,7 @@ def _restate(fact: dict[str, Any], ctx: _Context) -> list[str]:
                 0 < v["n_shown"] <= v["n_groups"],
             ]
         elif kind == "compare.group":
-            g = _resolve(ctx.core, fact["path"][: -len(".stats")])
+            g = _fact_node(ctx, fact)
             checks = [
                 v["key"] == clean_name(g["key"]), v["n_valid"] == g["n_valid"], v["n_missing"] == g["n_missing"],
                 v["n_total"] == g["n_total"], v["undefined"] == sorted(g.get("undefined", {})),
@@ -360,28 +464,32 @@ def _restate(fact: dict[str, Any], ctx: _Context) -> list[str]:
                 for k in ("mean", "median", "sample_sd", "min", "max")
             ]
         elif kind == "compare.extremes":
-            hi, lo = _group_by_key(res, v["hi_key"]), _group_by_key(res, v["lo_key"])
-            hm = _finite(hi["stats"].get("mean")) if hi else None
-            lm = _finite(lo["stats"].get("mean")) if lo else None
-            if hm is None or lm is None:
+            if {v["hi_key"], v["lo_key"]} & ctx.dup_groups:
+                return ["subject_ambiguous"]
+            rows = [r for r in _group_rows(res) if r[1] is not None]
+            by_name = {n: m for n, m, _ in rows}
+            hm, lm = by_name.get(v["hi_key"]), by_name.get(v["lo_key"])
+            if len(rows) < 2 or hm is None or lm is None:
                 checks = [False]
             else:
+                top, bottom = max(m for _, m, _ in rows), min(m for _, m, _ in rows)
                 ratio = hm / lm if lm > 0 and hm > 0 else None
                 checks = [
                     v["measure"] == clean_name(res["measure"]),
+                    _same(hm, top), _same(lm, bottom),  # the named groups are the extremes of all groups
                     _same(v["hi_mean"], hm), _same(v["lo_mean"], lm), _same(v["difference"], hm - lm),
                     _eq(v["ratio"], ratio),
                 ]  # fmt: skip
         elif kind == "compare.balance":
-            groups = res["groups"]
-            counts = [g["n_valid"] for g in groups if _is_int(g.get("n_valid"))]
+            rows_all = _group_rows(res)
+            counts = [n for _, _, n in rows_all if n is not None]
             lo_n, hi_n = min(counts), max(counts)
             imbalanced = lo_n == 0 or hi_n / lo_n > IMBALANCE_RATIO
             checks = [
                 len(counts) >= 2, v["n_max"] == hi_n, v["n_min"] == lo_n, v["imbalanced"] is imbalanced,
                 v["ratio_rule"] == IMBALANCE_RATIO,
-                (_group_by_key(res, v["key_max"]) or {}).get("n_valid") == hi_n,
-                (_group_by_key(res, v["key_min"]) or {}).get("n_valid") == lo_n,
+                any(n == v["key_max"] and c == hi_n for n, _, c in rows_all),
+                any(n == v["key_min"] and c == lo_n for n, _, c in rows_all),
             ]  # fmt: skip
         elif kind == "cluster.overview":
             _resolve(ctx.core, fact["path"])
@@ -389,7 +497,7 @@ def _restate(fact: dict[str, Any], ctx: _Context) -> list[str]:
                 v["k"] == res.get("k"), v["n_eligible"] == res.get("n_eligible"), v["n_total"] == res.get("n_rows_total"),
                 v["n_excluded"] == res.get("n_excluded"), v["seed"] == res.get("solver", {}).get("seed"),
                 v["n_init"] == res.get("solver", {}).get("n_init"), v["scaling"] == res.get("scaler", {}).get("kind"),
-                v["features"] == [clean_name(f) for f in res.get("features", [])][:8],
+                v["features"] == [clean_name(f) for f in res.get("features", [])][:DISPLAY_FEATURES],
                 _eq(v["inertia"], _finite(res.get("inertia_standardized"))),
             ]  # fmt: skip
         elif kind == "cluster.sizes":
@@ -404,13 +512,13 @@ def _restate(fact: dict[str, Any], ctx: _Context) -> list[str]:
             ]
         elif kind == "cluster.centroid":
             c = _resolve(ctx.core, fact["path"])
-            feats = res["features"][:8]
+            feats = res["features"][:DISPLAY_FEATURES]
             n_eligible = res.get("n_eligible") or 0
             checks = [
                 v["id"] == c["id"], v["size"] == c["size"], v["features"] == [clean_name(f) for f in feats],
                 _eq(v["share"], c["size"] / n_eligible if n_eligible else None),
                 set(v["means"]) == {clean_name(f) for f in feats},
-                len(v["standardized"]) == len(c["centroid_standardized"][:8]),
+                len(v["standardized"]) == len(c["centroid_standardized"][:DISPLAY_FEATURES]),
             ]  # fmt: skip
             checks += [
                 _eq(a, _finite(b))
@@ -418,16 +526,21 @@ def _restate(fact: dict[str, Any], ctx: _Context) -> list[str]:
             ]
             checks += [_eq(v["means"].get(clean_name(f)), _finite((c["original_units"].get(f) or {}).get("mean"))) for f in feats]  # fmt: skip
         elif kind == "cluster.extremes":
-            raw = next((f for f in res["features"] if clean_name(f) == v["feature"]), None)
-            by_id = {
-                c["id"]: _finite((c["original_units"].get(raw) or {}).get("mean"))
-                for c in res["clusters"]
-            }
-            checks = [
-                raw is not None, v["hi_id"] in by_id, v["lo_id"] in by_id,
-                _eq(v["hi_mean"], by_id.get(v["hi_id"])), _eq(v["lo_mean"], by_id.get(v["lo_id"])),
-                v["hi_mean"] >= v["lo_mean"],
-            ]  # fmt: skip
+            raws = [f for f in res["features"][:DISPLAY_FEATURES] if clean_name(f) == v["feature"]]
+            if len(raws) > 1:
+                return ["subject_ambiguous"]
+            shown = res["clusters"][:DISPLAY_CLUSTERS]
+            means = {c["id"]: _finite((c["original_units"].get(raws[0]) or {}).get("mean")) for c in shown} if raws else {}  # fmt: skip
+            defined = {i: m for i, m in means.items() if m is not None}
+            if len(defined) < 2:
+                checks = [False]
+            else:
+                top, bottom = max(defined.values()), min(defined.values())
+                checks = [
+                    v["hi_id"] in defined, v["lo_id"] in defined,
+                    _same(v["hi_mean"], top), _same(v["lo_mean"], bottom),  # the extremes of the displayed clusters
+                    _same(defined.get(v["hi_id"]), top), _same(defined.get(v["lo_id"]), bottom),
+                ]  # fmt: skip
         else:
             return ["path_unresolved"]  # a kind this verifier does not know cannot be restated
     except (KeyError, IndexError):
@@ -439,6 +552,61 @@ def _restate(fact: dict[str, Any], ctx: _Context) -> list[str]:
     return [] if all(checks) else ["evidence_inconsistent"]
 
 
+# --- static argument domains (no Core access) ---------------------------------------------------------------------
+
+
+def _static_args(predicate: str, args: dict[str, Any]) -> bool:
+    """Exact keys, types and closed domains of the arguments. Everything after this may assume well-typed arguments."""
+    keys = _DOMAIN[predicate][1] | {"evidence"}
+    if predicate == "data_quality_issue":
+        issue = args.get("issue")
+        if not _is_str(issue) or issue not in _ISSUES:
+            return False
+        keys = keys | ({"n_max"} if issue == "group_size_imbalance" else set())
+    if set(args) != keys:
+        return False
+    if predicate in ("association_direction", "association_strength_band"):
+        key = "direction" if predicate == "association_direction" else "strength"
+        domain = DIRECTIONS if key == "direction" else STRENGTH_LABELS
+        return (
+            _is_str(args["x"]) and _is_str(args["y"]) and _is_str(args["method"]) and args["method"] in METHODS
+            and _is_str(args[key]) and args[key] in domain
+        )  # fmt: skip
+    if predicate in ("group_difference_direction", "group_ranking"):
+        if not (_is_str(args["group_by"]) and _is_str(args["measure"])):
+            return False
+        if predicate == "group_difference_direction":
+            return (
+                _is_str(args["higher"])
+                and _is_str(args["lower"])
+                and args["higher"] != args["lower"]
+            )
+        keys_arg = args["keys"]
+        return (
+            _is_str(args["rank"]) and args["rank"] in ("highest", "lowest") and isinstance(keys_arg, list)
+            and 0 < len(keys_arg) and all(_is_str(k) for k in keys_arg) and len(set(keys_arg)) == len(keys_arg)
+        )  # fmt: skip
+    if predicate == "cluster_sizes":
+        listed = args["sizes"]
+        return (
+            _is_int(args["k"]) and args["k"] >= 1 and isinstance(args["complete"], bool)
+            and isinstance(listed, list) and len(listed) > 0
+            and all(isinstance(s, dict) and set(s) == {"id", "size"} and _is_int(s["id"]) and _is_int(s["size"]) and s["size"] >= 0 for s in listed)  # fmt: skip
+            and len({s["id"] for s in listed}) == len(listed)
+        )  # fmt: skip
+    if predicate == "data_quality_issue":
+        issue = args["issue"]
+        if not _is_int(args["count"]) or args["count"] < 0:
+            return False
+        if issue == "missing_values":
+            return _is_str(args["subject"])
+        if args["subject"] is not None:
+            return False
+        return issue != "group_size_imbalance" or (_is_int(args["n_max"]) and args["n_max"] >= 0)
+    # undefined_value
+    return (args["subject"] is None or _is_str(args["subject"])) and _is_str(args["statistic"]) and (args["code"] is None or _is_str(args["code"]))  # fmt: skip
+
+
 # --- predicate verifiers: each returns (reasons, n_for_hedge) ------------------------------------------------------
 
 
@@ -446,15 +614,15 @@ def _assoc(
     args: dict[str, Any], facts: list[dict[str, Any]], ctx: _Context, key: str
 ) -> tuple[list[str], int | None]:
     res = ctx.res
+    if ctx.relate_dup:
+        return ["subject_ambiguous"], None
     reasons: list[str] = []
-    if args["method"] not in METHODS:
-        return ["invalid_argument"], None
     if args["method"] != res.get("method"):
         reasons.append("method_mismatch")
-    if not all(isinstance(args[k], str) for k in ("x", "y")):
-        return ["invalid_argument"], None
     if (args["x"], args["y"]) != (clean_name(res["x"]), clean_name(res["y"])):
         reasons.append("column_mismatch")
+    if any(f["values"].get("x") != args["x"] or f["values"].get("y") != args["y"] for f in facts):
+        reasons.append("evidence_subject_mismatch")
     coef = _finite(res.get("coefficient"))
     if coef is None:
         reasons.append(
@@ -465,9 +633,6 @@ def _assoc(
         return reasons, None
     if abs(coef) > 1.0000001:
         return [*reasons, "evidence_inconsistent"], None
-    domain = DIRECTIONS if key == "direction" else STRENGTH_LABELS
-    if args[key] not in domain:
-        return [*reasons, "invalid_argument"], None
     if key == "direction":
         if args[key] != sign(coef):
             reasons.append("direction_mismatch")
@@ -482,15 +647,6 @@ def _assoc(
     return reasons, n_used if _is_int(n_used) else None
 
 
-def _group_means(res: dict[str, Any]) -> dict[str, tuple[float, int]]:
-    out: dict[str, tuple[float, int]] = {}
-    for g in res.get("groups", []):
-        mean = _finite((g.get("stats") or {}).get("mean"))
-        if mean is not None and _is_int(g.get("n_valid")):
-            out.setdefault(clean_name(g.get("key")), (mean, g["n_valid"]))
-    return out
-
-
 def _covered_keys(facts: list[dict[str, Any]]) -> set[str]:
     covered: set[str] = set()
     for f in facts:
@@ -500,8 +656,6 @@ def _covered_keys(facts: list[dict[str, Any]]) -> set[str]:
 
 
 def _scope(args: dict[str, Any], res: dict[str, Any]) -> list[str]:
-    if not all(isinstance(args[k], str) for k in ("group_by", "measure")):
-        return ["invalid_argument"]
     if (args["group_by"], args["measure"]) != (
         clean_name(res["group_by"]),
         clean_name(res["measure"]),
@@ -515,21 +669,21 @@ def _difference(
 ) -> tuple[list[str], int | None]:
     reasons = _scope(args, ctx.res)
     hi, lo = args["higher"], args["lower"]
-    if not (isinstance(hi, str) and isinstance(lo, str)) or hi == lo:
-        return [*reasons, "invalid_argument"], None
-    known = {clean_name(g.get("key")): g for g in ctx.res.get("groups", [])}
-    if hi not in known or lo not in known:
+    if {hi, lo} & ctx.dup_groups:
+        return [*reasons, "subject_ambiguous"], None
+    rows = _group_rows(ctx.res)
+    if hi not in {r[0] for r in rows} or lo not in {r[0] for r in rows}:
         return [*reasons, "group_unknown"], None
-    means = _group_means(ctx.res)
-    if hi not in means or lo not in means:
+    by_name = {n: (m, c) for n, m, c in rows if m is not None and c is not None}
+    if hi not in by_name or lo not in by_name:
         return [*reasons, "evidence_undefined"], None
     if not {hi, lo} <= _covered_keys(facts):
         reasons.append("evidence_subject_mismatch")
-    if means[hi][0] < means[lo][0]:
+    if by_name[hi][0] < by_name[lo][0]:
         reasons.append("ranking_mismatch")
-    elif means[hi][0] == means[lo][0]:
+    elif by_name[hi][0] == by_name[lo][0]:
         reasons.append("tie_undisclosed")
-    return reasons, min(means[hi][1], means[lo][1])
+    return reasons, min(by_name[hi][1], by_name[lo][1])
 
 
 def _ranking(
@@ -537,16 +691,21 @@ def _ranking(
 ) -> tuple[list[str], int | None]:
     reasons = _scope(args, ctx.res)
     rank, keys = args["rank"], args["keys"]
-    if rank not in ("highest", "lowest") or not isinstance(keys, list) or not keys or not all(isinstance(k, str) for k in keys) or len(set(keys)) != len(keys):  # fmt: skip
-        return [*reasons, "invalid_argument"], None
-    known = {clean_name(g.get("key")) for g in ctx.res.get("groups", [])}
-    if not set(keys) <= known:
+    if set(keys) & ctx.dup_groups:
+        return [*reasons, "subject_ambiguous"], None
+    rows = _group_rows(ctx.res)
+    if not set(keys) <= {r[0] for r in rows}:
         return [*reasons, "group_unknown"], None
-    means = _group_means(ctx.res)
-    if len(means) < 2 or not set(keys) <= set(means):
+    defined = [(n, m, c) for n, m, c in rows if m is not None and c is not None]
+    if len(defined) < 2 or not set(keys) <= {n for n, _, _ in defined}:
         return [*reasons, "evidence_undefined"], None
-    extreme = (max if rank == "highest" else min)(m for m, _ in means.values())
-    tied = {k for k, (m, _) in means.items() if m == extreme}
+    extreme = (max if rank == "highest" else min)(m for _, m, _ in defined)
+    tied = {n for n, m, _ in defined if m == extreme}
+    if tied & ctx.dup_groups and set(keys) & tied:
+        return [
+            *reasons,
+            "subject_ambiguous",
+        ], None  # a claim that names none of the tied groups is simply wrong
     if not set(keys) <= _covered_keys(facts):
         reasons.append("evidence_subject_mismatch")
     if set(keys) == tied:
@@ -555,21 +714,14 @@ def _ranking(
         reasons.append("tie_undisclosed")
     else:
         reasons.append("ranking_mismatch")
-    return reasons, min(n for _, n in means.values())
+    return reasons, min(c for _, _, c in defined)
 
 
-def _clusters(args: dict[str, Any], ctx: _Context) -> tuple[list[str], int | None]:
+def _clusters(
+    args: dict[str, Any], facts: list[dict[str, Any]], ctx: _Context
+) -> tuple[list[str], int | None]:
     res = ctx.res
     k, sizes = args["k"], args["sizes"]
-    if not _is_int(k) or k < 1 or not isinstance(sizes, list) or not sizes:
-        return ["invalid_argument"], None
-    if not all(
-        isinstance(s, dict) and set(s) == {"id", "size"} and _is_int(s["id"]) and _is_int(s["size"])
-        for s in sizes
-    ):
-        return ["invalid_argument"], None
-    if len({s["id"] for s in sizes}) != len(sizes):
-        return ["invalid_argument"], None
     core = {c.get("id"): c.get("size") for c in res.get("clusters", [])}
     n_eligible = res.get("n_eligible")
     if (
@@ -583,39 +735,57 @@ def _clusters(args: dict[str, Any], ctx: _Context) -> tuple[list[str], int | Non
         reasons.append("cluster_count_mismatch")
     if any(core.get(s["id"]) != s["size"] for s in sizes):
         reasons.append("cluster_size_mismatch")
+    if args["complete"] != ({s["id"] for s in sizes} == set(core)):
+        reasons.append(
+            "cluster_count_mismatch"
+        )  # complete says every cluster is listed, or that a subset is
+    # evidence binding: k from a cited overview, each (id, size) from a cited sizes or centroid fact
+    supported: set[tuple[Any, Any]] = set()
+    for f in facts:
+        v = f["values"]
+        if f["kind"] == "cluster.sizes":
+            supported |= {(c["id"], c["size"]) for c in v["clusters"]}
+        elif f["kind"] == "cluster.centroid":
+            supported.add((v["id"], v["size"]))
+    overview_ok = any(f["kind"] == "cluster.overview" and f["values"]["k"] == k for f in facts)
+    if not overview_ok or not all((s["id"], s["size"]) in supported for s in sizes):
+        reasons.append("evidence_subject_mismatch")
     return reasons, None
+
+
+def _binds_quality(args: dict[str, Any], facts: list[dict[str, Any]]) -> bool:
+    """Every cited fact states exactly this issue, subject and count."""
+    issue, subject, count = args["issue"], args["subject"], args["count"]
+    for f in facts:
+        v = f["values"]
+        if issue == "rows_excluded":
+            ok = v.get("n_excluded") == count
+        elif issue == "missing_values":
+            if f["kind"] == "inspect.missing":
+                ok = any(c["name"] == subject and c["n_missing"] == count for c in v["columns"])
+            else:
+                ok = v.get("name") == subject and v.get("n_missing") == count
+        elif issue == "missing_group_key":
+            ok = v.get("n_missing_key") == count
+        else:
+            ok = v.get("n_min") == count and v.get("n_max") == args["n_max"]
+        if not ok:
+            return False
+    return True
 
 
 def _quality(
     args: dict[str, Any], facts: list[dict[str, Any]], ctx: _Context
 ) -> tuple[list[str], int | None]:
     res, issue = ctx.res, args["issue"]
-    expected_keys = {"issue", "subject", "count", "evidence"} | (
-        {"n_max"} if issue == "group_size_imbalance" else set()
-    )
-    if (
-        issue not in _ISSUES
-        or set(args) != expected_keys
-        or not _is_int(args["count"])
-        or args["count"] < 0
-    ):
-        return ["invalid_argument"], None
-    ops, kinds = _ISSUES[issue]
-    if ctx.op not in ops:
-        return ["operation_mismatch"], None
-    if any(f["kind"] not in kinds for f in facts):
+    if any(f["kind"] not in _ISSUES[issue][1] for f in facts):
         return ["evidence_kind_not_allowed"], None
     count, subject = args["count"], args["subject"]
+    bound = [] if _binds_quality(args, facts) else ["evidence_subject_mismatch"]
     if issue == "rows_excluded":
-        if subject is not None:
-            return ["invalid_argument"], None
         n_ex = res.get("n_excluded")
         if ctx.op == "relate":
-            parts = [
-                res.get("excluded_missing_x_only"),
-                res.get("excluded_missing_y_only"),
-                res.get("excluded_missing_both"),
-            ]
+            parts = [res.get("excluded_missing_x_only"), res.get("excluded_missing_y_only"), res.get("excluded_missing_both")]  # fmt: skip
             consistent = all(_is_int(p) for p in parts) and sum(parts) == n_ex and res.get("n_used", -1) + (n_ex or 0) == res.get("n_rows_total")  # fmt: skip
         else:
             consistent = _is_int(n_ex) and res.get("n_eligible", -1) + n_ex == res.get(
@@ -623,12 +793,19 @@ def _quality(
             )
         if not consistent:
             return ["evidence_inconsistent"], None
-        return (
-            ["quality_count_mismatch"] if count != n_ex else ["issue_absent"] if n_ex == 0 else []
-        ), None
+        return [
+            *bound,
+            *(
+                ["quality_count_mismatch"]
+                if count != n_ex
+                else ["issue_absent"]
+                if n_ex == 0
+                else []
+            ),
+        ], None
     if issue == "missing_values":
-        if not isinstance(subject, str):
-            return ["invalid_argument"], None
+        if subject in ctx.dup_columns:
+            return ["subject_ambiguous"], None
         col = next(
             (c for c in res.get("columns", []) if clean_name(c.get("name")) == subject), None
         )
@@ -636,7 +813,7 @@ def _quality(
             return ["column_mismatch"], None
         if col["n_valid"] + col["n_missing"] != col["n_total"]:
             return ["evidence_inconsistent"], None
-        reasons = [] if any(subject in f["columns"] for f in facts) else ["column_mismatch"]
+        reasons = list(bound)
         if count != col["n_missing"]:
             reasons.append("quality_count_mismatch")
         elif count == 0:
@@ -644,87 +821,84 @@ def _quality(
         return reasons, None
     if issue == "missing_group_key":
         n_miss = res.get("n_missing_group_key")
-        if subject is not None:
-            return ["invalid_argument"], None
         if not _is_int(n_miss):
             return ["evidence_inconsistent"], None
-        return (
-            ["quality_count_mismatch"]
-            if count != n_miss
-            else ["issue_absent"]
-            if n_miss == 0
-            else []
-        ), None
+        return [
+            *bound,
+            *(
+                ["quality_count_mismatch"]
+                if count != n_miss
+                else ["issue_absent"]
+                if n_miss == 0
+                else []
+            ),
+        ], None
     # group_size_imbalance: count is the smallest group, n_max the largest (valid values)
     sizes = [g.get("n_valid") for g in res.get("groups", [])]
-    if (
-        subject is not None
-        or len(sizes) < 2
-        or not all(_is_int(s) for s in sizes)
-        or not _is_int(args["n_max"])
-    ):
-        return [
-            "invalid_argument"
-            if subject is not None or not _is_int(args["n_max"])
-            else "evidence_inconsistent"
-        ], None
+    if len(sizes) < 2 or not all(_is_int(s) for s in sizes):
+        return ["evidence_inconsistent"], None
     lo, hi = min(sizes), max(sizes)
     if (count, args["n_max"]) != (lo, hi):
-        return ["quality_count_mismatch"], None
-    return ([] if lo == 0 or hi / lo > IMBALANCE_RATIO else ["issue_absent"]), None
+        return [*bound, "quality_count_mismatch"], None
+    return [*bound, *([] if lo == 0 or hi / lo > IMBALANCE_RATIO else ["issue_absent"])], None
 
 
-def _undefined(args: dict[str, Any], ctx: _Context) -> tuple[list[str], int | None]:
+def _undefined(
+    args: dict[str, Any], facts: list[dict[str, Any]], ctx: _Context
+) -> tuple[list[str], int | None]:
     res, subject, stat, code = ctx.res, args["subject"], args["statistic"], args["code"]
-    if not isinstance(stat, str) or not (code is None or isinstance(code, str)) or not (subject is None or isinstance(subject, str)):  # fmt: skip
-        return ["invalid_argument"], None
     if ctx.op == "relate":
         if stat != "coefficient" or subject is not None:
             return ["invalid_argument"], None
+        bound = [] if all(f["values"].get("coefficient") is None and f["values"].get("undefined") is not None and code in (None, f["values"]["undefined"]) for f in facts) else ["evidence_subject_mismatch"]  # fmt: skip
         und = res.get("undefined")
         if not isinstance(und, dict) or _finite(res.get("coefficient")) is not None:
-            return ["undefined_not_present"], None
-        return ([] if code in (None, und.get("code")) else ["undefined_code_mismatch"]), None
+            return [*bound, "undefined_not_present"], None
+        return [
+            *bound,
+            *([] if code in (None, und.get("code")) else ["undefined_code_mismatch"]),
+        ], None
     if stat not in STAT_NAMES or subject is None:
         return ["invalid_argument"], None
-    if ctx.op == "inspect":
-        node = next(
-            (c for c in res.get("columns", []) if clean_name(c.get("name")) == subject), None
-        )
-    else:
-        node = _group_by_key(res, subject)
+    if subject in (ctx.dup_columns if ctx.op == "inspect" else ctx.dup_groups):
+        return ["subject_ambiguous"], None
+    nodes = res.get("columns" if ctx.op == "inspect" else "groups", [])
+    name_key = "name" if ctx.op == "inspect" else "key"
+    node = next((n for n in nodes if clean_name(n.get(name_key)) == subject), None)
     if node is None:
         return ["column_mismatch" if ctx.op == "inspect" else "group_unknown"], None
+    # the cited facts must be the facts of this very column or group (by stored name and by typed path)
+    bound: list[str] = []
+    for f in facts:
+        try:
+            at_path = clean_name(_fact_node(ctx, f).get(name_key))
+        except (KeyError, IndexError, TypeError):
+            at_path = None
+        v = f["values"]
+        if at_path != subject or v.get("name" if ctx.op == "inspect" else "key") != subject or stat not in v.get("undefined", []):  # fmt: skip
+            bound = ["evidence_subject_mismatch"]
     und = node.get("undefined") or {}
     if stat not in und or _finite((node.get("stats") or {}).get(stat)) is not None:
-        return ["undefined_not_present"], None
-    return ([] if code in (None, und[stat]) else ["undefined_code_mismatch"]), None
+        return [*bound, "undefined_not_present"], None
+    return [*bound, *([] if code in (None, und[stat]) else ["undefined_code_mismatch"])], None
 
 
 def _decisive(predicate: str, args: dict[str, Any]) -> tuple[Any, Any] | None:
-    """``(subject, decisive value)`` for contradiction detection between claims about the same thing."""
-    try:
-        if predicate in ("association_direction", "association_strength_band"):
-            key = "direction" if predicate == "association_direction" else "strength"
-            return (predicate, args["x"], args["y"], args["method"]), args[key]
-        if predicate == "group_difference_direction":
-            pair = tuple(sorted((args["higher"], args["lower"])))
-            return (predicate, args["group_by"], args["measure"], pair), args["higher"]
-        if predicate == "group_ranking":
-            return (predicate, args["group_by"], args["measure"], args["rank"]), tuple(
-                sorted(args["keys"])
-            )
-        if predicate == "cluster_sizes":
-            return (predicate,), (
-                args["k"],
-                tuple(sorted((s["id"], s["size"]) for s in args["sizes"])),
-            )
-        if predicate == "data_quality_issue":
-            return (predicate, args["issue"], args["subject"]), (args["count"], args.get("n_max"))
-        if predicate == "undefined_value":
-            return (predicate, args["subject"], args["statistic"]), args["code"]
-    except (KeyError, TypeError):
-        return None
+    """``(subject, decisive value)`` for contradiction detection. Only called on statically well-typed arguments."""
+    if predicate in ("association_direction", "association_strength_band"):
+        key = "direction" if predicate == "association_direction" else "strength"
+        return (predicate, args["x"], args["y"], args["method"]), args[key]
+    if predicate == "group_difference_direction":
+        pair = sorted((args["higher"], args["lower"]))
+        return (predicate, args["group_by"], args["measure"], pair), args["higher"]
+    if predicate == "group_ranking":
+        return (predicate, args["group_by"], args["measure"], args["rank"]), sorted(args["keys"])
+    if predicate == "cluster_sizes":
+        return (predicate,), (args["k"], sorted((s["id"], s["size"]) for s in args["sizes"]))
+    if predicate == "data_quality_issue":
+        return (predicate, args["issue"], args["subject"]), (args["count"], args.get("n_max"))
+    if predicate == "undefined_value":
+        return (predicate, args["subject"], args["statistic"]), args["code"]
     return None
 
 
@@ -739,21 +913,39 @@ def _status(reasons: list[str]) -> str:
     return REJECTED if any(r not in INSUFFICIENT_REASONS for r in reasons) else INSUFFICIENT
 
 
-def _verify_claim(claim: Any, ctx: _Context, limitations: set[str] | None) -> dict[str, Any]:
-    cid = claim.get("id") if isinstance(claim, dict) and isinstance(claim.get("id"), str) else None
-    predicate = claim.get("predicate") if isinstance(claim, dict) else None
+def _ordered(reasons: list[str] | set[str]) -> list[str]:
+    return sorted(set(reasons), key=_ORDER.__getitem__)
 
-    def out(reasons: list[str]) -> dict[str, Any]:
-        unique = sorted(set(reasons), key=_ORDER.__getitem__)
+
+def _verify_claim(
+    claim: Any, ctx: _Context, limitations: set[str] | None
+) -> tuple[dict[str, Any], bool]:
+    """``(result, comparable)``; ``comparable`` is true only for claims with well-typed arguments."""
+    cid = claim.get("id") if isinstance(claim, dict) and _is_str(claim.get("id")) else None
+    predicate = (
+        claim.get("predicate")
+        if isinstance(claim, dict) and _is_str(claim.get("predicate"))
+        else None
+    )
+
+    def out(reasons: list[str], comparable: bool = False) -> tuple[dict[str, Any], bool]:
+        unique = _ordered(reasons)
         return {
             "id": cid,
-            "predicate": predicate if isinstance(predicate, str) else None,
+            "predicate": predicate,
             "status": _status(unique),
             "reasons": unique,
-        }
+        }, comparable
 
-    if not isinstance(claim, dict) or set(claim) != _CLAIM_KEYS or not isinstance(cid, str) or not _ID.fullmatch(cid) or not isinstance(predicate, str) or not isinstance(claim["args"], dict):  # fmt: skip
+    if (
+        not isinstance(claim, dict) or set(claim) != _CLAIM_KEYS or cid is None or not _ID.fullmatch(cid)
+        or predicate is None or not isinstance(claim["args"], dict)
+        or not (claim["result_sha256"] is None or _is_str(claim["result_sha256"]))
+    ):  # fmt: skip
         return out(["invalid_claim_shape"])
+    bad = _bounded(claim["args"]) or _bounded(claim["claim_level"]) or _bounded(claim["hedge"])
+    if bad:
+        return out([bad])
     if predicate in DEFERRED_PREDICATES:
         return out(["predicate_deferred"])
     if predicate not in SUPPORTED_PREDICATES:
@@ -764,34 +956,29 @@ def _verify_claim(claim: Any, ctx: _Context, limitations: set[str] | None) -> di
     level, hedge = claim["claim_level"], claim["hedge"]
     if level == "causal":
         reasons.append("causal_claim_not_licensed")
-    elif level not in CLAIM_LEVELS:
+    elif not _is_str(level) or level not in CLAIM_LEVELS:
         reasons.append("invalid_claim_level")
     elif CLAIM_LEVELS.index(level) > CLAIM_LEVELS.index(ANALYSIS_LEVEL[ctx.op]):
         reasons.append("claim_level_exceeds_analysis")
-    if hedge not in HEDGES:
+    if not _is_str(hedge) or hedge not in HEDGES:
         reasons.append("invalid_hedge")
     # exact result identity
     if claim["result_sha256"] is None:
         reasons.append("result_identity_missing")
     elif claim["result_sha256"] != ctx.sha:
         reasons.append("result_identity_mismatch")
-    # argument domain
-    ops, keys, kinds = _DOMAIN[predicate]
-    bad = _walk_nonfinite(args)
-    if bad:
-        return out([*reasons, bad])
-    if ctx.op not in ops:
-        return out([*reasons, "operation_mismatch"])
-    if predicate != "data_quality_issue" and set(args) != keys | {"evidence"}:
+    # argument domain: exact keys, types and closed lists first, then the operation
+    if not _static_args(predicate, args):
         return out([*reasons, "invalid_argument"])
-    if predicate == "data_quality_issue" and args.get("issue") in _ISSUES:
-        if ctx.op not in _ISSUES[args["issue"]][0]:
-            return out([*reasons, "operation_mismatch"])
-        kinds = _ISSUES[args["issue"]][1]
+    ops, _, kinds = _DOMAIN[predicate]
+    if predicate == "data_quality_issue":
+        ops, kinds = _ISSUES[args["issue"]]
+    if ctx.op not in ops:
+        return out([*reasons, "operation_mismatch"], True)
     ref_reasons, facts = _check_refs(args, kinds, ctx)
     reasons += ref_reasons
     if ref_reasons:
-        return out(reasons)
+        return out(reasons, True)
     for fact in facts:
         reasons += _restate(fact, ctx)
     # independent re-derivation from the Core result
@@ -804,11 +991,11 @@ def _verify_claim(claim: Any, ctx: _Context, limitations: set[str] | None) -> di
     elif predicate == "group_ranking":
         found, n = _ranking(args, facts, ctx)
     elif predicate == "cluster_sizes":
-        found, n = _clusters(args, ctx)
+        found, n = _clusters(args, facts, ctx)
     elif predicate == "data_quality_issue":
         found, n = _quality(args, facts, ctx)
     else:
-        found, n = _undefined(args, ctx)
+        found, n = _undefined(args, facts, ctx)
     reasons += found
     # applicable limitation and small-n hedge
     needed = _REQUIRED_LIMITATION.get(predicate)
@@ -817,43 +1004,48 @@ def _verify_claim(claim: Any, ctx: _Context, limitations: set[str] | None) -> di
     if (
         n is not None
         and n < ctx.small_n
+        and _is_str(hedge)
         and hedge in _HEDGE_RANK
         and _HEDGE_RANK[hedge] < _HEDGE_RANK["tentative"]
     ):
         reasons.append("hedge_insufficient_small_n")
-    return out(reasons)
+    return out(reasons, True)
 
 
-def _contradictions(claims: list[Any], results: list[dict[str, Any]]) -> None:
-    """Mark claims that disagree about the same subject. A claim already verified is true and is left alone."""
+def _contradictions(
+    claims: list[Any], results: list[dict[str, Any]], comparable: list[bool]
+) -> None:
+    """Mark claims that disagree about the same subject. Only well-typed claims are compared; a verified claim is
+    true and is left alone."""
     groups: dict[str, list[int]] = {}
+    decisive: dict[int, str] = {}
     for i, claim in enumerate(claims):
-        if (
-            isinstance(claim, dict)
-            and isinstance(claim.get("args"), dict)
-            and claim.get("predicate") in SUPPORTED_PREDICATES
-        ):
-            d = _decisive(claim["predicate"], claim["args"])
-            if d is not None:
-                groups.setdefault(_canon(d[0]), []).append(i)
+        if not comparable[i]:
+            continue
+        d = _decisive(claim["predicate"], claim["args"])
+        subject, value = _canon(d[0]), _canon(d[1])  # type: ignore[index]
+        if subject is None or value is None:
+            continue
+        groups.setdefault(subject, []).append(i)
+        decisive[i] = value
     for members in groups.values():
-        decisive = {
-            _canon(_decisive(claims[i]["predicate"], claims[i]["args"])[1]) for i in members
-        }  # type: ignore[index]
-        if len(decisive) < 2:
+        if len({decisive[i] for i in members}) < 2:
             continue
         for i in members:
             if results[i]["status"] != VERIFIED:
-                reasons = sorted(
-                    {*results[i]["reasons"], "contradictory_claims"}, key=_ORDER.__getitem__
-                )
+                reasons = _ordered({*results[i]["reasons"], "contradictory_claims"})
                 results[i].update(reasons=reasons, status=_status(reasons))
 
 
 def _report(
-    ctx: _Context, claims: list[dict[str, Any]], document: list[dict[str, Any]] | None
+    ctx: _Context,
+    claims: list[dict[str, Any]],
+    document: list[dict[str, Any]] | None,
+    reasons: list[str] | None = None,
+    scope: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    statuses = [c["status"] for c in claims] + [d["status"] for d in (document or [])]
+    batch = _ordered(reasons or [])
+    statuses = [c["status"] for c in claims] + [d["status"] for d in (document or [])] + ([_status(batch)] if batch else [])  # fmt: skip
     overall = (
         REJECTED if REJECTED in statuses else INSUFFICIENT if INSUFFICIENT in statuses else VERIFIED
     )
@@ -862,6 +1054,7 @@ def _report(
         "operation": ctx.op,
         "result_sha256": ctx.sha,
         "status": overall,
+        "reasons": batch,
         "claims": claims,
         "rejected": [c["id"] for c in claims if c["status"] == REJECTED],
         "counts": {
@@ -871,11 +1064,23 @@ def _report(
     }
     if document is not None:
         report["document"] = document
+    if scope is not None:
+        report["scope"] = scope
     return report
 
 
+def _trusted_limitations(limitations: Any) -> set[str] | None:
+    if limitations is None:
+        return None
+    if not isinstance(limitations, (set, frozenset, list, tuple)) or not all(
+        _is_str(i) for i in limitations
+    ):
+        raise ValueError("limitations must be a collection of limitation ids")
+    return set(limitations)
+
+
 def verify_claims(
-    claims: list[Any],
+    claims: Any,
     core: dict[str, Any],
     *,
     result_sha256: str,
@@ -886,19 +1091,28 @@ def verify_claims(
 
     ``limitations`` (ids of the limitations the rendering carries) switches on the applicable-limitation check.
     Raises ``EvidenceError`` if ``core`` is not a Core result this layer understands and ``ValueError`` for a
-    malformed ``result_sha256``; both describe the trusted input, not a claim.
+    malformed ``result_sha256``, ``small_n`` or ``limitations``; those are trusted inputs, not claims. A batch that is
+    not a list is ``invalid_batch``, one over ``MAX_CLAIMS`` is ``input_too_large`` (nothing is evaluated), and an
+    empty batch is ``empty_batch`` (``insufficient``): it is never presented as verified evidence.
     """
     ctx = _Context(core, result_sha256, small_n)
-    lim = set(limitations) if limitations is not None else None
-    results = [_verify_claim(c, ctx, lim) for c in claims]
+    lim = _trusted_limitations(limitations)
+    if not isinstance(claims, list):
+        return _report(ctx, [], None, ["invalid_batch"])
+    if len(claims) > MAX_CLAIMS:
+        return _report(ctx, [], None, ["input_too_large"])
+    if not claims:
+        return _report(ctx, [], None, ["empty_batch"])
+    pairs = [_verify_claim(c, ctx, lim) for c in claims]
+    results = [p[0] for p in pairs]
     seen: set[str] = set()
     for r in results:
         if r["id"] is not None and r["id"] in seen:
-            reasons = sorted({*r["reasons"], "duplicate_claim_id"}, key=_ORDER.__getitem__)
+            reasons = _ordered({*r["reasons"], "duplicate_claim_id"})
             r.update(reasons=reasons, status=_status(reasons))
         if r["id"] is not None:
             seen.add(r["id"])
-    _contradictions(claims, results)
+    _contradictions(claims, results, [p[1] for p in pairs])
     return _report(ctx, results, None)
 
 
@@ -909,20 +1123,51 @@ def _ref(fact: dict[str, Any]) -> dict[str, str]:
     return {"id": fact["id"], "kind": fact["kind"], "path": fact["path"]}
 
 
-def derive_claims(
-    doc: dict[str, Any], core: dict[str, Any], *, result_sha256: str, small_n: int = SMALL_N
-) -> list[dict[str, Any]]:
-    """The typed claims the *shown findings* of an ``axiom.insight/1`` document make, built from the trusted facts.
+def _valid_finding(item: Any, ctx: _Context, lang: str) -> dict[str, Any] | None:
+    """The trusted fact a finding is exactly the template sentence of, or ``None`` if it is anything else."""
+    if (
+        not isinstance(item, dict) or set(item) != {"id", "text", "evidence", "core"} or not _is_str(item["id"])
+        or not _is_str(item["text"]) or not isinstance(item["evidence"], list) or item["evidence"] != [item["id"]]
+        or not isinstance(item["core"], bool)
+    ):  # fmt: skip
+        return None
+    fact = ctx.facts.get(item["id"])
+    if fact is None or item["core"] is not fact["core"] or item["text"] != render_fact(fact, lang):
+        return None
+    return fact
 
-    This reads what each existing template sentence asserts (a sign, a band, a ranking, a count, an undefined
-    value). The hedge of a derived claim is ``tentative`` only when the document itself carries a small-n caveat.
+
+def _limitation_ids(doc: Any) -> list[str]:
+    items = doc.get("limitations") if isinstance(doc, dict) else None
+    if not isinstance(items, list):
+        return []
+    return [i["id"] for i in items if isinstance(i, dict) and set(i) == {"id", "text"} and _is_str(i["id"]) and _is_str(i["text"])]  # fmt: skip
+
+
+def derive_claims(
+    doc: Any, core: dict[str, Any], *, result_sha256: str, small_n: int = SMALL_N
+) -> list[dict[str, Any]]:
+    """The typed claims the *validated, shown findings* of an ``axiom.insight/1`` document make.
+
+    Only findings that are exactly the template sentence of a trusted fact are read; anything malformed is skipped
+    (the document check reports it). This reads what each existing template sentence asserts (a sign, a band, a
+    ranking, a count, an undefined value). The hedge of a derived claim is ``tentative`` only when the document
+    itself carries a small-n caveat.
     """
     ctx = _Context(core, result_sha256, small_n)
-    shown = {f["evidence"][0] for f in doc.get("findings", []) if isinstance(f, dict) and isinstance(f.get("evidence"), list) and f["evidence"]}  # fmt: skip
-    caveat = any(
-        isinstance(item, dict) and item.get("id") in _SMALL_N_CAVEATS
-        for item in doc.get("limitations", [])
-    )
+    lang = doc.get("language") if isinstance(doc, dict) else None
+    if (
+        lang not in LANGUAGES
+        or not isinstance(doc.get("findings"), list)
+        or len(doc["findings"]) > MAX_DOC_LIST
+    ):
+        return []
+    shown = {
+        fact["id"]
+        for item in doc["findings"]
+        if (fact := _valid_finding(item, ctx, lang)) is not None
+    }
+    caveat = any(i in _SMALL_N_CAVEATS for i in _limitation_ids(doc))
     by_kind: dict[str, list[dict[str, Any]]] = {}
     for fact in ctx.fact_list:
         if fact["id"] in shown:
@@ -954,10 +1199,7 @@ def derive_claims(
             if (v["n_missing"] or 0) > 0:
                 add("data_quality_issue", {"evidence": [_ref(f)], "issue": "missing_values", "subject": v["name"], "count": v["n_missing"]})  # fmt: skip
             for stat in v.get("undefined", []):
-                add(
-                    "undefined_value",
-                    {"evidence": [_ref(f)], "subject": v["name"], "statistic": stat, "code": None},
-                )
+                add("undefined_value", {"evidence": [_ref(f)], "subject": v["name"], "statistic": stat, "code": None})  # fmt: skip
     for f in by_kind.get("compare.group", []):
         for stat in f["values"]["undefined"]:
             add("undefined_value", {"evidence": [_ref(f)], "subject": f["values"]["key"], "statistic": stat, "code": None})  # fmt: skip
@@ -987,15 +1229,12 @@ def derive_claims(
             add("data_quality_issue", {"evidence": [_ref(f)], "issue": "rows_excluded", "subject": None, "count": f["values"]["n_excluded"]})  # fmt: skip
         for s in by_kind.get("cluster.sizes", []):
             listed = [{"id": c["id"], "size": c["size"]} for c in s["values"]["clusters"]]
-            add(
-                "cluster_sizes",
-                {"evidence": [_ref(f), _ref(s)], "k": f["values"]["k"], "sizes": listed},
-            )
+            add("cluster_sizes", {"evidence": [_ref(f), _ref(s)], "k": f["values"]["k"], "sizes": listed, "complete": len(listed) == f["values"]["k"]})  # fmt: skip
     return claims
 
 
 def _doc_check(name: str, reasons: list[str]) -> dict[str, Any]:
-    unique = sorted(set(reasons), key=_ORDER.__getitem__)
+    unique = _ordered(reasons)
     return {"check": name, "status": _status(unique), "reasons": unique}
 
 
@@ -1003,8 +1242,42 @@ def _evidence_entry(fact: dict[str, Any]) -> dict[str, Any]:
     return {k: fact[k] for k in ("id", "kind", "path", "columns", "values")}
 
 
+def _doc_bounds(value: Any, depth: int = 0) -> bool:
+    """True when an untrusted document stays within the depth, list and text bounds (no traversal beyond them)."""
+    if depth > 8:
+        return False
+    if isinstance(value, str):
+        return len(value) <= MAX_TEXT
+    if isinstance(value, list):
+        return len(value) <= MAX_DOC_LIST and all(_doc_bounds(v, depth + 1) for v in value)
+    if isinstance(value, dict):
+        return len(value) <= MAX_DOC_LIST and all(_doc_bounds(v, depth + 1) for v in value.values())
+    return True
+
+
+def _trusted_context(confirmed: Any, ctx: _Context) -> dict[str, str] | None:
+    """``{column: tag}`` independently confirmed by the person (the service's Context), or ``None`` if not supplied."""
+    if confirmed is None:
+        return None
+    if not isinstance(confirmed, dict) or len(confirmed) > MAX_CONTEXT_ENTRIES:
+        raise ValueError("confirmed_context must be a short mapping of column to tag")
+    try:
+        known = {clean_name(c["name"]) for c in ctx.core["inputs"]["columns"]}
+    except (KeyError, TypeError):
+        known = None
+    for col, tag in confirmed.items():
+        if not _is_str(col) or not _is_str(tag) or tag not in CONTEXT_TAGS or (known is not None and clean_name(col) not in known):  # fmt: skip
+            raise ValueError("confirmed_context has an unknown column or tag")
+    return {clean_name(c): t for c, t in confirmed.items()}
+
+
 def verify_document(
-    doc: dict[str, Any], core: dict[str, Any], *, result_sha256: str, small_n: int = SMALL_N
+    doc: Any,
+    core: dict[str, Any],
+    *,
+    result_sha256: str,
+    confirmed_context: dict[str, str] | None = None,
+    small_n: int = SMALL_N,
 ) -> dict[str, Any]:
     """Verify an ``axiom.insight/1`` document against the Core result it explains (the regression guard).
 
@@ -1012,19 +1285,45 @@ def verify_document(
     unchanged templates and facts produce from the trusted Core result, every restated value is re-read at its typed
     path, and the claims the findings make are derived and verified independently. A mismatch is reported, never
     corrected. The document is not modified.
+
+    ``confirmed_context`` is the ``{column: tag}`` Context the person confirmed, supplied by the trusted caller. A
+    document's own ``context`` field is never believed: without a confirmed context a non-empty document context or an
+    economic hypothesis is ``context_unconfirmed`` (``insufficient``), and a differing one is ``context_mismatch``.
+
+    The report's ``scope`` says what was and was not examined. ``source``, ``fallback``, ``next``, ``notices`` and
+    ``model`` are not examined, ``scope.complete`` is always ``False``, and a passing report is not a clearance to
+    display the whole document. ``insight_sha256`` is an integrity hash computed by the producer's own algorithm; it
+    authenticates neither the context nor any model participation.
     """
     ctx = _Context(core, result_sha256, small_n)
-    lang = doc.get("language") if isinstance(doc, dict) else None
-    checks: list[dict[str, Any]] = []
+    confirmed = _trusted_context(confirmed_context, ctx)
+    scope = {
+        "checked": sorted(DOC_KEYS - set(UNCHECKED_PARTS)),
+        "unchecked": list(UNCHECKED_PARTS),
+        "complete": False,
+    }
+    if not isinstance(doc, dict):
+        return _report(ctx, [], [_doc_check("document", ["invalid_document_shape"])], None, scope)
+    shape: list[str] = []
+    if not _doc_bounds(doc):
+        shape.append("input_too_large")
+        return _report(ctx, [], [_doc_check("shape", shape)], None, scope)
+    if set(doc) != DOC_KEYS:
+        shape.append("invalid_document_shape")
+    checks: list[dict[str, Any]] = [_doc_check("shape", shape)]
+    lang = doc.get("language")
     # version, language, operation, identity
     r: list[str] = []
     if doc.get("version") != INSIGHT_VERSION:
         r.append("version_mismatch")
-    if lang not in LANGUAGES:
+    if not _is_str(lang) or lang not in LANGUAGES:
         r.append("language_mismatch")
     if doc.get("operation") != ctx.op:
         r.append("operation_mismatch")
-    ident = doc.get("identity") if isinstance(doc.get("identity"), dict) else {}
+    ident = doc.get("identity")
+    if not isinstance(ident, dict) or set(ident) != IDENTITY_KEYS:
+        r.append("invalid_document_shape")
+    ident = ident if isinstance(ident, dict) else {}
     if ident.get("result_sha256") is None:
         r.append("result_identity_missing")
     elif ident.get("result_sha256") != ctx.sha:
@@ -1037,88 +1336,143 @@ def verify_document(
     try:
         if ident.get("insight_sha256") != insight_hash(doc):
             r.append("insight_hash_mismatch")
-    except (KeyError, TypeError):
+    except (KeyError, TypeError, ValueError, AttributeError):
         r.append("insight_hash_mismatch")
     checks.append(_doc_check("identity", r))
-    if lang not in LANGUAGES:
-        return _report(ctx, [], checks)
+    if not _is_str(lang) or lang not in LANGUAGES:
+        return _report(ctx, [], checks, None, scope)
     # evidence equals the facts rebuilt from the Core result, and every restated value is re-read at its path
     r = []
-    expected = [_evidence_entry(f) for f in ctx.fact_list]
-    if _canon(doc.get("evidence")) != _canon(expected):
+    if _canon(doc.get("evidence")) != _canon([_evidence_entry(f) for f in ctx.fact_list]):
         r.append("evidence_forged")
     for fact in ctx.fact_list:
         r += _restate(fact, ctx)
     checks.append(_doc_check("evidence", r))
     # findings: exact fact, exact sentence, every core fact present
     r = []
-    findings = doc.get("findings") if isinstance(doc.get("findings"), list) else []
+    findings = doc.get("findings")
     seen: list[str] = []
+    if not isinstance(findings, list):
+        r.append("invalid_document_shape")
+        findings = []
     for item in findings:
-        if not isinstance(item, dict) or set(item) != {"id", "text", "evidence", "core"} or not isinstance(item["evidence"], list) or len(item["evidence"]) != 1 or item["evidence"][0] != item["id"]:  # fmt: skip
-            r.append("finding_evidence_invalid")
+        fact = _valid_finding(item, ctx, lang)
+        if fact is not None and fact["id"] not in seen:
+            seen.append(fact["id"])
             continue
-        fact = ctx.facts.get(item["id"])
-        if fact is None or item["id"] in seen or item["core"] is not fact["core"]:
+        valid_pointer = isinstance(item, dict) and set(item) == {"id", "text", "evidence", "core"} and _is_str(item["id"]) and item["id"] in ctx.facts and item["evidence"] == [item["id"]] and item["core"] is ctx.facts[item["id"]]["core"]  # fmt: skip
+        if valid_pointer and item["id"] not in seen and fact is None:
+            r.append("text_mismatch")  # the right fact, but not its template sentence
+        else:
             r.append("finding_evidence_invalid")
-            continue
-        seen.append(item["id"])
-        if item["text"] != render_fact(fact, lang):
-            r.append("text_mismatch")
-    if not isinstance(doc.get("findings"), list) or any(
-        f["core"] and f["id"] not in seen for f in ctx.fact_list
-    ):
+    if any(f["core"] and f["id"] not in seen for f in ctx.fact_list):
         r.append("core_finding_missing")
     checks.append(_doc_check("findings", r))
     checks.append(_doc_check("headline", [] if doc.get("headline") == headline(ctx.op, ctx.fact_list, lang) else ["headline_mismatch"]))  # fmt: skip
-    # limitations that apply: the fixed ones for the operation, plus truncation and undefined values when they occur
+    # limitations: exactly the fixed ones for the operation plus the dynamic ones this result needs, with their text
     r = []
-    present = {
-        i["id"]: i.get("text")
-        for i in doc.get("limitations", [])
-        if isinstance(i, dict) and "id" in i
-    }
-    for lid, texts in LIMITATIONS["all"] + LIMITATIONS.get(ctx.op, []):
-        if lid not in present:
-            r.append("limitation_missing")
-        elif present[lid] != texts[lang]:
+    expected = {lid: texts[lang] for lid, texts in LIMITATIONS["all"] + LIMITATIONS.get(ctx.op, [])}
+    if ctx.truncated:
+        expected["l.truncated"] = _truncation_text(ctx.truncated, lang)
+    if any(f["kind"] == "relate.association" and f["values"]["undefined"] for f in ctx.fact_list):
+        expected["l.undefined"] = UNDEFINED_LIMITATION[lang]
+    items = doc.get("limitations")
+    present: dict[str, str] = {}
+    if not isinstance(items, list):
+        r.append("invalid_document_shape")
+        items = []
+    for item in items:
+        if not isinstance(item, dict) or set(item) != {"id", "text"} or not _is_str(item["id"]) or not _is_str(item["text"]):  # fmt: skip
+            r.append("invalid_document_shape")
+        elif item["id"] in present:
+            r.append("limitation_duplicate")
+        else:
+            present[item["id"]] = item["text"]
+    for lid, text in present.items():
+        if lid not in expected:
+            r.append("limitation_unexpected")
+        elif text != expected[lid]:
             r.append("limitation_text_mismatch")
-    if ctx.truncated and "l.truncated" not in present:
-        r.append("limitation_missing")
-    if any(f["kind"] == "relate.association" and f["values"]["undefined"] for f in ctx.fact_list) and "l.undefined" not in present:  # fmt: skip
-        r.append("limitation_missing")
+    r += ["limitation_missing" for lid in expected if lid not in present]
+    if doc.get("truncated") != ctx.truncated:
+        r.append("invalid_document_shape")
     checks.append(_doc_check("limitations", r))
-    # hypotheses stay hypotheses: catalogue text, applicable, labelled
+    # context: the document's own tags are not believed
     r = []
-    context = {c.get("column"): c.get("tag") for c in doc.get("context", []) if isinstance(c, dict)}
-    applicable = {h.id for h in applicable_hypotheses(ctx.op, ctx.fact_list, context)}
-    for h in doc.get("hypotheses", []):
-        entry = HYPOTHESIS_BY_ID.get(h.get("id")) if isinstance(h, dict) else None
-        if entry is None or entry.id not in applicable or h.get("text") != entry.text[lang] or h.get("economic") is not entry.economic:  # fmt: skip
+    raw_context = doc.get("context")
+    doc_context: dict[str, str] = {}
+    if not isinstance(raw_context, list):
+        r.append("invalid_document_shape")
+        raw_context = []
+    for entry in raw_context:
+        if not isinstance(entry, dict) or set(entry) != {"column", "tag"} or not _is_str(entry["column"]) or not _is_str(entry["tag"]) or entry["column"] in doc_context:  # fmt: skip
+            r.append("invalid_document_shape")
+        else:
+            doc_context[entry["column"]] = entry["tag"]
+    if confirmed is not None:
+        if doc_context != confirmed:
+            r.append("context_mismatch")
+    elif doc_context:
+        r.append("context_unconfirmed")
+    checks.append(_doc_check("context", r))
+    # hypotheses stay hypotheses: catalogue text, applicable under the confirmed context, labelled
+    r = []
+    hypotheses = doc.get("hypotheses")
+    if not isinstance(hypotheses, list):
+        r.append("invalid_document_shape")
+        hypotheses = []
+    trusted_ctx = confirmed if confirmed is not None else {}
+    applicable = {h.id for h in applicable_hypotheses(ctx.op, ctx.fact_list, trusted_ctx)}
+    if confirmed is None:
+        claimed = {h.id for h in applicable_hypotheses(ctx.op, ctx.fact_list, doc_context)}
+    else:
+        claimed = applicable
+    for h in hypotheses:
+        if (
+            not isinstance(h, dict)
+            or set(h) != {"id", "text", "economic", "label"}
+            or not _is_str(h["id"])
+        ):
             r.append("hypothesis_invalid")
-        elif h.get("label") != "hypothesis":
+            continue
+        entry = HYPOTHESIS_BY_ID.get(h["id"])
+        if entry is None or h["text"] != entry.text[lang] or h["economic"] is not entry.economic:
+            r.append("hypothesis_invalid")
+        elif entry.id not in applicable:
+            r.append("context_unconfirmed" if entry.id in claimed else "hypothesis_invalid")
+        elif h["label"] != "hypothesis":
             r.append("hypothesis_mislabelled")
-    if any(f.get("id") in HYPOTHESIS_BY_ID for f in findings if isinstance(f, dict)):
+    if any(
+        _is_str(f.get("id")) and f["id"] in HYPOTHESIS_BY_ID
+        for f in findings
+        if isinstance(f, dict)
+    ):
         r.append("hypothesis_mislabelled")
     checks.append(_doc_check("hypotheses", r))
-    # the claims the findings make
-    derived = derive_claims(doc, core, result_sha256=result_sha256, small_n=small_n)
+    # the claims the validated findings make
     limits = {i for i in present}
-    claims = [_verify_claim(c, ctx, limits) for c in derived]
-    return _report(ctx, claims, checks)
+    pairs = [_verify_claim(c, ctx, limits) for c in derive_claims(doc, core, result_sha256=result_sha256, small_n=small_n)]  # fmt: skip
+    return _report(ctx, [p[0] for p in pairs], checks, None, scope)
 
 
 __all__ = [
     "ANALYSIS_LEVEL",
     "CLAIM_LEVELS",
     "DEFERRED_PREDICATES",
+    "DISPLAY_CLUSTERS",
     "HEDGES",
     "INSUFFICIENT_REASONS",
+    "MAX_ARG_DEPTH",
+    "MAX_ARG_ITEMS",
+    "MAX_CLAIMS",
+    "MAX_DOC_LIST",
+    "MAX_TEXT",
     "PREDICATES",
     "REASONS",
     "REJECT_REASONS",
     "SMALL_N",
     "SUPPORTED_PREDICATES",
+    "UNCHECKED_PARTS",
     "VERIFIER_VERSION",
     "band",
     "derive_claims",

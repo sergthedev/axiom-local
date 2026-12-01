@@ -6,7 +6,7 @@ Branch: one clean branch from the exact T1 head `3379e322fbe9935b6481c5d0b7b53c4
 targeting that branch, **draft**. Nothing was merged, rebased, cherry-picked or integrated from another ticket (T2's head
 was not consulted either: the verifier needs no T2 vocabulary).
 
-Status of everything below: **implemented on a draft branch and tested on tiny invented fixtures plus one run on the
+Status of everything below (**revised after the Technical Lead review of the first head, see section 9**): **implemented on a draft branch and tested on tiny invented fixtures plus one run on the
 synthetic example dataset; not wired into the service, not merged, not released, not installed.** No model was loaded,
 imported or asked. This is a regression guard for existing deterministic text. It is not a model evaluation, not a
 statistical validation, and no statistician or native speaker has reviewed it.
@@ -18,6 +18,7 @@ statistical validation, and no statistician or native speaker has reviewed it.
 | `src/axiom_studio/insights/verify.py` | pure verifier: typed claims, document regression guard, closed reason codes |
 | `tests/_insight_fixtures.py` | tiny invented Core-shaped fixtures (all numbers written by hand) |
 | `tests/test_insights_verify.py` | positive, adversarial, mutation, legacy-identity, no-model tests |
+| `tests/test_insights_verify_revision.py` | regression tests of the Technical Lead review (section 9): untrusted shapes, bounds, subject binding, name collisions, limitations and scope, extremes restatement |
 | this file; appended rows in `docs/evidence/CLAIMS.md` (`C-VERIFY-01` to `C-VERIFY-06`, a prefix chosen so numbers do not collide with `C-INT` or `C-EVAL` on parallel branches), `AI_CONTRIBUTIONS.md` and `DEVELOPMENT_LOG.md`; one row in `docs/evidence/INDEX.md` | evidence |
 
 Unchanged on purpose (byte-identical to T1 head, checked with `git diff --stat 3379e32`): `facts.py`, `texts.py`,
@@ -29,14 +30,18 @@ REF-079 to REF-087 were not used). No external source was consulted, so no REFER
 ## 2. Contract
 
 ```
-verify_claims(claims, core, *, result_sha256, limitations=None, small_n=10) -> report
-verify_document(doc, core, *, result_sha256, small_n=10)                   -> report
-derive_claims(doc, core, *, result_sha256, small_n=10)                     -> list of claims
+verify_claims(claims, core, *, result_sha256, limitations=None, small_n=10)          -> report
+verify_document(doc, core, *, result_sha256, confirmed_context=None, small_n=10)    -> report (with ``scope``)
+derive_claims(doc, core, *, result_sha256, small_n=10)                              -> list of claims
 ```
 
 `core` is the trusted Core result held by the service and `result_sha256` its identity; both are inputs the verifier
-trusts, so a malformed digest raises `ValueError` and a non-Core result raises `EvidenceError`. A claim, a document or a
-model proposal is never trusted. The verifier reads only; it does not modify its inputs, repair a claim or drop one
+trusts, as are `small_n`, `limitations` and `confirmed_context` (the `{column: tag}` Context the person confirmed, held
+by the service). A malformed trusted input raises: `ValueError` for a bad digest, a `small_n` that is not a positive
+non-bool integer, a `limitations` that is not a collection of ids, a `confirmed_context` that is not a short mapping of a
+known column to a catalogue tag; `EvidenceError` for a non-Core result. A claim, a document or a model proposal is never
+trusted and **never raises**: any shape, however malformed or nested, yields a closed verdict (a test places each junk
+value in every position of a claim of every predicate and of a document of every operation). The verifier reads only; it does not modify its inputs, repair a claim or drop one
 silently, and the report is plain JSON-like data with no clock, path or host information (identical on every call).
 
 **Claim** (exact key set, anything else is `invalid_claim_shape`):
@@ -56,7 +61,22 @@ silently, and the report is plain JSON-like data with no clock, path or host inf
   wrong-kind evidence is reported with its own reason code.
 * **Argument domains are closed and exact**: each predicate has a fixed key set; strings come from closed lists where
   the contract has one; integers are integers (a `bool` or a `float` is rejected); any NaN or infinity is
-  `nonfinite_argument`.
+  `nonfinite_argument`. Types are validated before any lookup, so an unhashable or odd value cannot raise.
+* **Bounds.** A batch over `MAX_CLAIMS` (256) is `input_too_large` and nothing is evaluated; arguments deeper than
+  `MAX_ARG_DEPTH` (6), with more than `MAX_ARG_ITEMS` (64) items in one container, or a string over `MAX_TEXT` (20000)
+  are `input_too_large`; document lists over `MAX_DOC_LIST` (512) likewise. A batch that is not a list is `invalid_batch`.
+  **An empty batch is `empty_batch` (`insufficient`), never `verified`.**
+* **Evidence is bound to the claim's subject.** A claim is not accepted because a matching-looking fact exists: the
+  cited fact must be the fact of the very column, group, cluster or count the claim names, by stored name *and* by typed
+  path (`evidence_subject_mismatch` otherwise). This holds for `undefined_value` (the cited column or group node must
+  be the claimed one and carry the statistic in its undefined list) and for `cluster_sizes` (each claimed id and size
+  must appear in a cited sizes or centroid fact, and k in a cited overview).
+* **Subset versus full count.** `cluster_sizes` carries a boolean `complete`: `true` means "these are all k clusters",
+  `false` means "these are some of them"; a mismatch with the Core is `cluster_count_mismatch`.
+* **Display names are not identities.** `clean_name` turns control characters into spaces and truncates at 48
+  characters, so two raw names can render identically. Any claim whose subject (or whose tied extreme set) is such a
+  name is `subject_ambiguous` (`insufficient`), and so is a document over such a result; the verifier never silently
+  picks one of the colliding names. A claim about a subject the collision does not touch is unaffected.
 * **Independent checking.** Every supported predicate is re-derived from the *Core result itself* with code written
   separately from `facts.py` (own sign function, own band table, own ranking, own tie detection, own cluster sums, own
   imbalance rule), and the cited fact must agree with that re-derivation. A numeric token that matches a fact is never
@@ -70,15 +90,31 @@ silently, and the report is plain JSON-like data with no clock, path or host inf
 * **Three verdicts.** `verified` (no reason), `insufficient` (only reasons of the cannot-be-evaluated kind: missing
   evidence, undefined Core value, missing identity), `rejected` (any other reason). A batch is `rejected` if any claim is,
   else `insufficient` if any is, else `verified`. Claims about the same subject that disagree are additionally marked
-  `contradictory_claims` unless the claim is itself verified.
+  `contradictory_claims` unless the claim is itself verified. Contradiction detection only compares claims whose
+  arguments are well typed.
 
 **Document regression guard** (`verify_document`) applies the same machinery to an existing `axiom.insight/1` document
 in either language: identity and versions, `insight_sha256`, evidence equal to the rebuilt facts (a forged or changed
 evidence value is `evidence_forged`), every finding is exactly the template sentence of its own fact, every core fact is
-shown, the headline, the limitations that apply to the operation and to the result (fixed ones with their template text,
-truncation, undefined correlation), hypotheses only from the catalogue, applicable and labelled as hypotheses, never
-among the findings. It then derives the claims the shown findings make (a sign, a band, a ranking, a count, an undefined
-value) and verifies each one independently. `next` steps and `notices` are not claims and are not checked.
+shown, the headline, hypotheses only from the catalogue, applicable and labelled as hypotheses, never among the
+findings. It then derives the claims the shown findings make (a sign, a band, a ranking, a count, an undefined value) and
+verifies each one independently.
+
+* **Limitations are exact.** The document's limitations must be exactly the expected set: the fixed ones for the
+  operation with their template text, plus the dynamic ones this result needs (`l.truncated` with the exact text naming
+  the cut lists, `l.undefined` for an undefined correlation). A missing one is `limitation_missing`, an extra one
+  `limitation_unexpected`, a repeated id `limitation_duplicate`, a changed text `limitation_text_mismatch`, a malformed
+  entry or a `truncated` field that differs from the rebuilt one `invalid_document_shape`.
+* **Context is independently confirmed.** A document's own `context` is never believed. With the trusted
+  `confirmed_context` the document's context must equal it (`context_mismatch`), and a hypothesis that applies only
+  under a context is checked against it; without one, a non-empty document context or a context-dependent (economic)
+  hypothesis is `context_unconfirmed` (`insufficient`: not wrong, not verifiable).
+* **Scope is stated, not implied.** The report carries `scope = {checked, unchecked, complete}`. `source`, `fallback`,
+  `next`, `notices` and `model` are **not examined** (`UNCHECKED_PARTS`); `complete` is always `false`. The producer's
+  `insight_sha256` covers every part but `model`, so an edit of an unexamined part is still caught as
+  `insight_hash_mismatch` unless the hash is recomputed, but the *content* of those parts (and any model participation) is
+  never judged. A passing document report is **not a clearance to display the whole document**: it says only that the
+  checked parts are consistent with the Core result.
 
 ## 3. Predicate coverage
 
@@ -131,13 +167,23 @@ section 6). "Predicates" lists the claims derived from the existing sentence.
 
 ## 4. Reason codes
 
-The vocabulary is closed (`verify.REASONS`, 48 codes); every code appears in a table-driven test case or a dedicated test.
+The vocabulary is closed (`verify.REASONS`, 57 codes; the first revision had 48); every code appears in a table-driven test
+case or a dedicated test (a test checks that every code, predicate and fact kind is named in this document).
 
 | Code | Verdict | Meaning |
 |---|---|---|
 | `evidence_missing` | insufficient | the claim cites no evidence reference |
 | `evidence_undefined` | insufficient | the Core value the claim needs is undefined (no coefficient, no mean, fewer than two defined groups) |
 | `result_identity_missing` | insufficient | the claim or document carries no result identity |
+| `empty_batch` | insufficient | the batch holds no claim; an empty batch is never shown as verified |
+| `subject_ambiguous` | insufficient | the subject (or a tied extreme) is a display name shared by several raw names, so the claim cannot be bound to one |
+| `context_unconfirmed` | insufficient | the document context or an economic hypothesis has no independently confirmed context to check against |
+| `invalid_batch` | rejected | the batch is not a list of claims |
+| `input_too_large` | rejected | the batch, an argument or a document list exceeds the documented bounds |
+| `invalid_document_shape` | rejected | the document, or a nested part of it, is not the exact `axiom.insight/1` shape |
+| `limitation_unexpected` | rejected | the document carries a limitation the result does not call for |
+| `limitation_duplicate` | rejected | a limitation id is repeated |
+| `context_mismatch` | rejected | the document context differs from the confirmed context |
 | `invalid_claim_shape` | rejected | not an object with exactly the claim keys, or an invalid id |
 | `duplicate_claim_id` | rejected | two claims in one batch share an id |
 | `unsupported_predicate` | rejected | predicate is not in the closed vocabulary |
@@ -152,7 +198,7 @@ The vocabulary is closed (`verify.REASONS`, 48 codes); every code appears in a t
 | `evidence_unknown` | rejected | cited evidence id does not exist in the facts of this result |
 | `evidence_mismatch` | rejected | cited id exists but its kind or typed path differs from the trusted fact |
 | `evidence_kind_not_allowed` | rejected | evidence kind is not an allowed source for this predicate |
-| `evidence_subject_mismatch` | rejected | the cited facts do not concern the groups the claim names |
+| `evidence_subject_mismatch` | rejected | the cited facts do not concern the column, group, cluster or count the claim names |
 | `evidence_inconsistent` | rejected | a stored or cited value disagrees with the Core value read independently, or the Core result breaks its own arithmetic |
 | `path_unresolved` | rejected | a typed evidence path does not resolve in the Core result |
 | `operation_mismatch` | rejected | predicate or issue does not describe this operation, or a document names another operation |
@@ -169,7 +215,7 @@ The vocabulary is closed (`verify.REASONS`, 48 codes); every code appears in a t
 | `issue_absent` | rejected | the claimed data-quality issue does not occur (count zero, or the imbalance rule is not met) |
 | `undefined_not_present` | rejected | the claimed statistic is defined in the Core result |
 | `undefined_code_mismatch` | rejected | claimed reason code differs from the Core reason code |
-| `limitation_missing` | rejected | a limitation that applies to the claim (or document) is absent from the rendering |
+| `limitation_missing` | rejected | a limitation that applies to the claim (or document), including the dynamic truncation and undefined ones, is absent |
 | `hedge_insufficient_small_n` | rejected | fewer than `SMALL_N` valid values are involved and the hedge is `none` |
 | `contradictory_claims` | rejected | claims about the same subject disagree and this one is not verified |
 | `version_mismatch` | rejected | document, template or catalogue version differs from the current one |
@@ -191,15 +237,15 @@ All commands were run on the branch head named in the pull request, with the loc
 
 | Command | Result |
 |---|---|
-| `uv run pytest tests/test_insights_verify.py` | 207 passed |
+| `uv run pytest tests/test_insights_verify.py tests/test_insights_verify_revision.py` | 399 passed (206 + 193) |
 | `uv run pytest tests/test_insights.py tests/test_insights_service.py` (unchanged Insights tests) | 66 passed |
-| `uv run pytest` (whole Python suite) | 1253 passed, 4 skipped (the 4 are macOS-only installer tests); the T1 record gave 1046 passed, 4 skipped, so the difference is the 207 new tests |
+| `uv run pytest` (whole Python suite) | 1445 passed, 4 skipped (the 4 are macOS-only installer tests); the T1 record gave 1046 passed, 4 skipped, so the difference is the 399 new tests of the verifier (first head: 207) |
 | `uv run ruff check .` and `uv run ruff format --check .` | clean |
 
 Frontend (vitest, `tsc`, eslint) and the native Studio build were not run locally: T7 changes no frontend, Rust or
 packaged file. CI on macOS and Windows for the exact pushed head is recorded on the pull request, not here.
 
-* **Tests were written alongside the code, not strictly before it.** The invented fixtures and the golden hashes of the
+* **First head: tests were written alongside the code, not strictly before it** (the revision, section 9, was strictly tests first). The invented fixtures and the golden hashes of the
   eight legacy documents were recorded on the unmodified T1 base *before* `verify.py` existed (so they pin the T1
   behaviour, and the legacy-identity test passes unchanged). The first draft of `verify.py` was then written, and the test
   file after it; its failures were fixed in the helper and the module, not by loosening an expectation. This departs
@@ -236,7 +282,8 @@ Per the authorization, a template or fact that cannot be verified without a broa
    fact builder so any drift is noticed, but neither convention has been reviewed by a statistician.
 5. **Display-only constants.** `compare.extremes.truncated_input` is not re-derived and `compare.scope.n_shown` is only
    bounds-checked (they record where the builder cut a long list; re-deriving them would copy the builder's constants).
-   The `l.truncated` limitation is still required whenever the builder reports a cut.
+   The `l.truncated` limitation is still required whenever the builder reports a cut. The verifier's own
+   `DISPLAY_CLUSTERS` (12) and `DISPLAY_FEATURES` (8) restate what the builder shows, and a test pins them to the builder.
 6. **Exact reproduction, not understanding.** Findings are accepted only if they equal the template sentence of a rebuilt
    fact. Free prose, `next` steps, `notices` and follow-up plans are not claims and are not verified. A document that
    passes says: its evidence is the Core's, its sentences are the templates', and the qualitative claims those sentences
@@ -244,10 +291,54 @@ Per the authorization, a template or fact that cannot be verified without a broa
 7. **Not independently reviewed.** No statistician or economist reviewed the predicates, bands, hedges or limitations, and
    no native speaker reviewed the Turkish (the verifier checks Turkish text only for exact equality with the existing
    template). The numbers in the fixtures are invented; correctness of the Core is validated elsewhere (EXP-001).
-8. **Results with more than 12 groups or clusters or more than 24 columns** are verified against the full Core result for
-   predicates, while the documents describe only the first items; the truncation limitation is required (tested for groups).
-9. **Claim strength vocabulary is minimal.** There is no "no missing values" or "no difference" claim: only positive
+8. **Results with more than 12 clusters or more than 24 columns** are verified against the full Core result for
+   predicates, while the documents describe only the first items; the truncation limitation is required (tested).
+   `cluster.extremes` is now restated over the **displayed** scope (the first 12 clusters), exactly what the producer
+   shows, instead of being skipped.
+9. **Tied and truncated cluster extremes (template/fact gaps, recorded, not repaired).** Like `compare.extremes`,
+   `cluster.extremes` names the first of several clusters with equal means, and with more than 12 clusters its values
+   cover the displayed clusters only (cluster 13 may have the highest mean). In that case the 14-finding cap is already
+   full of per-cluster sentences, so no extremes sentence is displayed, only the evidence entry carries it; the
+   `l.truncated` limitation is present. The closed vocabulary has no predicate for cluster means, so no claim is derived.
+   Both are pinned by tests (`test_known_gap_*`), and the producer is untouched. Analogous truncation by construction (not
+   examined further, not repaired): only the first 8 features and the first 24 inspect columns are displayed; the
+   `truncated` field and `l.truncated` are the only disclosure.
+10. **Fields that are not examined.** `source`, `fallback`, `next`, `notices` and `model` are outside the verifier (see
+    `scope`); the verifier cannot say that a model took part or did not.
+11. **Claim strength vocabulary is minimal.** There is no "no missing values" or "no difference" claim: only positive
    issues, directions and rankings are expressible.
+
+## 9. Revision after the Technical Lead review (PR #46, comment 7326389414)
+
+The first head `137aeb9` was reviewed and four blocking corrections were requested. Only the verifier was corrected;
+`facts.py`, `texts.py`, `catalogue.py`, `compose.py`, the service, every contract and `axiom.insight/1` are unchanged
+(`git diff --stat 3379e32 -- src` lists only `verify.py`), and the three recorded template gaps stay open as blocking
+integration tasks. "Ten" (`SMALL_N`) remains a provisional descriptive caution policy, not a statistical threshold.
+
+**Order of work (strictly tests first).** `tests/test_insights_verify_revision.py` was committed first (`3be5637`) and run
+against the unchanged reviewed verifier: **153 failed, 243 passed** (the failures are the review's four findings, each
+as a failing test); the existing file was adjusted only where the contract changed on purpose (empty batch is not
+verified, evidence of another subject is rejected, `cluster_sizes` gained `complete`). The verifier was then rewritten
+until the tests passed. Three test expectations of mine were corrected during that work, each for a stated reason and none
+by weakening what a defect must produce: an `undefined_value` claim may leave its reason code unstated (a true, weaker
+claim; the documented contract); a ranking claim that names none of the colliding groups is simply false, so it is
+`ranking_mismatch` rather than `subject_ambiguous` (and the verifier was changed to say so); and the unexamined parts of
+a document are covered by the producer's integrity hash, so the test now recomputes the hash before showing that their
+content does not change the verdict. The revision's known-gap test for more than 12 clusters first assumed an extremes
+*sentence* appears in the findings; at 14 clusters the 14-finding cap leaves no room for it, so the test now pins what
+actually happens (only the evidence entry carries it).
+
+| Finding of the review | What changed | Tests |
+|---|---|---|
+| 1. Fail closed on untrusted shapes | types validated before any lookup; nested JSON, unhashable and oversize values yield closed verdicts; bounds (`MAX_CLAIMS` and the others in section 2); `small_n` must be a positive non-bool integer (`ValueError`); empty or malformed batch is never `verified` | every junk value in every position of every claim and document kind |
+| 2. Bind claims to evidence subjects | `undefined_value` and `cluster_sizes` bind the cited facts to the named subject by name and typed path; `complete` separates a shown subset from the full count; display-name collisions are `subject_ambiguous` | subject-binding table, collision fixtures (groups, long groups, columns, relate columns) |
+| 3. Document limitations and scope | exact dynamic limitation text, shapes, duplicates and allowed ids; independently confirmed context (`confirmed_context`); `scope` marks `source`, `fallback`, `next`, `notices`, `model` unexamined and `complete` is always false | limitation/scope table, context tests, scope tests |
+| 4. Extremes | `cluster.extremes` restated over the displayed 12 clusters; intermediate-cluster substitution mutation; collision tests; the tied and truncated cases are pinned as known gaps (section 6, item 9) | restatement, mutation and known-gap tests |
+
+**Measured (local):** 12 deliberate faults in the new logic (empty batch, claim bound, `complete`, cluster-size binding, name binding, ranking collision, limitation extra and duplicate, both context checks, `truncated`, scope completeness) were injected one at a time; 11 were caught. A first pass left three survivors (two ranking-collision guards and the unconfirmed-context reason), which showed test gaps; tests were added and those were then caught. A thirteenth fault no longer applied after a ranking change. The one surviving mutation removes the typed-path comparison inside the
+`undefined_value` binding; it is redundant by construction (a cited reference must already equal the rebuilt fact, which
+carries that path, and the stored name is compared as well), so it is recorded as an equivalent defence in depth rather
+than a gap. This is a one-off local check, not part of the repository, and is not a proof of completeness.
 
 ## 7. Integration gates (not part of T7)
 
@@ -255,7 +346,7 @@ T7 stops at an offline regression guard. Before any runtime use, each of the fol
 
 * wiring the verifier into the Insights service or any model-assisted path (T7 adds no operation, protocol field or UI);
 * the `axiom.insight/2` claim layer and its migration, report export, an expanded assistant;
-* a template or fact change to close gaps 1 to 3 (requires a `TEMPLATE_VERSION` bump, new golden hashes and review);
+* a template or fact change to close gaps 1 to 3 and 9 (requires a `TEMPLATE_VERSION` bump, new golden hashes and review);
 * review of the predicates, bands, hedge policy and wording by a statistician or economist and a native Turkish speaker;
 * any evaluation of model-proposed claims (needs the independent evaluation, ADR 0020, and a model-run authorization);
 * T1's exact-head Studio CI debt and T6 acceptance remain separate gates and are not changed here.
@@ -264,7 +355,7 @@ T7 stops at an offline regression guard. Before any runtime use, each of the fol
 
 ```
 uv sync --locked
-uv run pytest tests/test_insights_verify.py        # this ticket
+uv run pytest tests/test_insights_verify.py tests/test_insights_verify_revision.py   # this ticket
 uv run pytest tests/test_insights.py tests/test_insights_service.py   # unchanged Insights tests
 uv run ruff check . && uv run ruff format --check .
 ```

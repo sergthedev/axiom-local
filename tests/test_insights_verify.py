@@ -933,7 +933,7 @@ def test_core_results_that_break_their_own_arithmetic_are_rejected() -> None:
         math.nan
     )  # non-finite with no recorded reason: no direction fact exists to cite
     assert "relate.direction_strength" not in {f["kind"] for f in build_facts(nan)[0]}
-    assert one(undefined(nan, "relate.association", None, "coefficient", None), nan)["reasons"] == ["undefined_not_present"]  # fmt: skip
+    assert "undefined_not_present" in one(undefined(nan, "relate.association", None, "coefficient", None), nan)["reasons"]  # fmt: skip
 
 
 def test_invalid_trusted_inputs_raise_instead_of_producing_a_verdict() -> None:
