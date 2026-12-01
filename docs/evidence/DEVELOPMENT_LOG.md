@@ -651,3 +651,9 @@ for a comprehensive final audit of AXIOM Verify.
 - Open: technical review of T1; the T2 and T3 start gates wait for the T0 and T1 reviews.
 - Review revision (Technical Lead, PR #37 comment 7289918997): wording for `model_unavailable` and `model_busy` made truthful per sub-code; provider states reconciled with `provider.STATES` (three were missing); `re.match` replaced by `fullmatch` after a test showed a trailing newline was accepted; ticket status text corrected (T2 #32, T3 #33, T4 #34, T6 #35 open and blocked; T5 and T7 not authorized). Tests written first (9 of 34 failed), then fixed; 1046 passed, 4 skipped; vitest 149. No runtime semantics changed.
 
+
+## 2026-12-02 - FINAL-001 Q2 (Issue #47): integration preparation plan, documentation only
+
+- Input: Issue #47 queue item Q2. Branch from the exact T1 head `3379e322fbe9935b6481c5d0b7b53c4eb3f3238b`; documentation only; no source branch, pull request or `main` was modified.
+- Done: ancestry and head inventory of PRs #26, #29, #36 to #39, #41, #43, #44, #46; read-only trial merges in a discarded scratch clone to locate conflicts; composition order, test matrix, rollback and staged-build plan, gates and a bounded verification design. Result: one genuine code conflict (T0 against T1/T4 in `service.py` and `guard.py`), T4 changes the producers and template version that T7 guards, everything else is append-only evidence files. Details in `docs/evidence/final-001/INTEGRATION_PLAN.md`.
+- Not done: no composition, no CI for a composed head, no test run of a composed tree.
