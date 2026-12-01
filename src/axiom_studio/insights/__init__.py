@@ -12,6 +12,6 @@ INPUT_VERSION = "axiom.insight.input/1"
 CANDIDATE_VERSION = "axiom.insight.candidate/1"
 INSIGHT_VERSION = "axiom.insight/1"
 PROMPT_VERSION = "axiom.insight.prompt/1"
-TEMPLATE_VERSION = "axiom.insight.templates/1"
+TEMPLATE_VERSION = "axiom.insight.templates/2"  # /2: correlation-matrix templates added (Issue #34); existing wording unchanged
 CATALOGUE_VERSION = "axiom.insight.catalogue/1"
 LANGUAGES = ("en", "tr")

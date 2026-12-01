@@ -25,11 +25,12 @@ Statuses: Proposed, Accepted, Superseded, Rejected. Cite `REF-NNN` IDs from `REF
 | [0018](0018-constrained-generation-and-claim-verification.md) | Schema-conditioned constrained generation and claim verification (INT-001A) | Accepted as a bounded design decision (Issue #31); not a runtime authorization |
 | [0019](0019-core-plus-method-registry-and-dependency-policy.md) | Core+ method registry, dependency policy and engine identity (INT-001A) | Accepted with the approved dependency policy (Issue #31); not a build authorization |
 | [0020](0020-evaluation-governance-and-release-gates.md) | Independent evaluation governance and release gates (INT-001A) | Accepted for protocol preparation only (Issue #31); collection and thresholds gated |
+| [0023](0023-correlation-matrix.md) | Correlation matrix (`relate.corr_matrix`), the first Core+ method: plan, result, caps, cancellation, manual route, engine identity release note | Proposed (Issue #34); implemented on a draft PR under review |
 
 Numbering: the experiment lineage (PR #15, #16) and the product lineage (PR #18 to #26) both used 0013 and 0014 for different
 records. The product lineage keeps 0013 and 0014 and 0015 to 0020; the original experiment ADRs are **reserved 0021 and
 0022** and nothing was renamed. The provenance map with original hashes and the verification is in
-[ID_RESERVATIONS.md](ID_RESERVATIONS.md). The next unused identifier is 0023.
+[ID_RESERVATIONS.md](ID_RESERVATIONS.md). ADR 0023 is used by Issue #34; the next unused identifier is 0024.
 
 Status vocabulary: **Proposed** (written, not decided), **Accepted** (decided as a design; the row says exactly what is
 and is not authorized), **Superseded**, **Rejected**. An accepted ADR is not an implemented or released feature, and no

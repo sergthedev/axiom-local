@@ -8,6 +8,7 @@ A plan is data: nothing in it is ever evaluated.
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import dataclass
 from typing import Annotated, Any, Literal
 
@@ -22,6 +23,14 @@ PLAN_SCHEMA_VERSION = "axiom.plan/1"
 POLICY_VERSION = "axiom.policy/1"
 
 _Name = Annotated[str, Field(min_length=1)]
+
+# Correlation matrix caps (Issue #34; EXP-014 pre-registration, criterion L1). Provisional
+# engineering caps, not statistical constants and not timing claims. MAX_CORR_MATRIX_WORK is 200
+# times the work of the largest single Pearson pair the relate operation already accepts
+# (1,000,000 rows); chosen before any profiling.
+MIN_CORR_COLUMNS = 2
+MAX_CORR_COLUMNS = 64
+MAX_CORR_MATRIX_WORK = 200_000_000
 
 
 class _PlanBase(BaseModel):
@@ -90,7 +99,24 @@ class ClusterPlan(_PlanBase):
         return self
 
 
-CandidatePlan = InspectPlan | RelatePlan | ComparePlan | ClusterPlan
+class CorrMatrixPlan(_PlanBase):
+    """Correlation matrix (``relate.corr_matrix``).
+
+    The method and the missing-data policy are required fields: neither has a default.
+    """
+
+    operation: Literal["corr_matrix"]
+    columns: tuple[_Name, ...] = Field(min_length=MIN_CORR_COLUMNS, max_length=MAX_CORR_COLUMNS)
+    method: Literal["pearson", "spearman"]
+    missing: Literal["pairwise", "listwise"]
+
+    @model_validator(mode="after")
+    def _check(self) -> CorrMatrixPlan:
+        _unique(self.columns, "columns")
+        return self
+
+
+CandidatePlan = InspectPlan | RelatePlan | ComparePlan | ClusterPlan | CorrMatrixPlan
 _ADAPTER: TypeAdapter[CandidatePlan] = TypeAdapter(
     Annotated[CandidatePlan, Field(discriminator="operation")]
 )
@@ -189,7 +215,7 @@ def parse_plan_object(obj: Any, limits: Limits = DEFAULT_LIMITS) -> CandidatePla
     return parse_plan_json(text, limits)
 
 
-_PLAN_TYPES = (InspectPlan, RelatePlan, ComparePlan, ClusterPlan)
+_PLAN_TYPES = (InspectPlan, RelatePlan, ComparePlan, ClusterPlan, CorrMatrixPlan)
 
 
 def revalidate_plan(plan: Any) -> CandidatePlan:
@@ -254,6 +280,8 @@ def _columns_of(plan: CandidatePlan) -> list[tuple[str, str]]:
             return [(plan.group_by, "text"), (plan.measure, "numeric")]
         case ClusterPlan():
             return [(c, "numeric") for c in plan.features]
+        case CorrMatrixPlan():
+            return [(c, "numeric") for c in plan.columns]
     raise AssertionError("unreachable")
 
 
@@ -264,6 +292,20 @@ def cluster_work(plan: ClusterPlan, n_rows: int) -> int:
     initialization, early convergence and other work differ (EXP-003).
     """
     return n_rows * plan.k * len(plan.features) * plan.n_init * plan.max_iter
+
+
+def corr_matrix_work(plan: CorrMatrixPlan, n_rows: int) -> int:
+    """Work proxy for the correlation-matrix cap: ``n_rows * cells * w``.
+
+    ``cells = p * (p + 1) / 2`` (upper triangle with the diagonal; each cell visits at most
+    ``n_rows`` rows a few times). ``w = 1`` for Pearson and ``1 + ceil(log2(max(n_rows, 2)))`` for
+    Spearman, whose kernel sorts both columns of every cell. A proxy for comparing plans, not a
+    count of operations and not a time bound.
+    """
+    p = len(plan.columns)
+    cells = p * (p + 1) // 2
+    weight = 1 if plan.method == "pearson" else 1 + math.ceil(math.log2(max(n_rows, 2)))
+    return n_rows * cells * weight
 
 
 def validate_plan_for_dataset(dataset: Dataset, plan: CandidatePlan, limits: Limits) -> None:
@@ -298,6 +340,26 @@ def validate_plan_for_dataset(dataset: Dataset, plan: CandidatePlan, limits: Lim
                 "rows * k * features * n_init * max_iter exceeds the workload cap",
                 work=work,
                 cap=limits.max_cluster_work,
+            )
+    if isinstance(plan, CorrMatrixPlan):
+        if len(plan.columns) > limits.max_columns:
+            raise PlanError("too_many_columns", "column cap exceeded", cap=limits.max_columns)
+        if (
+            not MIN_CORR_COLUMNS <= len(plan.columns) <= MAX_CORR_COLUMNS
+        ):  # also enforced by the schema
+            raise PlanError(
+                "corr_matrix_column_count",
+                "a correlation matrix needs 2 to 64 columns",
+                minimum=MIN_CORR_COLUMNS,
+                cap=MAX_CORR_COLUMNS,
+            )
+        work = corr_matrix_work(plan, dataset.n_rows)
+        if work > MAX_CORR_MATRIX_WORK:
+            raise PlanError(
+                "corr_matrix_workload_too_large",
+                "rows * column pairs (with a sort factor for Spearman) exceeds the workload cap",
+                work=work,
+                cap=MAX_CORR_MATRIX_WORK,
             )
 
 

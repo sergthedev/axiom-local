@@ -1,4 +1,4 @@
-import { ArrowRight, Group, Orbit, Pencil, Play, ScanSearch, Search, ShieldCheck, Spline, TriangleAlert, Trash2 } from "lucide-react";
+import { ArrowRight, Grid3x3, Group, Orbit, Pencil, Play, ScanSearch, Search, ShieldCheck, Spline, Square, TriangleAlert, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ConfirmationView, DatasetSummary, OperationName, PlanInput, Review } from "../bridge/types";
 import { Badge, Button, Card, EmptyState, Field, Hash, KeyValue, Kbd, Segmented, Tooltip } from "../components/ui";
@@ -12,13 +12,17 @@ import { EligibilityPreview } from "../components/EligibilityPreview";
 import { ColumnChips, insertName } from "../components/ColumnChips";
 import { preferAnalytic } from "../lib/display";
 
-const OPS: OperationName[] = ["inspect", "relate", "compare", "cluster"];
+const OPS: OperationName[] = ["inspect", "relate", "compare", "cluster", "corr_matrix"];
 const OP_ICON: Record<OperationName, ReactNode> = {
   inspect: <ScanSearch size={17} aria-hidden />,
   relate: <Spline size={17} aria-hidden />,
   compare: <Group size={17} aria-hidden />,
   cluster: <Orbit size={17} aria-hidden />,
+  corr_matrix: <Grid3x3 size={17} aria-hidden />,
 };
+/** The Core's own column bounds for a correlation matrix (axiom.plan MIN/MAX_CORR_COLUMNS). */
+const MATRIX_MIN = 2;
+const MATRIX_MAX = 64;
 
 interface FormState {
   op: OperationName;
@@ -34,6 +38,10 @@ interface FormState {
   nInit: string;
   maxIter: string;
   tol: string;
+  matrixColumns: string[];
+  matrixMethod: "pearson" | "spearman";
+  /** The missing-data policy of a correlation matrix: null until the person chooses (no silent default). */
+  missing: "pairwise" | "listwise" | null;
 }
 
 function blankForm(ds: DatasetSummary): FormState {
@@ -56,6 +64,9 @@ function blankForm(ds: DatasetSummary): FormState {
     nInit: "10",
     maxIter: "300",
     tol: "0.0001",
+    matrixColumns: numeric.slice(0, 6).map((c) => c.name),
+    matrixMethod: "pearson",
+    missing: null,
   };
 }
 
@@ -80,6 +91,11 @@ function formFromPlan(base: FormState, plan: Record<string, unknown>): FormState
     if (plan.n_init !== undefined) f.nInit = String(plan.n_init);
     if (plan.max_iter !== undefined) f.maxIter = String(plan.max_iter);
     if (plan.tol !== undefined) f.tol = String(plan.tol);
+  }
+  if (op === "corr_matrix") {
+    f.matrixColumns = plan.columns as string[];
+    f.matrixMethod = plan.method as "pearson" | "spearman";
+    f.missing = plan.missing as "pairwise" | "listwise";
   }
   return f;
 }
@@ -247,6 +263,24 @@ function Builder({ dataset }: { dataset: DatasetSummary }) {
                   </details>
                 </>
               )}
+              {form.op === "corr_matrix" && (
+                <>
+                  <p className="field-label">{t("builder.matrixColumns", { min: MATRIX_MIN, max: MATRIX_MAX })}</p>
+                  <ColumnChecklist columns={numeric} selected={form.matrixColumns} onChange={(v) => set("matrixColumns", v)} allLabel={t("builder.selectAll")} clearLabel={t("builder.clear")} />
+                  <div className="form-grid pad-top">
+                    <Field label={t("builder.method")}>
+                      <div>
+                        <Segmented label={t("builder.method")} value={form.matrixMethod} onChange={(v) => set("matrixMethod", v)} options={[{ value: "pearson", label: t("builder.pearson") }, { value: "spearman", label: t("builder.spearman") }]} />
+                      </div>
+                    </Field>
+                    <Field label={t("builder.missing")} hint={t("builder.missingHint")}>
+                      <div>
+                        <Segmented label={t("builder.missing")} value={form.missing} onChange={(v) => set("missing", v)} options={[{ value: "pairwise", label: t("builder.missing.pairwise"), hint: t("builder.missing.pairwiseHint") }, { value: "listwise", label: t("builder.missing.listwise"), hint: t("builder.missing.listwiseHint") }]} />
+                      </div>
+                    </Field>
+                  </div>
+                </>
+              )}
               <div className="action-row">
                 {problem && <span className="muted">{problem}</span>}
                 <span className="grow" />
@@ -356,6 +390,12 @@ function buildPlan(form: FormState, ds: DatasetSummary, t: (k: Parameters<Return
       if (![seed, nInit, maxIter].every(Number.isInteger) || !Number.isFinite(tol)) return { plan: null, problem: t("builder.needsSelection") };
       return { plan: { operation: "cluster", features: form.features, k, seed, n_init: nInit, max_iter: maxIter, tol }, problem: null };
     }
+    case "corr_matrix": {
+      const chosen = form.matrixColumns.filter((c) => numeric.some((n) => n.name === c));
+      if (chosen.length < MATRIX_MIN || chosen.length > MATRIX_MAX) return { plan: null, problem: t("builder.matrixCount", { min: MATRIX_MIN, max: MATRIX_MAX }) };
+      if (form.missing === null) return { plan: null, problem: t("builder.needsMissing") };
+      return { plan: { operation: "corr_matrix", columns: chosen, method: form.matrixMethod, missing: form.missing }, problem: null };
+    }
   }
 }
 
@@ -394,10 +434,14 @@ function ColumnChecklist({ columns, selected, onChange, allLabel, clearLabel }: 
 
 /* ------------------------------------------------------------------ exact Guard preview */
 
+/** Operations whose Core run checks for cancellation between units of work (today the correlation matrix). */
+const CANCELLABLE: OperationName[] = ["corr_matrix"];
+
 function PlanPreview({ view, dataset, running, onRun, onEdit, onDiscard }: { view: ConfirmationView; dataset: DatasetSummary; running: boolean; onRun: (e: React.MouseEvent) => void; onEdit: () => void; onDiscard: () => void }) {
-  const { t, state } = useStudio();
+  const { t, state, cancelRun } = useStudio();
   const lang = state.settings.language;
   const params = Object.entries(view.parameters);
+  const cancellable = CANCELLABLE.includes(view.operation);
   return (
     <section className="review-panel" aria-label={t("preview.title")}>
       <h2>{t("preview.title")}</h2>
@@ -408,13 +452,16 @@ function PlanPreview({ view, dataset, running, onRun, onEdit, onDiscard }: { vie
         <Button size="sm" variant="ghost" icon={<Trash2 size={14} aria-hidden />} onClick={onDiscard} disabled={running}>{t("preview.cancel")}</Button>
         <Button size="sm" icon={<Pencil size={14} aria-hidden />} onClick={onEdit} disabled={running}>{t("preview.edit")}</Button>
         <span className="grow" />
-        <Tooltip label={t("preview.noCancelRunning")}>
+        {cancellable && running && (
+          <Button size="sm" icon={<Square size={14} aria-hidden />} onClick={() => void cancelRun()}>{t("preview.stop")}</Button>
+        )}
+        <Tooltip label={cancellable ? t("preview.canCancelRunning") : t("preview.noCancelRunning")}>
           <Button size="sm" variant="primary" icon={<Play size={14} aria-hidden />} busy={running} onClick={onRun}>
             {running ? t("preview.running") : t("preview.run")}
           </Button>
         </Tooltip>
       </div>
-      {running && <p className="faint small pad-bottom">{t("preview.noCancelRunning")}</p>}
+      {running && <p className="faint small pad-bottom">{cancellable ? t("preview.canCancelRunning") : t("preview.noCancelRunning")}</p>}
       <KeyValue
         rows={[
           [t("preview.source"), <Badge key="s" tone="info" icon={<ShieldCheck size={12} aria-hidden />}>{maybeTranslate(lang, `preview.source.${view.source}`) ?? view.source}</Badge>],

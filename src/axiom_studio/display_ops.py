@@ -340,6 +340,8 @@ def eligibility_preview(ds: Dataset, plan: dict[str, Any]) -> dict[str, Any]:
             "rule": "rows without a group value are left out; missing measure values are counted"
             " inside their group",
         }
+    if op == "corr_matrix":
+        return _corr_matrix_eligibility(ds, plan)
     if op == "inspect":
         return {
             "operation": op,
@@ -358,6 +360,56 @@ def eligibility_preview(ds: Dataset, plan: dict[str, Any]) -> dict[str, Any]:
             "rule": "each column is described on its own valid values; no rows are left out",
         }
     raise DisplayOpError("invalid_params", "this plan has no eligibility preview")
+
+
+def _corr_matrix_eligibility(ds: Dataset, plan: dict[str, Any]) -> dict[str, Any]:
+    """Exact row counts for a correlation matrix under its explicit missing-data policy.
+
+    The plan already passed the Core's binding, including the work cap, so counting every column
+    pair here is bounded by the same cap. Counts only; no coefficient is computed.
+    """
+    names = list(plan["columns"])
+    n = ds.n_rows
+    masks = [[v is not None for v in ds.columns[c]] for c in names]
+    per_column = [
+        {"column": c, "n_valid": sum(m), "n_missing": n - sum(m), "below_minimum": sum(m) < 3}
+        for c, m in zip(names, masks, strict=True)
+    ]
+    body: dict[str, Any] = {
+        "operation": "corr_matrix",
+        "unit": "rows",
+        "exact": True,
+        "n_total": n,
+        "missing": plan["missing"],
+        "method": plan["method"],
+        "n_columns": len(names),
+        "n_pairs": len(names) * (len(names) - 1) // 2,
+        "minimum_n": 3,
+        "per_column": per_column,
+    }
+    if plan["missing"] == "listwise":
+        used = sum(1 for i in range(n) if all(m[i] for m in masks))
+        body.update(
+            n_used=used,
+            n_excluded=n - used,
+            reasons=[{"code": "missing_any_selected_column", "column": None, "n": n - used}],
+            rule="complete cases across all selected columns; one row count for every cell",
+        )
+        return body
+    pair_n = [
+        sum(1 for a, b in zip(masks[i], masks[j], strict=True) if a and b)
+        for i in range(len(names))
+        for j in range(i + 1, len(names))
+    ]
+    body.update(
+        n_pair_min=min(pair_n),
+        n_pair_max=max(pair_n),
+        n_pairs_below_minimum=sum(1 for v in pair_n if v < 3),
+        reasons=[],
+        rule="pairwise complete cases: each cell uses the rows where both of its columns have a "
+        "value, so cells can describe different rows",
+    )
+    return body
 
 
 # ------------------------------------------------------------------------------------------ axes
