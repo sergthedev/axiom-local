@@ -80,3 +80,24 @@ and the Insights validation codes `invalid_json`, `invalid_shape`, `unknown_id`,
 are a closed allow-list with a safe `unspecified` fallback; the model's text, prompts, paths and rows are never
 included; nothing is persisted or logged by default. No prompt, validator, decoding setting or Guard semantic changed.
 It is a draft pull request, not merged or released.
+
+## Dated note: INT-001B T3 offline grammar (Issue #33, draft PR #39, 2026-12-01)
+
+Recorded on the T3 draft only; the text above, the status line and the original gates are unchanged. Decisions of the
+Technical Lead review of PR #39 (comment 7302591700) for the **offline** grammar `axiom.candidate-grammar/0.1`
+(`src/axiom_router/constrain.py`, report `docs/evidence/int-001b/T3_CONSTRAINT.md`):
+
+1. **Canonical ASCII subset accepted** for this offline version: the grammar admits only the `candidate_to_json` form;
+   whitespace, other key orders, explicit `null` hints and escapes are excluded by design. No general parser-equivalence
+   or real-tokenizer coverage is claimed.
+2. **A reading blocked by its own reader admits no plan**: any code of the verifier's `READING_BLOCKERS` removes every
+   PLAN branch (closed exclusion code `reading_blocked`), refusal keeps priority, CLARIFY and REJECT stay; plans are not
+   removed merely because a reading is not clear.
+3. **Clarification filtering deferred**: every structurally valid CLARIFY and REJECT stays reachable; the independent
+   verdict flags contradictions. Reachability is not approval.
+4. **Timing gate deferred, not passed**: decision item 3's enumeration tests were run on invented schemas and mock
+   vocabularies only; latency, peak memory, real-tokenizer compatibility and any effect on generation quality (decision
+   item 4) remain unmeasured and need separate approval.
+
+Still not authorized: wiring `logits_processors` into the worker, reading a real tokenizer, any model run, `llguidance`
+or any other dependency, and any constrained-versus-unconstrained comparison.

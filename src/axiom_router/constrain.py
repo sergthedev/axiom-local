@@ -24,7 +24,9 @@ What a string must satisfy to be accepted (the oracle the tests check exhaustive
        operation hint, optional existing column ids) needs nothing else: **abstention is always
        available**, whatever the reading says;
     3. a ``PLAN`` additionally needs: the operation feasible in the reading (``feasibility``), no
-       refusal cue in the reading, no ``fail`` from any :func:`~axiom_router.verdict.verify` check,
+       refusal cue in the reading, no code of the verifier's ``READING_BLOCKERS`` in the reading's
+       ``missing`` (review revision: a reading its own reader blocked admits no plan), no
+       ``fail`` from any :func:`~axiom_router.verdict.verify` check,
        and, for Cluster, a ``k`` the reading reports as ``stated`` or ``absent`` and, for Relate, a
        method the reading reports as ``stated`` or ``absent`` (an unclear parameter is never
        resolved by the constraint: the plan is removed and only abstention remains).
@@ -71,6 +73,7 @@ from .contract import (
 )
 from .schema import MAX_PROMPT_COLUMNS, SchemaView
 from .understand import Reading
+from .verdict import READING_BLOCKERS
 
 GRAMMAR_VERSION = "axiom.candidate-grammar/0.1"
 
@@ -94,6 +97,7 @@ ERROR_CODES: tuple[str, ...] = (
 # Closed reasons a PLAN operation is absent from the grammar, in the order they are tested.
 EXCLUSION_REASONS: tuple[str, ...] = (
     "refusal_cue",
+    "reading_blocked",
     "infeasible",
     "operation_cue",
     "k_unclear",
@@ -539,6 +543,9 @@ def build_grammar(
         }
     )
     refusal = bool(reading.refusal_cues)
+    # Review revision (PR #39): a reading its own reader blocked admits no plan (the reviewed
+    # verifier's closed set, not a copy of it); ordinary missing or unresolved facts do not block.
+    blockers = [code for code in reading.missing if code in READING_BLOCKERS]
 
     def restrict(allowed: int) -> int:
         return allowed & required if only_named else allowed
@@ -570,6 +577,8 @@ def build_grammar(
     for op in OPERATIONS:
         if refusal:
             excluded[op] = "refusal_cue"
+        elif blockers:
+            excluded[op] = "reading_blocked"
         elif not reading.feasibility.get(op, False):
             excluded[op] = "infeasible"
         elif strong and op not in strong:
@@ -650,6 +659,7 @@ def build_grammar(
         "excluded_operations": dict(excluded),
         "operation_cues": list(strong),
         "refusal_cue": refusal,
+        "reading_blockers": list(blockers),
         "k": {
             "status": reading.k.status,
             "enforced": k_value,

@@ -267,8 +267,8 @@ def test_known_limits_structure_and_feasibility_are_not_meaning() -> None:
             "correlation of alpha and beta",
             '"operation":"relate","x":"c1","y":"c2","method":"pearson"}',
         ),
-        # a negated request still admits a plan; the reading is blocked, so not consistent
-        ("summarize alpha without beta", '"operation":"inspect","columns":["c1","c2"]}'),
+        # (review revision: a blocked reading, e.g. a negation, now admits no plan at all; see
+        # tests/test_router_t3_revision.py)
         # a suggestion never constrains, so an unrelated column is admitted
         ("summarize alphas", '"operation":"inspect","columns":["c3"]}'),
     ]
@@ -323,7 +323,7 @@ def test_language_and_facts_are_identical_across_processes_and_hash_seeds() -> N
 # --------------------------------------------------------------------------- boundary
 
 ALLOWED_IMPORTS = {"__future__", "re", "collections.abc", "dataclasses", "typing", "axiom.limits"}
-ALLOWED_RELATIVE = {"contract", "schema", "understand"}
+ALLOWED_RELATIVE = {"contract", "schema", "understand", "verdict"}
 
 
 def test_module_imports_no_model_runtime_and_calls_nothing_dangerous() -> None:

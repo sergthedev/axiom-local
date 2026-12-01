@@ -63,6 +63,7 @@ The acceptance rule, checked exhaustively by the tests against an oracle that ca
    any 1 to 8 distinct existing column ids, including collided ones (an `ambiguous_column` clarification must be able to
    name them), whatever the reading says;
 3. a `PLAN` additionally needs: its operation feasible in the reading (`feasibility`), no refusal cue in the reading,
+   no code of the verifier's `READING_BLOCKERS` in the reading (added in the review revision, section 10),
    **no check of `verify()` returning `fail`**, and, for Cluster, a `k` the reading reports as `stated` or `absent`, for
    Relate a method the reading reports as `stated` or `absent`.
 
@@ -88,7 +89,8 @@ What the constraint does **not** do: it does not decide intent, does not dispatc
 or its five outcomes, does not treat T2 `consistent` as authorization, and does not promote a suggestion to a fact. A
 reading its own reader blocked (negation, format characters, a cue inside a column name, the mention cap, an unexpected
 parameter) still admits plans that satisfy rule 3; the verifier then reports `insufficient_evidence`, never
-`consistent` (a test records this). Clarifications are not filtered by the reading: a `missing_cluster_count`
+`consistent` (a test records this). *Superseded by the review revision (section 10): a blocked reading now admits no
+plan.* Clarifications are not filtered by the reading: a `missing_cluster_count`
 clarification stays reachable when `k` is stated, and the verifier reports the discrepancy (recorded request #3).
 
 ## 4. Correspondence with the parser and the validator
@@ -173,9 +175,10 @@ string at 64 columns stays under the contract's 4,096-byte cap. No combinatorial
 3. **Canonical subset only** (section 2). A model that emits whitespace or another key order is blocked by the mask,
    which is the intended effect; nothing about the effect of this on generation quality is known (REF-058 warns that format
    restriction can lower accuracy; measuring it needs the independent protocol and the owner's permission).
-4. **Blocked readings still admit plans** (section 3). Whether a blocked reading should remove plans entirely is a design
-   question for review; this version leaves the decision to the verifier and keeps the model path usable for readings the
-   global negation rule blocks.
+4. *(First head only; resolved in the review revision, section 10.)* Blocked readings admitted plans that satisfied
+   rule 3. Now every plan is removed when the reading carries a `READING_BLOCKERS` code; the cost is that a request the
+   conservative global negation rule blocks (for example "summarize gdp without missing values") can only be clarified or
+   rejected through this grammar.
 5. **Clarifications are not filtered by facts.** A clarification the verifier would call a discrepancy stays reachable
    (abstention is never removed); the verifier reports it.
 6. **Token level.** Tested only on invented vocabularies. A real tokenizer's normalization, byte fallback, special tokens
@@ -206,3 +209,71 @@ started.
 3. Is the canonical subset (no whitespace, field order) acceptable as the only admitted representation?
 4. Do the grammar's design decisions (sections 2 and 3) need an ADR addendum to ADR 0018, or is this report enough for the
    draft?
+
+## 10. Review revision (Technical Lead, PR #39 comment 7302591700)
+
+### 10.1 Decisions recorded (Technical Lead; for this offline version, not runtime or release clearance)
+
+| Question (section 9) | Decision | Recorded as |
+|---|---|---|
+| Timing (limitation 7) | **Deferred, not passed.** Issue #33 and the clearance take precedence over the older ticket acceptance (d). State, step and trie-edge counts suffice for this offline stage; they say nothing about latency, memory suitability or model quality | section 10.4 |
+| 1. Blocked readings | **Remove every PLAN** when the reading carries any code of the reviewed verifier's `READING_BLOCKERS`; refusal keeps priority; closed exclusion code; no blanket removal because `clear` is false | implemented (10.3) |
+| 2. Fact-contradicting clarifications | **Deferred.** All structurally valid CLARIFY and REJECT paths stay, including fact-contradicting reasons; the independent verdict flags them. Reachability is not approval; a future live gate must not present an objectively contradicted clarification as validated or execute an insufficient-evidence plan | unchanged behaviour |
+| 3. Canonical subset | **Accepted** for this offline version: the explicit exclusions (whitespace, key order, explicit nulls, escapes) stand; no general parser-equivalence or real-tokenizer coverage claim | unchanged behaviour |
+| 4. ADR | a dated acceptance note on ADR 0018 on this draft, original text and gates kept | `docs/decisions/0018-...md` |
+
+### 10.2 Tests first, actual reproductions on `6dd324f`
+
+`tests/test_router_t3_revision.py` (22 tests) was written before the fix. On the unrevised head **21 of the 22 failed**.
+Observed in this container on `6dd324f` (not reviewer runs): of the 10 blocked fixtures, **8 still admitted a PLAN**:
+
+| Blocker (all reached by real T2 readings) | Request (invented fixture) | PLAN operations admitted on `6dd324f` |
+|---|---|---|
+| `format_characters` | "summarize alpha" + U+200B; "summarize " + U+202E + "alpha" | inspect; inspect |
+| `negation` | "summarize alpha without beta" | inspect, relate, cluster |
+| `negation` | "do not cluster alpha into 3 clusters" | cluster (with k = 3) |
+| `negation` | "correlation of alpha and beta, not pearson" | none (method negated, other operations not cued) |
+| `cue_inside_column_name` | "summarize k=9 and beta" on a schema with a column named `k=9` | inspect |
+| `too_many_mentions` | 64 exact names plus 10 suffixed names on a 64-column schema (exactly 64 mentions kept) | inspect |
+| `unexpected_parameter` | "summarize alpha, k=3"; "summarize alpha k=2" | inspect; inspect |
+| `candidate_invalid` | "summarize all columns" on a schema with a name collision (the all-columns Inspect candidate names collided columns, which the validator rejects) | none (already `no_feasible_slots`) |
+
+`candidate_invalid` turned out to be reachable naturally, so no synthetic reading fixture was needed. The one test that
+passed on `6dd324f` is a control (recorded STUDIO-005 shapes stay unblocked).
+
+### 10.3 What changed
+
+- `constrain.py`: imports `READING_BLOCKERS` from the reviewed `verdict.py` (the same object; a test checks identity,
+  so the list cannot diverge). When any of its codes is in `reading.missing`, every plan operation is excluded with the
+  new closed code `reading_blocked`. Exclusion precedence is now `refusal_cue`, `reading_blocked`, `infeasible`,
+  `operation_cue`, `k_unclear`, `method_unclear`, `no_feasible_slots` (`reading_blocked` is new and second; two existing
+  assertions changed accordingly: a negated method and the collided all-columns case now report `reading_blocked`).
+  `facts` gains `reading_blockers` (closed codes only, never request text).
+- The independent oracle (`tests/_constrain_helpers.py`) states the same policy; the exhaustive fixtures are unchanged
+  and their expected languages follow from the oracle (now 39,890 accepted strings over the 45 fixtures, 12 fewer than at
+  `6dd324f`, all of them plans of blocked readings).
+- Not changed: `axiom.request/1`, `axiom.verdict/1`, `READING_BLOCKERS` itself, the 11 checks and five outcomes, the
+  candidate contract, CLARIFY and REJECT reachability, end-of-sequence behaviour, the runtime. No dependency, no wiring.
+- Controls kept and tested: an unresolved suggestion ("summarize alphas"), missing columns ("summarize"), an absent
+  method or `k`, clear requests, no operation cue, the recorded STUDIO-005 shapes and the 64-column bounds still admit
+  plans under rule 3 exactly as before.
+
+### 10.4 Resource note (decision on timing)
+
+The token-mask interface is a mock API. Its input caps (262,144 tokens of up to 256 bytes) allow a very large theoretical
+trie; nothing here shows it is resource-safe for a production vocabulary. An aggregate budget and a validated state and
+vocabulary boundary must be reviewed before any runtime wiring. Real-tokenizer compatibility, latency and peak-memory
+evaluation need separately approved work; none was attempted.
+
+### 10.5 Results after the revision (local, Linux container)
+
+| Check | Result |
+|---|---|
+| `tests/test_router_t3_revision.py` before the fix (on `6dd324f`) | 21 failed, 1 passed |
+| the four T3 test files after the fix | 190 passed |
+| `uv run pytest` | **1647 passed, 4 skipped** (+22 over `6dd324f`; the 4 skipped are the macOS installer tests) |
+| `benchmarks/checkout_line_endings.py` | ran, exit 0 |
+| `uv run ruff check .`, `uv run ruff format --check .` | clean |
+
+The measured results of sections 4 and 6 are those of the first head `6dd324f` and are not rewritten.
+

@@ -24,7 +24,7 @@ from axiom_router.contract import (
 from axiom_router.schema import SchemaView, project_columns
 from axiom_router.semantic import SemanticError, validate_candidate
 from axiom_router.understand import Reading, understand
-from axiom_router.verdict import verify
+from axiom_router.verdict import READING_BLOCKERS, verify
 
 THREE = (("alpha", "numeric"), ("beta", "numeric"), ("region", "text"))
 NUMERIC3 = (("alpha", "numeric"), ("beta", "numeric"), ("gamma", "numeric"))
@@ -60,6 +60,8 @@ def oracle_accepts(text: str, schema: SchemaView, reading: Reading, limits: Limi
     op = cand.operation
     if reading.refusal_cues or not reading.feasibility[op]:
         return False
+    if set(reading.missing) & set(READING_BLOCKERS):
+        return False  # review revision (PR #39): a blocked reading admits no plan
     if op == "cluster" and reading.k.status not in ("stated", "absent"):
         return False
     if op == "relate" and reading.method.status not in ("stated", "absent"):

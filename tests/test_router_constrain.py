@@ -254,13 +254,14 @@ def test_stated_method_is_fixed_and_unclear_method_removes_relate() -> None:
     assert not g.accepts(_plan("relate", x="c1", y="c2", method="pearson"))
     g = _g("correlation of alpha and beta")
     assert g.accepts(_plan("relate", x="c1", y="c2", method="pearson"))
-    for text in (
-        "correlation of alpha and beta with pearson and spearman",
-        "correlation of alpha and beta, not pearson",
+    for text, why in (
+        ("correlation of alpha and beta with pearson and spearman", "method_unclear"),
+        # review revision: the negation blocks the reading, which takes precedence
+        ("correlation of alpha and beta, not pearson", "reading_blocked"),
     ):
         g = _g(text)
         assert "relate" not in g.plan_operations
-        assert g.facts["excluded_operations"]["relate"] == "method_unclear"
+        assert g.facts["excluded_operations"]["relate"] == why
 
 
 def test_named_columns_must_be_used_and_only_they() -> None:
@@ -281,7 +282,9 @@ def test_all_columns_cue_requires_every_column() -> None:
     assert not g.accepts(_plan("inspect", columns=["c1", "c2"]))
     g = _g("summarize all columns", COLLIDING)  # a collided column cannot be planned
     assert "inspect" not in g.plan_operations
-    assert g.facts["excluded_operations"]["inspect"] == "no_feasible_slots"
+    # review revision: the T2 reader reports candidate_invalid here, a blocker with precedence
+    assert g.facts["excluded_operations"]["inspect"] == "reading_blocked"
+    assert g.facts["reading_blockers"] == ["candidate_invalid"]
 
 
 def test_operation_is_limited_to_strong_cues_and_refusal_removes_every_plan() -> None:
@@ -480,6 +483,7 @@ def test_contract_derived_constants_are_pinned() -> None:
     assert KEY_ORDER["CLARIFY"] == ("version", "action", "reason", "operation", "columns")
     assert EXCLUSION_REASONS == (
         "refusal_cue",
+        "reading_blocked",
         "infeasible",
         "operation_cue",
         "k_unclear",
