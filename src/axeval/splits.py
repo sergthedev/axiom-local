@@ -6,19 +6,22 @@ share only an author, or only a family, would still be separable. The unit of as
 therefore a connected component of the graph whose nodes are items and whose edges join any two
 items that share an author, a schema family, a lineage, or an explicit ``paraphrase_of`` link.
 
-Whole components are assigned to splits. When the components cannot approximate the target
-shares (for example one component holds most of the items, or there are fewer components than
-splits) the result is reported as **infeasible** with reasons; the tool never cuts a component to
-meet a share. Infeasibility is a design finding: it usually means authors wrote across too many
-families, and authoring must be planned in disjoint blocks (``docs/evaluation/PILOT_PROPOSAL.md``).
+Whole components are assigned to splits; the tool never cuts a component to meet a share. The
+assignment is a deterministic greedy heuristic: when it does not find an assignment within the
+tolerance, that is reported with reasons, and it is called *proven* infeasible only when a simple
+certificate shows that no assignment can exist. Shared authors or layouts merge groups; they do
+not necessarily merge everything into one component, and connected groups can be deliberately
+planned so that each lands in one split (``docs/evaluation/PILOT_PROPOSAL.md``).
 """
 
 from __future__ import annotations
 
+import math
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 
-from .items import Item
+from .errors import InputError
+from .items import Item, check_collection
 
 SPLITS = ("development", "validation", "test")
 # DATA_EVAL_PROTOCOL_DRAFT.md section 3, item 6: about 40 / 20 / 40 % of clusters. Proposal only.
@@ -75,7 +78,16 @@ def components(items: Iterable[Item]) -> list[tuple[str, ...]]:
 
 @dataclass(frozen=True)
 class SplitPlan:
-    feasible: bool
+    """Result of :func:`assign`.
+
+    ``found_feasible`` is true when the greedy heuristic found an assignment within tolerance.
+    ``proven_infeasible`` is true only when a simple certificate shows that **no** assignment can
+    meet the targets (fewer components than positive-target splits, or a component larger than any
+    split may hold). When neither holds, the heuristic failed but a feasible assignment may exist.
+    """
+
+    found_feasible: bool
+    proven_infeasible: bool
     assignment: Mapping[str, str]
     reasons: tuple[str, ...]
     targets: Mapping[str, float]
@@ -85,9 +97,14 @@ class SplitPlan:
     split_components: Mapping[str, int] = field(default_factory=dict)
 
     def summary(self) -> dict[str, object]:
-        """A JSON-ready summary with counts only (no request text)."""
+        """A JSON-ready summary with counts only (no request text, no identifiers)."""
         return {
-            "feasible": self.feasible,
+            "feasible_assignment_found": self.found_feasible,
+            "proven_infeasible": self.proven_infeasible,
+            "search": (
+                "deterministic greedy heuristic; 'not found' is not a proof that no assignment "
+                "exists unless proven_infeasible is true"
+            ),
             "reasons": list(self.reasons),
             "n_items": self.n_items,
             "n_components": len(self.component_sizes),
@@ -99,60 +116,84 @@ class SplitPlan:
         }
 
 
+def validate_targets(targets: Mapping[str, float], tolerance: float) -> dict[str, float]:
+    """Supported split names only, finite non-negative shares summing to 1, tolerance in [0, 1]."""
+    if (
+        not isinstance(targets, Mapping)
+        or not targets
+        or any(name not in SPLITS for name in targets)
+        or any(
+            isinstance(v, bool) or not isinstance(v, int | float) or not math.isfinite(v) or v < 0
+            for v in targets.values()
+        )
+        or not any(v > 0 for v in targets.values())
+        or abs(math.fsum(targets.values()) - 1.0) > 1e-9
+    ):
+        raise InputError("invalid_targets")
+    if (
+        isinstance(tolerance, bool)
+        or not isinstance(tolerance, int | float)
+        or not math.isfinite(tolerance)
+        or not 0.0 <= tolerance <= 1.0
+    ):
+        raise InputError("invalid_tolerance")
+    # Canonical order, so the result does not depend on the order the caller listed the splits in.
+    return {name: float(targets[name]) for name in SPLITS if name in targets}
+
+
 def assign(
     items: Sequence[Item],
     targets: Mapping[str, float] = PROPOSED_TARGETS,
     *,
     tolerance: float = PROPOSED_TOLERANCE,
 ) -> SplitPlan:
-    """Assign whole components to splits greedily and report feasibility.
+    """Assign whole components to splits greedily and report what was found.
 
     Deterministic, no randomness: components are taken largest first (ties by smallest item id)
-    and each goes to the split with the largest remaining item deficit (ties in ``targets``
-    order). The plan is infeasible when a split with a positive target stays empty, or when an
-    achieved share differs from its target by more than ``tolerance``.
+    and each goes to the **positive-target** split with the largest remaining item deficit (ties
+    in ``SPLITS`` order). A split with target 0 never receives items. The plan is not feasible
+    when a positive-target split stays empty or an achieved share misses its target by more than
+    ``tolerance``.
     """
-    if not targets or any(v < 0 for v in targets.values()):
-        raise ValueError("targets must be non-negative shares")
-    total = sum(targets.values())
-    if abs(total - 1.0) > 1e-9:
-        raise ValueError(f"target shares must sum to 1 (got {total})")
+    targets = validate_targets(targets, tolerance)
+    items = check_collection(items)
     comps = components(items)
     n = sum(len(c) for c in comps)
+    active = [s for s in targets if targets[s] > 0]
     counts = dict.fromkeys(targets, 0)
     per_split = dict.fromkeys(targets, 0)
     assignment: dict[str, str] = {}
     for comp in comps:
-        split = max(targets, key=lambda s: (targets[s] * n - counts[s], -list(targets).index(s)))
+        split = max(active, key=lambda s: (targets[s] * n - counts[s], -active.index(s)))
         counts[split] += len(comp)
         per_split[split] += 1
         for item_id in comp:
             assignment[item_id] = split
-    achieved = {s: (counts[s] / n if n else 0.0) for s in targets}
-    reasons = []
-    active = [s for s in targets if targets[s] > 0]
+    achieved = {s: counts[s] / n for s in targets}
+    proofs = []
     if len(comps) < len(active):
-        reasons.append(
+        proofs.append(
             f"only {len(comps)} component(s) for {len(active)} splits with a positive target"
         )
+    if len(comps[0]) / n > max(targets.values()) + tolerance + 1e-12:
+        proofs.append(
+            f"largest component holds {len(comps[0])} of {n} items, more than any split may hold"
+        )
+    reasons = list(proofs)
     for s in active:
         if counts[s] == 0:
             reasons.append(f"split {s!r} is empty")
     for s in targets:
-        gap = abs(achieved[s] - targets[s])
-        if gap > tolerance + 1e-12:
+        if abs(achieved[s] - targets[s]) > tolerance + 1e-12:
             reasons.append(
                 f"split {s!r} share {achieved[s]:.3f} misses target {targets[s]:.3f} "
                 f"by more than {tolerance:.3f}"
             )
-    if comps and n and len(comps[0]) / n > max(targets.values()) + tolerance:
-        reasons.append(
-            f"largest component holds {len(comps[0])} of {n} items, more than any split may hold"
-        )
     return SplitPlan(
-        feasible=not reasons,
+        found_feasible=not reasons,
+        proven_infeasible=bool(proofs),
         assignment=assignment,
-        reasons=tuple(dict.fromkeys(reasons)),
+        reasons=tuple(reasons),
         targets=dict(targets),
         achieved=achieved,
         n_items=n,

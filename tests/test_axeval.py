@@ -33,6 +33,7 @@ from axeval.bounds import (
     items_needed_for_zero_event_bound,
     wilson_interval,
 )
+from axeval.errors import InputError
 from axeval.items import Item, ItemError, Outcome, check_collection, load_jsonl, parse_item
 from axeval.leakage import Thresholds, leakage_report
 from axeval.normalize import (
@@ -166,18 +167,20 @@ def test_gold_is_a_set_with_several_acceptable_outcomes():
 
 def test_collection_checks():
     a = parse_item(_raw())
-    with pytest.raises(ItemError, match="duplicate"):
+    with pytest.raises(InputError, match="duplicate_item_id"):
         check_collection([a, a])
-    with pytest.raises(ItemError, match="unknown item"):
+    with pytest.raises(InputError, match="unknown_paraphrase_link"):
         check_collection([parse_item(_raw(item_id="FIX-901", paraphrase_of="FIX-999"))])
-    with pytest.raises(ItemError, match="mix"):
+    with pytest.raises(InputError, match="empty_corpus"):
+        check_collection([])
+    with pytest.raises(InputError, match="mixed_fixture_and_real_items"):
         check_collection([a, parse_item(_raw(item_id="REAL-1", fictional_fixture=False))])
 
 
 def test_invalid_json_line_is_reported(tmp_path):
     path = tmp_path / "bad.jsonl"
     path.write_text("{not json}\n", encoding="utf-8")
-    with pytest.raises(ItemError, match="line 1"):
+    with pytest.raises(InputError, match="invalid_json, line 1"):
         load_jsonl(path)
 
 
@@ -229,7 +232,7 @@ def test_fixture_components_and_feasible_split():
     comps = components(items)
     assert [len(c) for c in comps] == [2, 2, 2, 2, 2]
     plan = assign(items)
-    assert plan.feasible, plan.reasons
+    assert plan.found_feasible, plan.reasons
     assert Counter(plan.assignment.values()) == {"development": 4, "validation": 2, "test": 4}
     assert straddling_groups(items, plan.assignment) == []
 
@@ -238,7 +241,7 @@ def test_entangled_fixture_is_reported_infeasible():
     items = load_jsonl(FIX / "items_entangled.jsonl")
     assert len(components(items)) == 1
     plan = assign(items)
-    assert not plan.feasible
+    assert not plan.found_feasible
     assert any("component" in r for r in plan.reasons)
     # The tool never cuts a component, even when infeasible.
     assert len(set(plan.assignment.values())) == 1
@@ -295,7 +298,7 @@ def test_components_match_brute_force_and_splits_never_straddle():
         shuffled = items[:]
         rng.shuffle(shuffled)
         assert assign(shuffled).assignment == plan.assignment
-        if plan.feasible:
+        if plan.found_feasible:
             for split, target in plan.targets.items():
                 assert abs(plan.achieved[split] - target) <= 0.10 + 1e-12
 
@@ -307,7 +310,7 @@ def test_pilot_shaped_author_blocks_are_feasible():
         for j in range(30):
             items.append(_item(a * 30 + j, f"a{a}", f"f{a}-{j % 2}", f"l{a}-{j}"))
     plan = assign(items)
-    assert plan.feasible, plan.reasons
+    assert plan.found_feasible, plan.reasons
     assert plan.component_sizes == (30, 30, 30, 30, 30)
     assert Counter(plan.assignment.values()) == {"development": 60, "validation": 30, "test": 60}
     assert dict(plan.split_components) == {"development": 2, "validation": 1, "test": 2}
@@ -392,7 +395,7 @@ def test_leakage_detects_each_check_and_never_prints_text():
         ),
     }
     for check, (items, assignment) in cases.items():
-        report = leakage_report(items, assignment)
+        report = leakage_report(items, assignment, mode="diagnostic")
         assert report["passed"] is False
         assert check in report["findings_by_check"], (check, report["findings_by_check"])
         dumped = json.dumps(report, ensure_ascii=False)
@@ -403,7 +406,7 @@ def test_leakage_detects_each_check_and_never_prints_text():
         assert report["contains_request_text"] is False
     items, assignment = cases["near_duplicate_edit"]
     strict = leakage_report(
-        items, assignment, Thresholds(max_edit_ratio=0.0, min_ngram_jaccard=1.0)
+        items, assignment, Thresholds(max_edit_ratio=0.0, min_ngram_jaccard=1.0), mode="diagnostic"
     )
     assert "near_duplicate_edit" not in strict["findings_by_check"]
 
@@ -413,15 +416,17 @@ def test_ngram_check_catches_reordered_words():
         "[FIXTURE] fx_alpha and fx_beta correlation please",
         "[FIXTURE] please correlation fx_beta and fx_alpha",
     )
-    report = leakage_report(items, assignment)
+    report = leakage_report(items, assignment, mode="diagnostic")
     assert "near_duplicate_ngram" in report["findings_by_check"]
 
 
-def test_leakage_reports_grouping_and_unknown_split():
+def test_leakage_reports_grouping_violations():
     items = [_item(1, "a1", "f1", "l1"), _item(2, "a1", "f2", "l2")]
-    report = leakage_report(items, {"FIX-0001": "development", "FIX-0002": "holdout"})
+    report = leakage_report(
+        items, {"FIX-0001": "development", "FIX-0002": "test"}, mode="diagnostic"
+    )
     assert report["findings_by_check"]["author_in_several_splits"] == 1
-    assert report["findings_by_check"]["unknown_split_name"] == 1
+    assert report["freeze_eligible"] is False
 
 
 def test_thresholds_are_validated():
@@ -646,7 +651,7 @@ def test_cli_end_to_end(tmp_path, capsys):
     feasible = str(FIX / "items_feasible.jsonl")
     out = tmp_path / "assignment.json"
     code, summary = _run(capsys, "split", feasible, "--out", str(out))
-    assert code == 0 and summary["feasible"] and summary["written"] == "assignment.json"
+    assert code == 0 and summary["feasible_assignment_found"] and summary["written"] is True
     code, report = _run(capsys, "leakage", feasible, str(out))
     assert code == 0 and report["passed"]
 
@@ -659,7 +664,8 @@ def test_cli_end_to_end(tmp_path, capsys):
 
     blocked = tmp_path / "never.json"
     code, summary = _run(capsys, "split", str(FIX / "items_entangled.jsonl"), "--out", str(blocked))
-    assert code == 2 and summary["feasible"] is False and summary["written"] is None
+    assert code == 2 and summary["feasible_assignment_found"] is False
+    assert summary["proven_infeasible"] is True and summary["written"] is False
     assert not blocked.exists()
 
     code, comps = _run(capsys, "components", feasible)
@@ -686,9 +692,9 @@ def test_cli_end_to_end(tmp_path, capsys):
     assert code == 0 and agreement["fields"]["action_set"]["krippendorff_alpha_nominal"] == 1.0
 
     code, bounds = _run(capsys, "bounds", "--n", "150", "--successes", "135")
-    assert code == 0 and round(bounds["wilson_interval"][0], 3) == 0.842
+    assert code == 0 and round(bounds["wilson_interval_iid"][0], 3) == 0.842
     assert bounds["items_for_zero_event_bound_1pct"] == 299
 
     missing = tmp_path / "missing.jsonl"
     code, err = _run(capsys, "components", str(missing))
-    assert code == 2 and "error" in err
+    assert code == 2 and err["error"]["code"] == "input_unreadable"

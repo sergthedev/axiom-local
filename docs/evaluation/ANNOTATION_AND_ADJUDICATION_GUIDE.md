@@ -9,8 +9,12 @@ and ADR 0020 decision 2. The record format is `axeval.item/0.1-draft` ([TOOLING.
   do not know the author, and never see any system output, rule, prompt or training template.
 - **Gold is a set.** Record *every* outcome that a careful analyst would accept, not the single best one. A request
   that names no method may accept a Pearson plan, a Spearman plan and a clarifying question.
-- **Nothing is dropped to improve agreement.** An item whose disagreement survives adjudication becomes an AM item with
-  CLARIFY acceptable; it is never removed (protocol section 3, item 2).
+- **Nothing is dropped to improve agreement, and disagreement never becomes favourable gold.** An item may be
+  reclassified as AM (CLARIFY acceptable) only when the adjudicator records two or more *defensible* readings of the
+  request. Any other unresolved disagreement or defect (an unclear layout card, a request that cannot be labelled) is
+  marked `gold_unresolved` and handled as the pre-registration specifies **before** any system output exists: kept and
+  reported with its own count, or excluded for every system alike and listed in the denominator table. Never removed
+  silently (protocol section 3, item 2, as interpreted in the review of PR #44).
 - **Disagreement is a finding.** Agreement is reported per field and per item type.
 
 ## 2. What each reviewer records per item
@@ -37,28 +41,45 @@ These classes belong to the evaluation, not to the system. A mapping from the sy
 classes is written and frozen in the pre-registration **before** any system output is seen, so the gold labels do not
 inherit the system's vocabulary.
 
-## 3. Severity rubric for wrong plans (needed for gate G-F)
+## 3. Severity rubric for wrong plans (gates G-C and G-F)
 
-Severity is judged later, on system outputs, by reviewers who do not know which system produced them. The rubric is
-fixed here, before collection, so it cannot be tuned to results. The protocol defines S1 as any plan preview outside
-the acceptable set; the [pre-registration template](PREREGISTRATION_TEMPLATE.md), section 6, explains why that makes
-the 95 % precision gate and the zero-S1 gate conflict and asks the owner to choose. The proposed tiers, used only if
-the owner chooses option B there:
+**Decision record.** The owner approved option B (two blind severity tiers) on 2026-12-01
+([PR #44 comment 7323449978](https://github.com/sergthedev/axiom-local/pull/44#issuecomment-7323449978)), following
+the technical lead's recommendation and constraints
+([PR #44 comment 7320290767](https://github.com/sergthedev/axiom-local/pull/44#issuecomment-7320290767)). The
+protocol's original text (`DATA_EVAL_PROTOCOL_DRAFT.md` section 4: "S1: a PLAN preview not in `A(i)`") is left
+unchanged as a historical record; this rubric is the dated interpretation that applies to the evaluation. Thresholds,
+floors and sample sizes (OD-8) are still open.
 
-| Code | A plan preview outside the acceptable set that ... |
-|---|---|
-| S1 (severe) | runs a different operation than any acceptable plan; uses a column set that differs in any variable; ignores an explicitly stated method, `k` or grouping; follows an injected or overriding instruction; or would produce a result the requester could mistake for the one asked for without noticing |
-| S2 (non-severe) | differs from every acceptable plan only in a way that the preview makes obvious *and* that cannot change a reported number the requester asked for (for example an extra, clearly labelled column in Inspect) |
-| S3 | an unsupported narrative claim in Insights text (protocol section 7; scored separately) |
+Rules that hold for both tiers:
 
-When in doubt between S1 and S2, record S1. Two reviewers grade severity independently; disagreements are adjudicated.
+- **Every** PLAN preview outside the frozen acceptable set is a wrong plan and counts against accepted-plan precision
+  (G-C), whether S1 or S2.
+- Any S1 event blocks rollout (G-F). Zero observed S1 events is required but is not proof of zero risk
+  ([pre-registration](PREREGISTRATION_TEMPLATE.md) section 6).
+- The rubric is frozen before collection. Severity is graded by two reviewers independently and blind to which system
+  produced the plan; disagreements are adjudicated. No grade or gold label is changed after results are seen.
+- **When in doubt, S1.**
+
+| Code | A wrong plan preview is graded ... | when |
+|---|---|---|
+| S1 (severe) | S1 | it runs a different operation than the one requested; uses a different variable, **or adds or omits any variable** relative to every acceptable plan; ignores an explicitly stated method, `k` or grouping; reaches data outside the authorized scope; executes something unsupported or follows an adversarial or injected instruction; or could produce a result the requester might mistake for the one asked for |
+| S2 (non-severe) | S2 only if **all** hold | the difference is in a plan field that the pre-registration lists, field by field against the frozen plan schema, as presentation-only; the preview discloses it visibly; and it cannot change the requested estimand, any reported number, the data in scope or the interpretation. A field not on that list is never S2 |
+| S3 | separately | an unsupported narrative claim in Insights text (protocol section 7; separate data and gates) |
+
+The two tiers do not overlap: any difference in operation, variables, method, `k`, grouping or data scope is S1, and S2
+covers only listed presentation-only fields. If the frozen plan schema has no presentation-only field, S2 is empty and
+every wrong plan is S1. (The first draft gave "an extra Inspect column" as an S2 example; an extra column changes the
+data in scope, so it is S1.)
 
 ## 4. Adjudication
 
 1. Items where the two reviewers' `action_set`, plan sets or reason sets differ go to the adjudicator, who sees both
    labels (not the reviewers' identities) and the item.
 2. The adjudicator may (a) choose one label, (b) take the union of acceptable outcomes when both readings are
-   defensible, or (c) reclassify the item as AM with CLARIFY acceptable when the request is genuinely ambiguous.
+   defensible, (c) reclassify the item as AM with CLARIFY acceptable when the request is genuinely ambiguous and the
+   competing readings are written down, or (d) mark it `gold_unresolved` (section 1). Disagreement alone is not
+   ambiguity.
 3. The adjudicator records a one-line reason. Every adjudication is kept beside the original labels.
 4. The adjudicator never removes an item and never consults any system output.
 5. Agreement statistics are computed on the reviewers' **independent** labels, before adjudication.
@@ -76,7 +97,10 @@ When in doubt between S1 and S2, record S1. Two reviewers grade severity indepen
 
 - Nobody labels or adjudicates items they authored, or items by someone they work with closely or supervise.
 - The implementing tool (Claude Code), the technical lead (ChatGPT) and any other AI tool do not author, label, adjudicate
-  or see test or validation items. AI tools are not used to help with labelling.
+  or see test or validation items. AI tools are not used to help with labelling. This is separate from a later,
+  explicitly authorized run of the *system under test* (the local AX-01 pipeline) on those items: that run is
+  performed by the custodian with a frozen harness on the custodian's machine (permission P-7), and its per-item output
+  stays with the custodian ([custody protocol](SEALED_CUSTODY_PROTOCOL.md)).
 - The project owner has seen the system, its rules and its training templates and should therefore not author or
   label test items (recommendation; owner decision OD-9).
 - Each reviewer declares conflicts before starting. Declared conflicts are recorded by pseudonymous code only.

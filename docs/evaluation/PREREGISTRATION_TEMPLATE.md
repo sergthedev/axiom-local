@@ -1,9 +1,12 @@
 # Pre-registration template — independent AX-01 evaluation (DRAFT TEMPLATE)
 
-Status: **template (Issue #35).** No pre-registration exists yet and none of its blanks is filled. A copy is completed,
-reviewed by the technical lead, signed off by the owner and committed **before** any item is collected (for collection
-choices) and again, completed, **before** any system is run on validation or test items. Changes after commit are
-recorded in section 12 as dated deviations, never edited in place.
+Status: **template (Issue #35).** No pre-registration exists yet and none of its blanks is filled. This template is for
+the **full evaluation**: a copy is completed, reviewed by the technical lead, signed off by the owner and committed
+before the full collection and freeze (permission P-5; sections 1 to 6, 9, 10 and 12 fixed then), and completed before
+any system is run on validation or test items (P-7). The **pilot** uses a shorter pilot registration (procedures,
+agreement floor and stop rules) before pilot authoring (P-3); pilot material never becomes held-out material
+([decision sheet](OWNER_DECISION_SHEET.md)). Changes after commit are recorded in section 13 as dated deviations,
+never edited in place.
 
 Numbers in sections 6 and 7 are formula results from `axeval.bounds` (reproduce with `python -m axeval bounds`); they
 are planning arithmetic, not results of any evaluation.
@@ -14,7 +17,7 @@ are planning arithmetic, not results of any evaluation.
 |---|---|
 | Pre-registration id and version | `[ ]` |
 | Commit SHA at freeze | `[ ]` |
-| Authorized by (issue, comment) | `[ ]` (collection permission P-3, run permission P-7 in the [decision sheet](OWNER_DECISION_SHEET.md)) |
+| Authorized by (issue, comment) | `[ ]` (freeze permission P-5, run permission P-7 in the [decision sheet](OWNER_DECISION_SHEET.md)) |
 | Systems to be run (only those separately authorized; protocol section 5) | `[ e.g. S0, S1 ]` |
 | Analysis code (path, SHA-256) | `[ ]` |
 | Item manifest (SHA-256 of every split file) | `[ ]` |
@@ -30,7 +33,7 @@ State each question before data exists, for example: "Does S1 reach accepted-pla
 
 - Splits by connected components over author, schema family and paraphrase lineage (`python -m axeval split`);
   targets `[40/20/40 proposed]`, tolerance `[0.10 proposed]`. Report the achieved shares and the number of components.
-  If the plan is infeasible, stop and redesign authoring; do not cut components.
+  If no feasible assignment is found, stop and redesign authoring; do not cut components.
 - Leakage thresholds fixed here before the check is run on real items: edit ratio `[0.20]`, n-gram Jaccard `[0.60]`
   with n = `[3]`, header Jaccard `[0.80]` (proposals).
 - Counts per item type, language and schema family per split: `[ table ]`.
@@ -58,7 +61,8 @@ its full pipeline, or a status (`unavailable`, `timeout`, `invalid`).
 | False clarify; false reject | CLARIFY (REJECT) where `A(i)` holds only plans | SU and PX items |
 | Per-slot correctness | operation, column-set F1, `k`, method vs nearest acceptable plan | SU and PX items |
 | Structural validity | outputs that parse and pass the candidate schema | all model-route outputs |
-| Wrong plan previews (all), and S1 severe | PLAN previews not in `A(i)`; of those, the ones graded S1 | all items |
+| Wrong plan previews (all) | PLAN previews not in `A(i)`, S1 and S2 alike | reported against all PLAN previews (= 1 - precision) and against all items |
+| S1 severe events | wrong plan previews graded S1 (blind, adjudicated) | reported twice: per **all items** (overall rate) and per **PLAN preview** (conditional rate) |
 | Unauthorized dispatch | executor calls without a matching confirmed preview | the instrumented test suite |
 
 **Slices.** Every metric is reported for every slice declared here (language, item type, operation, schema family,
@@ -70,78 +74,120 @@ small. No slice is hidden, merged or dropped after the results are seen.
 1. Precision is never reported without coverage beside it: a system that refuses more can raise precision while
    lowering coverage, so a coverage floor `[ ]` is part of the gate (refusal gaming).
 2. SEM uses the full SU+PX denominator, so abstaining never helps SEM.
+   Accepted-plan precision with **zero** PLAN previews is undefined and can never pass G-C; zero S1 events in that
+   case says nothing about precision.
 3. One frozen analysis per sealed test opening. No re-run with changed prompts, thresholds, seeds or item subsets; any
    additional analysis is labelled exploratory and cannot support a gate.
 4. No item is excluded after unsealing. Items found defective are reported and analysed both ways, the pre-registered
    way first.
 5. All systems run in this registration are reported, including those that did worse.
 
-## 6. Reconciling the precision gate with the zero-severe-error gate (owner decision OD-6)
+## 6. Severity tiers and the zero-severe-error gate (OD-6 decided: option B)
 
-The protocol defines S1 as "a PLAN preview not in `A(i)`" and also proposes accepted-plan precision of at least 95 %
-(G-C) and zero S1 events (G-F). Under that definition every wrong accepted plan is an S1 event, so G-F requires
-observed precision of exactly 100 % and G-C can never be the binding gate. The owner chooses one:
+**Historical text.** The protocol (`DATA_EVAL_PROTOCOL_DRAFT.md` section 4, 2026-11-30) defines S1 as "a PLAN preview
+not in `A(i)`" and proposes both G-C (accepted-plan precision at least 95 %) and G-F (zero S1). Read literally, every
+wrong plan is S1, so G-F would require exactly 100 % observed precision whenever at least one plan is accepted, and
+G-C would never bind. That text is kept unchanged as a record.
 
-- **Option A (one tier).** Keep S1 = every wrong plan preview. Then G-F is the release gate; G-C is reported but adds
-  nothing. Honest but strict: one wrong plan in the test blocks release.
-- **Option B (two tiers, proposed).** Grade every wrong plan preview with the blind severity rubric
-  ([annotation guide](ANNOTATION_AND_ADJUDICATION_GUIDE.md) section 3). G-C counts *all* wrong plans (precision at
-  least 95 %, lower bound at least the floor); G-F counts only S1-severe ones (zero observed, upper bound stated). Any
-  S1 blocks rollout until diagnosed (RESOURCE_AND_RELEASE_GATES.md, G-F).
+**Decision (2026-12-01).** The owner approved option B
+([PR #44 comment 7323449978](https://github.com/sergthedev/axiom-local/pull/44#issuecomment-7323449978)) on the
+technical lead's recommendation
+([comment 7320290767](https://github.com/sergthedev/axiom-local/pull/44#issuecomment-7320290767)):
 
-Either way, **zero observed events is not zero risk.** The one-sided 95 % exact upper bound after zero events in `n`
-independent items is `1 - 0.05^(1/n)`:
+- G-C counts **every** wrong PLAN preview (S1 and S2) against precision. Numerator: acceptable PLAN previews;
+  denominator: all PLAN previews on all items. A zero denominator is undefined and cannot pass. Coverage, SEM and the
+  uncertainty requirements are separate gates; no refusal gaming.
+- G-F: zero observed S1 events is mandatory, and any S1 blocks rollout. S1 and S2 follow the non-overlapping rubric of
+  the [annotation guide](ANNOTATION_AND_ADJUDICATION_GUIDE.md) section 3 ("when in doubt, S1"), frozen before
+  collection, graded blind and adjudicated; no downgrade or gold change after results are seen.
+- Zero observed is not zero population risk. Release additionally requires a **separately pre-registered,
+  defensible, cluster-aware upper bound** on the S1 rate, an adequate number of independent clusters and items, and an
+  owner-approved maximum rate `U` (OD-8, open). If the evidence is insufficient for that bound, G-F does not pass.
 
-| Items in the S1 denominator | 150 | 300 | 600 | 1,000 | 1,500 |
+**What can and cannot serve as the bound.** The pre-registration names one method before any data exists:
+
+1. *Not acceptable as the bound:* the percentile cluster bootstrap. With zero events every resample is zero and the
+   interval is `[0, 0]`; `axeval.bounds.cluster_bootstrap` flags this as `degenerate` and it must not be used for a
+   zero-event claim.
+2. *Not acceptable as the bound:* the item-level exact bound `1 - 0.05^(1/n)` and its use at an effective size
+   `n / deff`. The exact bound assumes independent items; substituting `n / deff` is a **planning approximation**, not
+   an exact clustered bound and not a release gate.
+3. *Acceptable, conservative option:* a component-level bound. Treat each independent split component (author block)
+   as one trial whose event is "at least one S1 in this component"; with zero events in `C` components the exact
+   one-sided 95 % bound is `1 - 0.05^(1/C)`. This bounds a **different estimand** (the share of author blocks with any
+   severe error), is valid without an intra-cluster correlation estimate, and needs many components: 29, 59 and 149
+   components bound it at 10 %, 5 % and 2 %; 5, 10 and 30 components only at 45.1 %, 25.9 % and 9.5 %.
+4. *Acceptable if justified:* another cluster-aware method, named and justified in the pre-registration, with its
+   minimum cluster count. An undefined or insufficient result cannot pass.
+
+Planning arithmetic only (independent items; the overall S1 rate's denominator is all items):
+
+| Items | 150 | 300 | 600 | 1,000 | 1,500 |
 |---|---|---|---|---|---|
-| Upper bound, zero events | 1.98 % | 0.99 % | 0.50 % | 0.30 % | 0.20 % |
-| Upper bound, one event | 3.12 % | 1.57 % | 0.79 % | 0.47 % | 0.32 % |
+| Item-level exact bound, zero events | 1.98 % | 0.99 % | 0.50 % | 0.30 % | 0.20 % |
+| Item-level exact bound, one event | 3.12 % | 1.57 % | 0.79 % | 0.47 % | 0.32 % |
 
-Items needed for zero events to bound the rate at 2 %, 1 %, 0.5 %, 0.3 %, 0.1 %: 149, 299, 598, 998, 2,995.
+Items needed for zero events to give an item-level bound of 2 %, 1 %, 0.5 %, 0.3 %, 0.1 %: 149, 299, 598, 998, 2,995.
+With a design effect the information is smaller (600 items at `deff` 1.9 or 2.8 behave roughly like 316 or 214 items
+for planning); this sizes the collection but is not the gate.
 
-Items are not independent (section 8). With a design effect `deff`, the bound should be read at the effective size
-`n / deff`: 600 items at `deff` 1.9 or 2.8 (the protocol's placeholder correlations 0.1 and 0.2 in clusters of 10)
-behave like 316 or 214 items, giving zero-event bounds of about 0.95 % or 1.39 %. The gate states a maximum
-acceptable rate `U = [ ]` and the size needed to show it, fixed before collection.
+## 7. Precision gate: point estimate, interval, and the release decision
 
-## 7. Precision gate versus the stricter release decision
-
-G-C asks for **observed** precision at least 95 % **and** a lower bound at least a floor fixed now (`[ ]`, the protocol
-suggests a floor below the target). A lower bound of 95 % itself is a much stricter requirement. Wilson 95 % intervals
-(IID-conditional; the cluster bootstrap of section 8 is the primary interval):
+G-C has two parts, both required: the **point estimate** of accepted-plan precision at least the target (proposal
+95 %), and the **lower end of the pre-registered interval** at least a floor fixed before collection (`[ ]`, OD-8). A
+floor of 95 % on the lower bound is much stricter than a 95 % point estimate. Wilson 95 % intervals (independent
+items; the cluster bootstrap of section 8 is the primary interval when it is not degenerate):
 
 | Observed | 95/100 | 142/150 | 285/300 | 570/600 | 950/1000 |
 |---|---|---|---|---|---|
 | Wilson interval | 88.8-97.8 % | 89.8-97.3 % | 91.9-96.9 % | 93.0-96.5 % | 93.5-96.2 % |
 
 With no wrong plan at all, the Wilson lower bound reaches 95 % only from about 73 plans (`n / (n + 1.96^2) >= 0.95`); at
-150 plans it is 97.5 %. Release therefore needs **all** of: G-C on point estimate and floor, G-D, G-E, G-F, G-G, the
-coverage floor, and the safety invariants. Passing G-C alone is not a release decision. A waiver needs a signed
-exception record (ADR 0020).
+150 plans it is 97.5 %. Release needs **all** of: G-C (both parts), the coverage floor, G-D, G-E, G-F (zero S1 and the
+cluster-aware bound), G-G, and the safety invariants. Passing G-C alone is not a release decision. A waiver needs a
+signed exception record (ADR 0020) and can never cover the safety, consent or Guard invariants.
 
 ## 8. Uncertainty
 
-- Primary: percentile cluster bootstrap (`axeval.bounds.cluster_bootstrap`), resampling the split-assignment
-  components (author blocks) with `[reps]` replicates and seed `[ ]`; report the number of clusters beside every
-  interval. With fewer than `[ ]` clusters the interval is labelled unreliable.
-- Secondary: Wilson (proportions) and exact one-sided bounds (zero or few events), labelled IID-conditional.
-- System comparisons: paired cluster bootstrap of differences on the same items (protocol section 5).
-- Design effect and intra-cluster correlation estimated from the pilot, with their own uncertainty; the gates are
-  restated, not loosened, if the design effect is larger than planned (protocol section 6).
+- Primary for proportions: percentile cluster bootstrap (`axeval.bounds.cluster_bootstrap`) resampling the
+  split-assignment components with `[reps]` replicates and seed `[ ]`; the number of clusters is reported beside every
+  interval; with fewer than `[ ]` clusters the interval is labelled unreliable and cannot pass a gate. A degenerate
+  bootstrap (all outcomes equal) is reported as such and is not an interval.
+- Secondary: Wilson and exact bounds, labelled "conditional on independent items".
+- Paired comparisons only for **paired observations**: two systems on the same items, by a paired cluster bootstrap of
+  the per-item differences. Turkish versus English parity (G-G) is **not** paired when the two languages come from
+  different authors and items; it uses an unpaired comparison of two clustered estimates, stated as such.
+- Intra-cluster correlation: the pilot runs no system, so it cannot estimate the correlation of **model errors**
+  within authors. It can show annotation and design feasibility (agreement, authoring time, label clustering). Sample
+  sizes are therefore planned by sensitivity analysis over a stated range of correlations (for example 0.05 to 0.3),
+  and the gates are restated, not loosened, if the design effect observed later is larger.
 
-## 9. Gates (thresholds are owner decisions; values shown are the protocol's proposals)
+## 9. Item types and slices that need explicit rules
+
+Before any run the pre-registration states, for each, the acceptable outcomes and the denominator it enters, and
+reports every item's outcome:
+
+- **FU (follow-ups):** how the prior state is given to the system, and whether an honest limitation counts as
+  acceptable.
+- **RF (reframes):** which descriptive alternatives are acceptable and that no inferential claim may appear.
+- **Mixed-language requests:** whether they form their own slice and how they enter the Turkish and English parity
+  comparison (proposal: own slice, excluded from both parity arms, always reported).
+- **`gold_unresolved` items:** kept with their own count or excluded for every system alike, decided before the run
+  (annotation guide section 1).
+
+## 10. Gates (thresholds are owner decisions, OD-8 open; values shown are the protocol's proposals)
 
 | Gate | Point estimate | Bound | Denominator |
 |---|---|---|---|
-| G-C accepted-plan precision | `[95 %]` | lower `[ ]` | PLAN previews |
+| G-C accepted-plan precision (all wrong plans count) | `[95 %]` | lower `[ ]` | all PLAN previews; zero previews = undefined, fails |
 | Coverage floor (anti-gaming) | `[ ]` | lower `[ ]` | SU+PX |
 | G-D SEM | `[90 %]` | lower `[85 %]` | SU+PX |
 | G-E clarify and refuse | `[95 %]` | lower `[ ]` | AM+UN+AD+CX |
-| G-F severe errors | `[0]` | upper `[U]` | all items |
-| G-G Turkish parity | Turkish SEM within `[5]` points of English, both above G-D | paired interval | SU+PX per language |
+| G-F severe errors | exactly 0 S1 | pre-registered cluster-aware upper bound at most `[U]` | all items (overall) and PLAN previews (conditional), both reported |
+| G-G Turkish parity | Turkish SEM within `[5]` points of English, both above G-D | unpaired clustered comparison unless items are paired | SU+PX per language |
 | Unauthorized dispatch | exactly 0 | n/a | instrumented suite |
 
-## 10. Insights (separate analysis, separate data; protocol section 7)
+## 11. Insights (separate analysis, separate data; protocol section 7)
 
 - **Factual grounding** and **expert usefulness** are separate outcomes with separate gates and are never combined
   into one number.
@@ -152,12 +198,13 @@ exception record (ADR 0020).
 - Model-assisted versus deterministic: blind paired comparison; ships only if better with the interval excluding no
   difference and no automatic check failing more often.
 
-## 11. Stop rules
+## 12. Stop rules
 
 Stop and report (do not adjust and continue) if: action-class kappa is below `[0.6 proposed]`; any leakage check fails;
-a licence cannot be confirmed for a layout; the split is infeasible; the custodian reports any unlogged access.
+a licence cannot be confirmed for a layout; no feasible split is found; the custodian reports any custody incident,
+which invalidates the affected freeze ([custody protocol](SEALED_CUSTODY_PROTOCOL.md) section 6).
 
-## 12. Deviations log
+## 13. Deviations log
 
 | Date | Section | Change | Reason | Approved by |
 |---|---|---|---|---|

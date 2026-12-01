@@ -57,3 +57,19 @@ self-authored benchmarks; its package import pulls in the router (`axiom_router`
 
 REF-085 (Krippendorff's alpha), REF-086 (Cohen's kappa as implemented in scikit-learn), REF-087 (Wilson and
 Clopper-Pearson intervals as implemented in SciPy); ADR 0011, ADR 0020; `docs/evaluation/`.
+
+## Revision (2026-12-01, Technical Lead review of PR #44, comment 7320290767)
+
+Still Proposed. Changes made in response to the review, all inside the package and its documents:
+
+- Public boundaries fail closed with closed error codes (`axeval.errors`): strict JSON (no duplicate keys, no
+  non-finite constants), identifiers by full match, no value, text or path in any message. `leakage_report` in freeze
+  mode rejects an empty corpus, an assignment that does not name exactly the items, unsupported split names and empty
+  splits; a diagnostic mode exists and is never freeze-eligible. `assign` validates split names, finite shares,
+  tolerance in [0, 1] and an empty corpus, and never assigns to a zero-target split.
+- Split results distinguish "no feasible assignment found by the heuristic" from "proven infeasible" (simple
+  certificates only).
+- Set-valued labels use a typed encoding, so a set and a scalar cannot collide.
+- A cluster bootstrap with all outcomes equal is flagged `degenerate` and documented as unusable for zero-event claims.
+- The severity rubric follows owner decision OD-6 (option B, PR #44 comment 7323449978).
+

@@ -2,12 +2,15 @@
 
 * :func:`wilson_interval`: two-sided Wilson score interval for a proportion (REF-087).
 * :func:`binomial_upper_bound`: one-sided exact (Clopper-Pearson) upper bound for an event rate
-  after ``k`` events in ``n`` independent trials (REF-087). For ``k = 0`` it is
+  after ``k`` events in ``n`` trials (REF-087), valid only if the trials are independent. Applied to
+  independent *clusters* (any severe event in a cluster counts once) it bounds a different
+  estimand: the share of clusters with at least one event. For ``k = 0`` it is
   ``1 - (1 - level) ** (1 / n)``, close to the rule of three ``3 / n`` at 95 %.
 * :func:`items_needed_for_zero_event_bound`: the smallest ``n`` whose zero-event upper bound is at
   most a target rate.
 * :func:`design_effect` and :func:`effective_n`: ``1 + (m - 1) * rho`` for clusters of ``m``
   items with intra-cluster correlation ``rho``; the effective independent sample is ``n / deff``.
+  This is a **planning approximation**, not an exact clustered bound and not a release gate.
 * :func:`cluster_bootstrap`: percentile interval of a proportion resampling whole clusters with
   a fixed seed (``random.Random``, whose integer seeding is platform independent).
 
@@ -121,7 +124,10 @@ def cluster_bootstrap(
 
     ``outcomes`` are 0/1 per item. Returns the estimate, the interval, and the resampling facts
     needed to reproduce it. With few clusters (a five-author pilot) the interval is unreliable;
-    the number of clusters is always reported beside it.
+    the number of clusters is always reported beside it. When every outcome is equal (for example
+    zero severe events) the interval is ``[0, 0]`` or ``[1, 1]``: the result is flagged
+    ``degenerate`` and is **not** a confidence bound. A zero-event safety statement needs the
+    pre-registered cluster-aware bound of ``PREREGISTRATION_TEMPLATE.md`` section 6 instead.
     """
     if len(outcomes) != len(clusters):
         raise ValueError("outcomes and clusters must have the same length")
@@ -149,9 +155,17 @@ def cluster_bootstrap(
     stats.sort()
     lo = stats[math.floor((1 - level) / 2 * reps)]
     hi = stats[min(reps - 1, math.ceil((1 + level) / 2 * reps) - 1)]
+    degenerate = len(set(outcomes)) == 1
     return {
         "estimate": sum(outcomes) / len(outcomes),
         "interval": [lo, hi],
+        "degenerate": degenerate,
+        "note": (
+            "all outcomes are equal, so every resample is equal and the interval collapses; this "
+            "is not an upper confidence bound and must not be used for a zero-event (G-F) claim"
+            if degenerate
+            else "percentile interval; unreliable with few clusters"
+        ),
         "level": level,
         "method": "percentile bootstrap over whole clusters",
         "n_items": len(outcomes),

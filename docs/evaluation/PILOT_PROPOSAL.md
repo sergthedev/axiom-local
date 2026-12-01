@@ -8,9 +8,11 @@ times the pilot measures.
 ## 1. What the pilot is for
 
 To learn, before the full collection is approved: whether the instructions and layout cards work; how long authoring,
-labelling and adjudication take; how often reviewers disagree, by item type and language; a first, very rough estimate of
-the within-author correlation (design effect); whether the consent and withdrawal process is practical; and whether
-author blocks give a feasible grouped split. The pilot does **not** measure any system and no system is run on it.
+labelling and adjudication take; how often reviewers disagree, by item type and language; how labels cluster within
+authors; whether the consent and withdrawal process is practical; and whether author blocks give assignable groups. The
+pilot does **not** measure any system and no system is run on it, so it **cannot** estimate how a model's errors
+cluster within authors (the design effect that matters for the gates). Full-collection sizes are therefore planned by
+sensitivity analysis over a range of correlations ([pre-registration](PREREGISTRATION_TEMPLATE.md) section 8).
 
 ## 2. Proposed design
 
@@ -22,15 +24,21 @@ author blocks give a feasible grouped split. The pilot does **not** measure any 
 | Reviewers | 2 independent annotators per item, blind to author and to each other |
 | Adjudicator | 1, not an author or annotator of the same items |
 | Expert review | 1 statistician or economist (acceptable plans and reason classes, on a sample); 1 native Turkish speaker (Turkish wording of cards and instructions) |
-| Use of pilot items | development only, never validation or test (recommendation; OD-10). Recommendation: pilot authors do not author test items later, because their style will be known from development |
+| Use of pilot items | development only or discarded; **never** validation, test or any held-out role (recommendation; OD-10). Recommendation: pilot authors do not author test items later, because their style will be known from development |
 
 Item mix for 150 items following the protocol shares (rounded): SU 60, PX 15, AM 23, UN 18, AD 9, FU 12, CX 6, RF 7.
 
-Why author blocks: with authors writing across shared layouts, every item joins one connected component and **no**
-grouped split is possible (the tool reports this; see `tests/fixtures/axeval/items_entangled.jsonl`). Assigning each
-author exclusive layouts keeps components small. Five components are enough for the tool to place 2/1/2 authors into a
-40/20/40 split, but five clusters are far too few for a reliable interval or design-effect estimate; the pilot reports
-these with that warning.
+Why author blocks: two items that share an author, a layout family or a lineage must land in the same split, so
+shared authors or layouts **merge** connected groups. Merging is not inevitably total: what matters is that the
+connected groups that result can be placed in splits. Exclusive layouts per author are the simplest way to keep
+groups small; several authors may also share layouts if their connected group as a whole is deliberately planned for
+one split. When too much is shared, everything can collapse into one component and no grouped split exists (the tool
+reports this as proven; see `tests/fixtures/axeval/items_entangled.jsonl`). When the greedy assignment simply does not
+find a split within tolerance, the tool says so without claiming that none exists.
+
+The 2/1/2 placement of five author blocks into a 40/20/40 split is a **feasibility exercise only**: it checks that the
+tooling and the authoring plan produce assignable groups. All pilot material stays development (or is discarded); no
+pilot item becomes validation or test material. Five clusters are also far too few for a reliable interval.
 
 ## 3. Workload (estimates, not measurements)
 
@@ -70,6 +78,7 @@ two annotators on fewer items (agreement is the main stop rule), then more autho
 ## 6. Outputs of the pilot (reported, whatever they show)
 
 Authoring and labelling times; agreement per field, item type and language; disagreement categories; adjudication
-outcomes; split feasibility; design-effect estimate with its uncertainty; consent and withdrawal issues; revisions
+outcomes, including `gold_unresolved` counts; split feasibility; clustering of labels within authors (not of model
+errors); consent and withdrawal issues; revisions
 proposed for the instructions, guide and quotas. A recommendation for the full collection size is then made from these
 measurements, with the arithmetic of the pre-registration template.
