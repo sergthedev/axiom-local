@@ -25,11 +25,13 @@ Statuses: Proposed, Accepted, Superseded, Rejected. Cite `REF-NNN` IDs from `REF
 | [0018](0018-constrained-generation-and-claim-verification.md) | Schema-conditioned constrained generation and claim verification (INT-001A) | Accepted as a bounded design decision (Issue #31); not a runtime authorization |
 | [0019](0019-core-plus-method-registry-and-dependency-policy.md) | Core+ method registry, dependency policy and engine identity (INT-001A) | Accepted with the approved dependency policy (Issue #31); not a build authorization |
 | [0020](0020-evaluation-governance-and-release-gates.md) | Independent evaluation governance and release gates (INT-001A) | Accepted for protocol preparation only (Issue #31); collection and thresholds gated |
+| [0024](0024-independent-evaluation-tooling.md) | Independent evaluation preparation tooling `axeval` (INT-001C-0 T6, Issue #35) | Proposed |
 
 Numbering: the experiment lineage (PR #15, #16) and the product lineage (PR #18 to #26) both used 0013 and 0014 for different
 records. The product lineage keeps 0013 and 0014 and 0015 to 0020; the original experiment ADRs are **reserved 0021 and
 0022** and nothing was renamed. The provenance map with original hashes and the verification is in
-[ID_RESERVATIONS.md](ID_RESERVATIONS.md). The next unused identifier is 0023.
+[ID_RESERVATIONS.md](ID_RESERVATIONS.md). The next unused identifier is 0023. (0023 is used on the parallel T4 draft branch, PR #41, for the correlation
+matrix; T6 therefore uses 0024. Both are draft branches; nothing is merged.)
 
 Status vocabulary: **Proposed** (written, not decided), **Accepted** (decided as a design; the row says exactly what is
 and is not authorized), **Superseded**, **Rejected**. An accepted ADR is not an implemented or released feature, and no
