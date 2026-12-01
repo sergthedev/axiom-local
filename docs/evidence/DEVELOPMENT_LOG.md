@@ -651,3 +651,11 @@ for a comprehensive final audit of AXIOM Verify.
 - Open: technical review of T1; the T2 and T3 start gates wait for the T0 and T1 reviews.
 - Review revision (Technical Lead, PR #37 comment 7289918997): wording for `model_unavailable` and `model_busy` made truthful per sub-code; provider states reconciled with `provider.STATES` (three were missing); `re.match` replaced by `fullmatch` after a test showed a trailing newline was accepted; ticket status text corrected (T2 #32, T3 #33, T4 #34, T6 #35 open and blocked; T5 and T7 not authorized). Tests written first (9 of 34 failed), then fixed; 1046 passed, 4 skipped; vitest 149. No runtime semantics changed.
 
+
+## 2026-12-01 - INT-001B T5 (Issue #42): read-only runtime compatibility audit
+
+- Scope: static inspection of the already installed `mlx` 0.32.4, `mlx-metal` 0.32.4 and `mlx-lm` 0.32.2 environment on the development Mac, plus public configuration metadata read as text. Evidence branch on the exact T1 head `3379e322`; T3 (`0ac6fe03`) consulted read-only. Report: `docs/evidence/int-001b/T5_RUNTIME_COMPATIBILITY.md`. Documentation only.
+- Done: environment matches the pinned configuration (45 of 45 distributions equal `envs/model/uv.lock`; `RECORD` hashes match); `qwen3`, `qwen3_5`, `gemma4` and `gemma4_text` modules present; `stream_generate` forwards `logits_processors` and the processor contract (tokens include the prompt, logits `(1, V)`, stop ids as a set) recorded; seven gaps to the T3 mock mask listed; LoRA key selection is by module path and silent on non-matching keys, so the incumbent `q_proj`/`v_proj` convention matches 2 of 8 blocks on Qwen3.5 and only `q_proj` on Gemma 4 E2B (static reading only).
+- Not done, by design: no import, load, generation, installation, download of a model asset, tokenizer read, training, timing or benchmark. Runtime compatibility of the candidates, tokenizer coverage, chat-template flags for Qwen3.5 and Gemma 4, the effective stop sets and 4-bit artifacts remain UNVERIFIED.
+- Disclosure: the public `config.json` and `generation_config.json` files were fetched as small text files to session scratch (not committed); `REFERENCES.md` was not edited because the ticket limits changes to `docs/evidence/`.
+- Open: technical review of T5. T6 and T7 not started.
