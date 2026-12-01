@@ -18,6 +18,7 @@ import re
 from collections.abc import Callable
 from typing import Any
 
+from . import ops_corr_matrix as corr
 from .canonical import SERIALIZER_VERSION
 from .engine import RESULT_SCHEMA_VERSION
 from .environment import ENVIRONMENT_SCHEMA_VERSION
@@ -287,11 +288,37 @@ CLUSTER_RESULT = {
     },
     "diagnostics": {"lloyd_label_fixed_point": BOOL},
 }
+# Correlation matrix (Issue #34, ``axiom.result.corr_matrix/1``). The square shape, the symmetry and
+# the agreement of the matrices with each other and with the plan are checked in
+# ``passport.result_problems``.
+CORR_UNDEFINED = {"code": enum(*corr.UNDEFINED_CODES), "columns": list_of(STR)}
+CORR_MATRIX_RESULT = {
+    "result_version": const(corr.RESULT_VERSION),
+    "method_id": const(corr.METHOD_ID),
+    "method": enum("pearson", "spearman"),
+    "missing": enum("pairwise", "listwise"),
+    "columns": list_of(STR),
+    "n_rows_total": NAT,
+    "minimum_n": NAT,
+    "coefficients": list_of(list_of(optional(FLOAT))),
+    "n": list_of(list_of(NAT)),
+    "undefined": list_of(list_of(optional(CORR_UNDEFINED))),
+    "per_column": list_of({"name": STR, "n_valid": NAT, "n_missing": NAT}),
+    "listwise": optional({"n_used": NAT, "n_excluded": NAT, "excluded": ORDINALS}),
+    "psd_diagnostic": {
+        "status": enum("computed", "not_computed"),
+        "reason": optional(enum(*corr.PSD_NOT_COMPUTED_REASONS)),
+        "min_eigenvalue": optional(FLOAT),
+        "tolerance": optional(FLOAT),
+        "classification": optional(enum(*corr.PSD_CLASSIFICATIONS)),
+    },
+}
 OPERATION_RESULTS = {
     "inspect": INSPECT_RESULT,
     "relate": RELATE_RESULT,
     "compare": COMPARE_RESULT,
     "cluster": CLUSTER_RESULT,
+    "corr_matrix": CORR_MATRIX_RESULT,
 }
 
 

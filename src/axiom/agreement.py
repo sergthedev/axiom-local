@@ -79,7 +79,10 @@ def abs_difference(a: float, b: float) -> float | None:
 
 
 def _is_diagnostic(operation: str, path: tuple[str, ...]) -> bool:
-    """Reported but not gating: the iteration count and the Lloyd label fixed-point flag."""
+    """Reported but not gating: the K-means iteration count and Lloyd fixed-point flag, and the
+    correlation matrix's eigenvalue diagnostic (a LAPACK-dependent disclosure, not a result)."""
+    if operation == "corr_matrix":
+        return path[:2] == ("result", "psd_diagnostic")
     return operation == "cluster" and (
         path == ("result", "solver", "n_iter_diagnostic") or path[:2] == ("result", "diagnostics")
     )
@@ -94,6 +97,8 @@ def _rule_for(operation: str, path: tuple[str, ...]) -> Rule:
         return ULP2 if leaf in _DESCRIPTIVE else EXACT  # min/max are input values: exact
     if operation == "relate" and path == ("result", "coefficient"):
         return CORR
+    if operation == "corr_matrix" and path == ("result", "coefficients", "*", "*"):
+        return CORR  # each cell is the relate kernel under the same ADR 0004 criterion (Issue #34)
     if _is_diagnostic(operation, path):
         return DIAGNOSTIC
     if operation == "cluster":

@@ -119,6 +119,8 @@ PLANNER_CODES: dict[str, frozenset[str]] = {
             "k_too_large",
             "too_many_features",
             "cluster_workload_too_large",
+            "corr_matrix_workload_too_large",
+            "corr_matrix_column_count",
         }
     ),
     "clarify": frozenset(CLARIFY_REASONS),
@@ -139,6 +141,8 @@ INSIGHT_CODES: dict[str, frozenset[str]] = {
     "timeout": _TIMEOUT_CODES,
     "model_error": _WORKER_CODES | {"output_too_large", "invalid_reply"},
     "cancelled": frozenset(),
+    # The method is answered by the deterministic templates only; the model is never asked (Issue #34).
+    "deterministic_only": frozenset(),
     "validation_failed": frozenset(
         {"invalid_json", "invalid_shape", "unknown_id", "duplicate_id", "invalid_list"}
     ),
@@ -223,6 +227,10 @@ _OUTCOME_MESSAGES: dict[tuple[str, str], _Msg] = {
     ("insight", "cancelled"): (
         "The request was cancelled. The deterministic interpretation is shown.",
         "İstek iptal edildi. Deterministik yorum gösteriliyor.",
+    ),
+    ("insight", "deterministic_only"): (
+        "This analysis has a deterministic interpretation only; AX-01 is not asked about it. The deterministic interpretation is shown.",
+        "Bu analizin yalnızca deterministik yorumu vardır; AX-01'e sorulmaz. Deterministik yorum gösteriliyor.",
     ),
     ("insight", "validation_failed"): (
         "The AX-01 selection did not pass validation and was discarded. The deterministic interpretation is shown.",

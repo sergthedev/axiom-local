@@ -303,3 +303,26 @@ details[open] > summary::before { transform: translateY(-2px) rotate(45deg); }
 .saved-notice p { margin: 0 0 2px; }
 .warnings li { display: block; }
 .warnings .warning-original { display: block; }
+
+/* ---- correlation matrix (Issue #34): fixed diverging scale [-1, 1]; undefined cells hatched, never coloured as 0 */
+.cm-card { margin-top: 14px; }
+.cm-scroll { overflow: auto; max-width: 100%; }
+.cm-heat { border-collapse: separate; border-spacing: 2px; font-size: 11.5px; }
+.cm-heat caption { text-align: left; padding: 0 0 6px; caption-side: top; }
+.cm-heat th { font-weight: 600; color: var(--text-2); padding: 2px 6px; white-space: nowrap; max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
+.cm-heat thead th { vertical-align: bottom; }
+.cm-heat tbody th { text-align: right; }
+.cm-colhead { display: inline-block; max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
+.cm-cell { min-width: 54px; height: 40px; text-align: center; border-radius: 6px; padding: 2px 4px; border: 1px solid var(--hairline); position: relative; }
+.cm-cell .cm-n { display: block; font-size: 9.5px; color: var(--text-3); }
+.cm-pos { background: color-mix(in srgb, var(--cm-positive, #c8643c) var(--cm-a, 0%), transparent); }
+.cm-neg { background: color-mix(in srgb, var(--cm-negative, #3c78c8) var(--cm-a, 0%), transparent); }
+.cm-strong { color: #fff; }
+.cm-strong .cm-n { color: rgba(255, 255, 255, 0.85); }
+.cm-diag { outline: 1px dashed var(--edge); }
+.cm-null { background: repeating-linear-gradient(45deg, transparent 0 4px, var(--hairline) 4px 6px); color: var(--text-3); }
+.cm-legend { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.cm-ramp { display: inline-block; width: 160px; height: 10px; border-radius: 5px; background: linear-gradient(90deg, var(--cm-negative, #3c78c8), transparent, var(--cm-positive, #c8643c)); border: 1px solid var(--hairline); }
+.cm-swatch { display: inline-block; width: 16px; height: 10px; border-radius: 3px; border: 1px solid var(--hairline); }
+.cm-sort { width: auto; display: inline-block; }
+.cm-percol { margin: 8px 0 0; padding-left: 18px; }

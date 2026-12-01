@@ -651,3 +651,19 @@ for a comprehensive final audit of AXIOM Verify.
 - Open: technical review of T1; the T2 and T3 start gates wait for the T0 and T1 reviews.
 - Review revision (Technical Lead, PR #37 comment 7289918997): wording for `model_unavailable` and `model_busy` made truthful per sub-code; provider states reconciled with `provider.STATES` (three were missing); `re.match` replaced by `fullmatch` after a test showed a trailing newline was accepted; ticket status text corrected (T2 #32, T3 #33, T4 #34, T6 #35 open and blocked; T5 and T7 not authorized). Tests written first (9 of 34 failed), then fixed; 1046 passed, 4 skipped; vitest 149. No runtime semantics changed.
 
+
+## 2026-12-01 - INT-001B T4 (Issue #34): correlation matrix (`relate.corr_matrix`)
+
+- Input: Issue #34 and the Technical Lead start authorization (comment 7292660135). Branch reset to the exact T1 head `3379e322fbe9935b6481c5d0b7b53c4eb3f3238b`; draft PR targeting the T1 branch. T2/T3 not used; T6 not started. No model, training, download, benchmark, timing, held-out, sealed or human data.
+- Order: EXP-014 criteria and fixture families frozen and committed first (`3910335`); implementation and development tests committed (`941b244`); confirmation test written afterwards; first recorded run 8 of 8 passed, worst absolute error 8.9e-15 against 1e-12 (the test is collected by ordinary `pytest` and CI, so later runs repeat it as a regression).
+- Baseline before the change: 1046 passed, 4 skipped (pytest), 149 passed (vitest). Final counts are on the pull request.
+- Done: plan tag, result block, kernel reuse, caps, cancellation, Passport schema and checks, agreement rules, manual-only Guard rule, eligibility preview, interface (heat-map table, pair table, Stop), deterministic-only Insights, method registry, EN/TR method cards (expert review pending), ADR 0023 with the engine-identity release note, direct `scipy` pin, REF-015 read in full, REF-079 added.
+- Found and fixed during development (test code only): two garbled lines in the new test file; a tampering case that changed nothing; a wrong import path; a test that expected an ASCII minus where the interface prints U+2212. The one product change after reading a source: the eigenvalue diagnostic now reports `eigenvalue_not_converged` instead of raising (NumPy documents `LinAlgError`).
+- Limits: one local Linux x86_64 environment; macOS and Windows only through CI; cargo tests not run locally; no timing.
+- Open: technical review; expert review of the method card; the Guard-refusal deviation from roadmap 3.1 (ADR 0023 decision 4).
+
+### 2026-12-01 - INT-001B T4 review revision (PR #41, Technical Lead comment 7317603349)
+
+- Four narrow corrections, regressions first (the new tests were run against the unrevised source and failed, then passed): the builder starts with no method and no policy; undefined cells take precedence in the eigenvalue diagnostic; cancellation has final checkpoints and request-versus-completion semantics (service answer `{requested, active, supported}`, UI "Stop requested"); the Passport consistency check rejects impossible counts, contradictory reasons, a near-constant reason for Spearman and a tolerance below `p * 1e-12`.
+- Evidence: the first confirmation output is preserved; "run once" is restated as "first recorded run" (the test also runs in ordinary pytest and CI as a regression); memory is stated analytically as `O(p*n + p^2)` plus `O(n)` temporaries; the cancellation boundary is stated; the engine digest on the new head is reported on the pull request.
+- Not done, by scope: no new method, dependency, timing or model; T1, T2, T3 and the frozen branches untouched; integration with the T0 repair (PR #36) is left as a test to write when the branches meet.

@@ -64,6 +64,21 @@ export function EligibilityPreview({ view, datasetId }: { view: ConfirmationView
             {e.n_groups === 1 ? t("results.oneGroup") : t("results.nGroups", { n: n(e.n_groups) })} · {t("elig.measure", { valid: n(e.n_measure_valid ?? 0), missing: n(e.n_measure_missing ?? 0) })}
           </p>
         )}
+        {e.operation === "corr_matrix" && e.missing === "pairwise" && e.n_pair_min !== undefined && (
+          <p className="elig-head num" data-testid="eligibility-counts">
+            {t("elig.pairRange", { min: n(e.n_pair_min), max: n(e.n_pair_max ?? 0), total: n(e.n_total), pairs: n(e.n_pairs ?? 0) })}
+          </p>
+        )}
+        {e.operation === "corr_matrix" && (e.n_pairs_below_minimum ?? 0) > 0 && (
+          <p className="inline-alert" role="note">{t("elig.pairsBelow", { n: n(e.n_pairs_below_minimum ?? 0), min: e.minimum_n ?? 3 })}</p>
+        )}
+        {e.operation === "corr_matrix" && e.per_column && (
+          <ul className="elig-reasons">
+            {e.per_column.map((c) => (
+              <li key={c.column}><span className="mono">{c.column}</span> <span className="num">{t("elig.perColumn", { valid: n(c.n_valid ?? 0), missing: n(c.n_missing) })}</span>{c.below_minimum ? <span className="faint small"> · {t("elig.belowMinimum", { min: e.minimum_n ?? 3 })}</span> : null}</li>
+            ))}
+          </ul>
+        )}
         {e.operation === "inspect" && e.columns && (
           <ul className="elig-reasons">
             {e.columns.map((c) => (
@@ -71,7 +86,7 @@ export function EligibilityPreview({ view, datasetId }: { view: ConfirmationView
             ))}
           </ul>
         )}
-        <p className="faint small">{t(`elig.rule.${e.operation}` as "elig.rule.relate")} {e.exact ? t("elig.exact") : ""}</p>
+        <p className="faint small">{t((e.operation === "corr_matrix" ? `elig.rule.corr_matrix.${e.missing}` : `elig.rule.${e.operation}`) as "elig.rule.relate")} {e.exact ? t("elig.exact") : ""}</p>
       </>
     );
   }

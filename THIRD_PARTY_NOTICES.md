@@ -12,7 +12,7 @@ Pinned in `pyproject.toml`, resolved in `uv.lock`. Versions are those locked at 
 | pydantic | 2.14.4 | MIT | Strict typed plans |
 | pydantic-core | 2.50.5 | MIT | Pydantic runtime (transitive) |
 | scikit-learn | 1.9.1 | BSD-3-Clause | K-means, standardization |
-| scipy | 1.18.1 | BSD-style (license text in package metadata; no SPDX expression published) | Transitive dependency of scikit-learn; not imported by AXIOM code |
+| scipy | 1.18.1 | BSD-style (license text in package metadata; no SPDX expression published; trove classifier "OSI Approved :: BSD License"; re-checked 2026-12-01) | Direct pinned dependency since Issue #34 (ADR 0019, ADR 0023); same locked version as before, no new package in the lock. Imported by AXIOM only for the environment manifest; the correlation matrix uses NumPy and the existing kernel. Also a scikit-learn dependency |
 | threadpoolctl | 3.8.0 | BSD-3-Clause | Limits native thread pools during the K-means fit |
 | joblib | 1.6.0 | BSD-3-Clause | scikit-learn dependency (transitive) |
 | cloudpickle | 3.1.3 | BSD-3-Clause | Transitive |

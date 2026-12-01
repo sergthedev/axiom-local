@@ -63,10 +63,88 @@ def _s(v: Any, lang: str) -> str:
     return fmt.stat(v, lang) if isinstance(v, (int, float)) else "—"
 
 
+MISSING_POLICY = {
+    "pairwise": {"en": "pairwise", "tr": "ikili (pairwise)"},
+    "listwise": {"en": "listwise", "tr": "tam satır (listwise)"},
+}
+
+
+def _pairs(pairs: list[dict[str, Any]], lang: str) -> str:
+    word = "and" if lang == "en" else "ile"
+    return "; ".join(f"{q['x']} {word} {q['y']}" for q in pairs)
+
+
+def _corr_matrix_fact(k: str, v: dict[str, Any], lang: str) -> str:
+    en = lang == "en"
+    if k == "corr_matrix.scope":
+        m, pol = _l(METHOD[v["method"]], lang), _l(MISSING_POLICY[v["missing"]], lang)
+        cols, pairs = fmt.integer(v["n_columns"], lang), fmt.integer(v["n_pairs"], lang)
+        ok, bad, t = (
+            fmt.integer(v["n_defined"], lang),
+            fmt.integer(v["n_undefined"], lang),
+            fmt.integer(v["n_total"], lang),
+        )
+        if v["missing"] == "listwise":
+            used, ex = fmt.integer(v["n_used"], lang), fmt.integer(v["n_excluded"], lang)
+            rows = (f"{used} of {t} rows are used for every pair ({ex} rows with a missing value excluded)."
+                    if en else f"Her çift için {t} satırın {used} tanesi kullanıldı (eksik değerli {ex} satır dışarıda).")  # fmt: skip
+        else:
+            lo, hi = fmt.integer(v["n_min"], lang), fmt.integer(v["n_max"], lang)
+            rows = (f"Rows per pair range from {lo} to {hi} of {t}; pairs can describe different rows."
+                    if en else f"Çift başına satır sayısı {t} satırın {lo} ile {hi} arasında; çiftler farklı satırları anlatabilir.")  # fmt: skip
+        return (f"{m} correlation matrix of {cols} columns ({pairs} pairs, {pol} missing-data handling): {ok} pairs defined, {bad} undefined. {rows}"
+                if en else f"{cols} sütunun {m} korelasyon matrisi ({pairs} çift, {pol} eksik veri işlemi): {ok} çift tanımlı, {bad} tanımsız. {rows}")  # fmt: skip
+    if k in ("corr_matrix.strongest_positive", "corr_matrix.strongest_negative"):
+        c = fmt.fixed(v["coefficient"], 3, lang)
+        s = _l(STRENGTH[v["strength"]], lang)
+        positive = k.endswith("positive")
+        direction = (
+            ("positive" if positive else "negative")
+            if en
+            else ("pozitif" if positive else "negatif")
+        )
+        pairs = _pairs(v["pairs"], lang)
+        ns = ", ".join(fmt.integer(q["n"], lang) for q in v["pairs"])
+        if v["n_tied"] > 1:
+            more = (
+                ""
+                if v["n_tied"] <= len(v["pairs"])
+                else (
+                    f" (and {v['n_tied'] - len(v['pairs'])} more)"
+                    if en
+                    else f" (ve {v['n_tied'] - len(v['pairs'])} çift daha)"
+                )
+            )
+            return (f"{v['n_tied']} pairs share the strongest {direction} coefficient {c} ({s}): {pairs}{more}; rows used: {ns}."
+                    if en else f"{v['n_tied']} çift en güçlü {direction} katsayıyı ({c}, {s}) paylaşıyor: {pairs}{more}; kullanılan satır: {ns}.")  # fmt: skip
+        return (f"Strongest {direction} pair: {pairs}, coefficient {c} ({s}), {ns} rows. Largest stored value, not a significance ranking."
+                if en else f"En güçlü {direction} çift: {pairs}, katsayı {c} ({s}), {ns} satır. Saklanan en büyük değerdir, bir anlamlılık sıralaması değildir.")  # fmt: skip
+    if k == "corr_matrix.undefined":
+        items = "; ".join(
+            f"{q['x']} {'and' if en else 'ile'} {q['y']} ({_l(UNDEFINED.get(q['code'], {'en': q['code'], 'tr': q['code']}), lang)})"
+            for q in v["pairs"]
+        )
+        count = fmt.integer(v["n_undefined"], lang)
+        more = (
+            ""
+            if v["n_undefined"] <= len(v["pairs"])
+            else ("; and more in the table" if en else "; diğerleri tabloda")
+        )
+        return (f"{count} pairs are undefined and have no coefficient: {items}{more}."
+                if en else f"{count} çift tanımsız ve katsayısı yok: {items}{more}.")  # fmt: skip
+    if k == "corr_matrix.not_psd":
+        e, tol = fmt.stat(v["min_eigenvalue"], lang), fmt.stat(v["tolerance"], lang)
+        return (f"The pairwise matrix has a smallest eigenvalue of {e}, below minus the tolerance {tol}: it is not the correlation matrix of one data set, because its cells use different rows. It is shown unchanged, not repaired."
+                if en else f"İkili matrisin en küçük özdeğeri {e}; eksi tolerans {tol} değerinin altında: hücreler farklı satırları kullandığı için tek bir veri kümesinin korelasyon matrisi değildir. Değiştirilmeden, onarılmadan gösterilir.")  # fmt: skip
+    raise KeyError(k)
+
+
 def render_fact(fact: dict[str, Any], lang: str) -> str:
     """The sentence for one fact. Every number comes from ``fact['values']`` through ``fmt``."""
     k, v = fact["kind"], fact["values"]
     en = lang == "en"
+    if k.startswith("corr_matrix."):
+        return _corr_matrix_fact(k, v, lang)
     if k == "relate.association":
         m = _l(METHOD[v["method"]], lang)
         if v["coefficient"] is None:
@@ -283,6 +361,24 @@ def headline(op: str, facts: list[dict[str, Any]], lang: str) -> str:
             }[strength["values"]["sign"]][0 if en else 1]
             label = f", {s} {sign}" if en else f", {s} {sign}"
         return (f"{first['x']} and {first['y']}: {_l(METHOD[first['method']], lang)} correlation {c}{label}" if en else f"{first['x']} ve {first['y']}: {_l(METHOD[first['method']], lang)} korelasyonu {c}{label}")  # fmt: skip
+    if op == "corr_matrix":
+        m = _l(METHOD[first["method"]], lang)
+        cols = fmt.integer(first["n_columns"], lang)
+        sides = [
+            f
+            for f in facts
+            if f["kind"] in ("corr_matrix.strongest_positive", "corr_matrix.strongest_negative")
+        ]
+        if not sides:
+            return (f"{m} correlation matrix of {cols} columns: no pair has a coefficient"
+                    if en else f"{cols} sütunun {m} korelasyon matrisi: hiçbir çiftin katsayısı yok")  # fmt: skip
+        peak = max(abs(f["values"]["coefficient"]) for f in sides)
+        top = [f for f in sides if abs(f["values"]["coefficient"]) == peak]
+        tv = top[0]["values"]
+        q, c = tv["pairs"][0], fmt.fixed(tv["coefficient"], 3, lang)
+        tie = "" if len(top) == 1 and tv["n_tied"] == 1 else (" (tied)" if en else " (eşit)")
+        return (f"{m} correlation matrix of {cols} columns; largest absolute coefficient {q['x']} and {q['y']} ({c}){tie}"
+                if en else f"{cols} sütunun {m} korelasyon matrisi; mutlak değerce en büyük katsayı {q['x']} ile {q['y']} ({c}){tie}")  # fmt: skip
     if op == "inspect":
         return (f"Descriptive summary of {fmt.integer(first['n_columns'], lang)} columns across {fmt.integer(first['n_rows'], lang)} rows" if en else f"{fmt.integer(first['n_rows'], lang)} satırda {fmt.integer(first['n_columns'], lang)} sütunun betimleyici özeti")  # fmt: skip
     if op == "compare":
@@ -329,6 +425,29 @@ LIMITATIONS: dict[str, list[tuple[str, dict[str, str]]]] = {
             {
                 "en": "Pearson measures linear association only; Spearman measures monotonic association on ranks. A coefficient near zero does not mean the variables are independent, and a high one can be driven by a few extreme rows.",
                 "tr": "Pearson yalnızca doğrusal ilişkiyi, Spearman sıralar üzerinde tekdüze (monoton) ilişkiyi ölçer. Sıfıra yakın bir katsayı bağımsızlık demek değildir; yüksek bir katsayı birkaç uç satırdan kaynaklanabilir.",
+            },
+        ),
+    ],
+    "corr_matrix": [
+        (
+            "l.corr_matrix_pairwise_only",
+            {
+                "en": "Each cell is a pairwise association between two columns. It does not establish causation, does not say which variable influences the other, and is not adjusted for the other columns.",
+                "tr": "Her hücre iki sütun arasındaki ikili bir ilişkidir. Nedensellik kanıtlamaz, hangi değişkenin diğerini etkilediğini söylemez ve diğer sütunlara göre düzeltilmemiştir.",
+            },
+        ),
+        (
+            "l.corr_matrix_shape",
+            {
+                "en": "Pearson measures linear association only; Spearman measures monotonic association on ranks. A coefficient near zero does not mean the variables are independent, and a high one can be driven by a few extreme rows.",
+                "tr": "Pearson yalnızca doğrusal ilişkiyi, Spearman sıralar üzerinde tekdüze (monoton) ilişkiyi ölçer. Sıfıra yakın bir katsayı bağımsızlık demek değildir; yüksek bir katsayı birkaç uç satırdan kaynaklanabilir.",
+            },
+        ),
+        (
+            "l.corr_matrix_missing",
+            {
+                "en": "With pairwise handling, cells can describe different rows and the matrix need not be a valid correlation matrix (positive semi-definite); with listwise handling, rows with any missing value are left out. No p-value or interval was computed, and the strongest pair is not a significance ranking.",
+                "tr": "İkili (pairwise) işlemde hücreler farklı satırları anlatabilir ve matris geçerli bir korelasyon matrisi (pozitif yarı tanımlı) olmayabilir; tam satır (listwise) işlemde eksik değeri olan satırlar dışarıda kalır. p-değeri veya aralık hesaplanmadı; en güçlü çift bir anlamlılık sıralaması değildir.",
             },
         ),
     ],
@@ -417,4 +536,8 @@ FALLBACK_REASONS = {
         "tr": "Deterministik özet: AX-01 başarısız oldu.",
     },
     "cancelled": {"en": "Cancelled.", "tr": "İptal edildi."},
+    "deterministic_only": {
+        "en": "Deterministic summary: this analysis is described by fixed templates only; AX-01 is not asked.",
+        "tr": "Deterministik özet: bu analiz yalnızca sabit şablonlarla anlatılır; AX-01'e sorulmaz.",
+    },
 }

@@ -1,0 +1,11 @@
+warning: The `UV_NATIVE_TLS` environment variable is deprecated and will be removed in a future release. Use `UV_SYSTEM_CERTS` instead.
+EXP014_CONFIRMATION {"defined_cells": 591, "family": "D1", "method": "pearson", "missing": "pairwise", "off_diagonal_cells": 594, "seeds": [9000, 9059], "worst_abs_error": 6.737466997042136e-15}
+.EXP014_CONFIRMATION {"defined_cells": 591, "family": "D1", "method": "spearman", "missing": "pairwise", "off_diagonal_cells": 594, "seeds": [9000, 9059], "worst_abs_error": 5.336661786745197e-17}
+.EXP014_CONFIRMATION {"defined_cells": 545, "family": "D1", "method": "pearson", "missing": "listwise", "off_diagonal_cells": 594, "seeds": [9000, 9059], "worst_abs_error": 8.877316605199276e-15}
+.EXP014_CONFIRMATION {"defined_cells": 545, "family": "D1", "method": "spearman", "missing": "listwise", "off_diagonal_cells": 594, "seeds": [9000, 9059], "worst_abs_error": 5.531637526202534e-17}
+.EXP014_CONFIRMATION {"defined_cells": 588, "family": "D2", "method": "pearson", "missing": "pairwise", "off_diagonal_cells": 594, "seeds": [9000, 9059], "worst_abs_error": 8.749575457477278e-17}
+.EXP014_CONFIRMATION {"defined_cells": 588, "family": "D2", "method": "spearman", "missing": "pairwise", "off_diagonal_cells": 594, "seeds": [9000, 9059], "worst_abs_error": 6.609259235244186e-17}
+.EXP014_CONFIRMATION {"defined_cells": 526, "family": "D2", "method": "pearson", "missing": "listwise", "off_diagonal_cells": 594, "seeds": [9000, 9059], "worst_abs_error": 1.6119772357155017e-16}
+.EXP014_CONFIRMATION {"defined_cells": 526, "family": "D2", "method": "spearman", "missing": "listwise", "off_diagonal_cells": 594, "seeds": [9000, 9059], "worst_abs_error": 9.526399132030596e-17}
+.
+8 passed in 5.80s

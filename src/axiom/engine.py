@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import platform
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -18,6 +19,7 @@ from .ingest import Dataset
 from .limits import DEFAULT_LIMITS, Limits
 from .ops_cluster import run_cluster
 from .ops_compare import run_compare
+from .ops_corr_matrix import run_corr_matrix
 from .ops_inspect import run_inspect
 from .ops_relate import run_relate
 from .plan import (
@@ -26,6 +28,7 @@ from .plan import (
     CandidatePlan,
     ClusterPlan,
     ComparePlan,
+    CorrMatrixPlan,
     InspectPlan,
     RelatePlan,
     bind_plan,
@@ -42,7 +45,12 @@ _EXECUTORS = {
     RelatePlan: run_relate,
     ComparePlan: run_compare,
     ClusterPlan: run_cluster,
+    CorrMatrixPlan: run_corr_matrix,
 }
+# Operations whose executor checks an optional cancellation callable between units of work.
+_CANCELLABLE = frozenset({CorrMatrixPlan})
+# Operation names whose run checks the cancel callable (the service reports support from this).
+CANCELLABLE_OPERATIONS = frozenset({"corr_matrix"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,8 +76,19 @@ class AnalysisResult:
         return sha256_hex(self.canonical_json.encode("utf-8"))
 
 
-def execute(dataset: Dataset, bound: BoundPlan, limits: Limits = DEFAULT_LIMITS) -> AnalysisResult:
+def execute(
+    dataset: Dataset,
+    bound: BoundPlan,
+    limits: Limits = DEFAULT_LIMITS,
+    *,
+    cancel: Callable[[], bool] | None = None,
+) -> AnalysisResult:
     """Run a bound plan after re-checking everything that can be re-checked.
+
+    ``cancel`` (optional) is a callable returning ``True`` when the caller wants the run abandoned.
+    Only operations that check it between units of work honor it (today the correlation matrix); a
+    cancelled run raises :class:`~axiom.errors.ComputationError` with code ``cancelled`` and
+    produces no result. It never changes a result.
 
     The plan is revalidated from its field values, validated again against the dataset schema and
     the ``limits`` given *here* (so stricter limits cannot be bypassed by an earlier binding), and
@@ -89,7 +108,11 @@ def execute(dataset: Dataset, bound: BoundPlan, limits: Limits = DEFAULT_LIMITS)
     validate_plan_for_dataset(dataset, plan, limits)
     if bound.plan_sha256 != plan_sha256(plan) or bound.policy_version != POLICY_VERSION:
         raise PlanError("plan_hash_mismatch", "bound plan was modified after binding")
-    result, warns = _EXECUTORS[type(plan)](dataset, plan, limits)
+    executor = _EXECUTORS[type(plan)]
+    if type(plan) in _CANCELLABLE:
+        result, warns = executor(dataset, plan, limits, cancel)
+    else:
+        result, warns = executor(dataset, plan, limits)
     core = {
         "schema_version": RESULT_SCHEMA_VERSION,
         "serializer": SERIALIZER_VERSION,
@@ -112,9 +135,15 @@ def execute(dataset: Dataset, bound: BoundPlan, limits: Limits = DEFAULT_LIMITS)
     return AnalysisResult.from_core(core)
 
 
-def run(dataset: Dataset, plan: CandidatePlan, limits: Limits = DEFAULT_LIMITS) -> AnalysisResult:
+def run(
+    dataset: Dataset,
+    plan: CandidatePlan,
+    limits: Limits = DEFAULT_LIMITS,
+    *,
+    cancel: Callable[[], bool] | None = None,
+) -> AnalysisResult:
     """Bind ``plan`` to ``dataset`` and execute it."""
-    return execute(dataset, bind_plan(dataset, plan, limits), limits)
+    return execute(dataset, bind_plan(dataset, plan, limits), limits, cancel=cancel)
 
 
 def environment_info() -> dict[str, Any]:

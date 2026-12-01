@@ -164,7 +164,14 @@ _MISSING = {
     "compare": "Rows with a missing group key are excluded and counted; group statistics use "
     "non-missing measure values.",
     "cluster": "Only rows with a value in every feature are clustered; others are excluded.",
+    "corr_matrix/pairwise": "Pairwise: each cell uses the rows where both of its columns have a "
+    "value, so the number of rows differs between cells; every cell reports its own count.",
+    "corr_matrix/listwise": "Listwise: only rows with a value in every selected column are used; "
+    "rows with any missing value are excluded and counted.",
 }
+# Operations a router (rules or model) may never propose: they exist only on the manual route
+# until a separate approval exposes them to a router contract (Issue #34).
+MANUAL_ONLY_OPERATIONS = frozenset({"corr_matrix"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -398,6 +405,14 @@ class Guard:
 
     def _open_preview(self, plan: CandidatePlan, source: str) -> Review:
         # Caller holds the lock.
+        if source != "manual" and plan.operation in MANUAL_ONLY_OPERATIONS:
+            # Unreachable through today's router contract, which cannot name this operation; a
+            # defensive refusal in the existing semantic vocabulary (no new diagnostic code).
+            return Review(
+                ReviewStatus.SEMANTIC_INVALID,
+                code="core_plan_invalid",
+                details={"manual_only_operation": plan.operation},
+            )
         try:
             bound = bind_plan(self._dataset, plan, self._limits)
         except AxiomError as exc:
@@ -431,6 +446,9 @@ class Guard:
             params = {
                 k: plan[k] for k in plan if k not in ("schema_version", "operation", "features")
             }
+        elif op == "corr_matrix":
+            roles = [("column", n) for n in plan["columns"]]
+            params = {"method": plan["method"], "missing": plan["missing"]}
         columns = tuple(
             {
                 "role": role,
@@ -447,7 +465,7 @@ class Guard:
             operation=op,
             columns=columns,
             parameters=params,
-            missing_values=_MISSING[op],
+            missing_values=_MISSING[f"{op}/{plan['missing']}" if op == "corr_matrix" else op],
             plan=plan,
             plan_sha256=bound.plan_sha256,
             dataset_raw_sha256=bound.dataset_raw_sha256,
@@ -521,6 +539,7 @@ __all__ = [
     "ConfirmationView",
     "Guard",
     "GuardError",
+    "MANUAL_ONLY_OPERATIONS",
     "RequestContext",
     "Review",
     "ReviewStatus",

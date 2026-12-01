@@ -1,4 +1,4 @@
-import { ArrowRight, FileUp, FlaskConical, Group, Orbit, ScanSearch, Spline, TriangleAlert } from "lucide-react";
+import { ArrowRight, FileUp, FlaskConical, Grid3x3, Group, Orbit, ScanSearch, Spline, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import type { OperationName } from "../bridge/types";
 import { Button } from "../components/ui";
@@ -11,6 +11,7 @@ const OP_ICON: Record<OperationName, ReactNode> = {
   relate: <Spline size={15} aria-hidden className="faint" />,
   compare: <Group size={15} aria-hidden className="faint" />,
   cluster: <Orbit size={15} aria-hidden className="faint" />,
+  corr_matrix: <Grid3x3 size={15} aria-hidden className="faint" />,
 };
 
 /** Editorial welcome: one dominant action, one quiet secondary, real history underneath. */
