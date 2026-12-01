@@ -579,3 +579,30 @@ def test_p2_eigenvalue_non_convergence_is_reported_not_raised(monkeypatch) -> No
     ]
     assert psd["status"] == "not_computed" and psd["reason"] == "eigenvalue_not_converged"
     assert psd["classification"] is None
+
+
+def test_r1_existing_operations_are_byte_identical_to_the_t1_base() -> None:
+    """EXP-014 R1: the five committed example plans give the digests recorded at the T1 base."""
+    import json
+    from pathlib import Path
+
+    from axiom import load_csv, parse_plan_json
+    from axiom.passport import profile_from_dict
+    from axiom.plan import plan_sha256
+
+    root = Path(__file__).resolve().parents[1]
+    record = root / "docs/evidence/int-001b/t4/r1_identity_before.json"
+    before = json.loads(record.read_text(encoding="utf-8"))
+    examples = root / "examples"
+    profile = profile_from_dict(
+        json.loads((examples / "profiles/synthetic_regions.json").read_text())
+    )
+    ds = load_csv(examples / "synthetic_regions.csv", profile)
+    assert ds.logical_sha256 == before["dataset_sha256"]
+    assert len(before["plans"]) == 5
+    for name, expected in before["plans"].items():
+        p = parse_plan_json((examples / "plans" / name).read_text(encoding="utf-8"))
+        result = run(ds, p)
+        assert plan_sha256(p) == expected["plan_sha256"], name
+        assert result.result_sha256 == expected["result_sha256"], name
+        assert len(result.canonical_json.encode("utf-8")) == expected["canonical_bytes"], name

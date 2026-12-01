@@ -30,7 +30,8 @@ CSV bytes ──► loader/guard ──► immutable Dataset ──► bind_plan
 | Loader (`ingest`) | Strict, explicit, fail-closed CSV parsing into an immutable snapshot with two hashes | Implemented (ADR 0003) |
 | Plan schema (`plan`) | Versioned strict Pydantic plans; candidate vs engine-bound plan | Implemented (ADR 0005) |
 | Engine: Inspect | Descriptive statistics, data quality | Implemented (ADR 0004) |
-| Engine: Relate | Pearson and Spearman correlation of one pair | Implemented (ADR 0004); matrix deferred |
+| Engine: Relate | Pearson and Spearman correlation of one pair | Implemented (ADR 0004) |
+| Engine: Correlation matrix (`corr_matrix`, Core+ `relate.corr_matrix`) | Pearson or Spearman for every pair of 2 to 64 numeric columns, explicit pairwise/listwise policy, per-cell counts and reasons, disclosed eigenvalue diagnostic; reuses the Relate kernel; manual route only | Implemented, under review (ADR 0023, Issue #34) |
 | Engine: Cluster | K-means with explicit solver parameters and independent postconditions | Implemented (ADR 0006) |
 | Engine: Compare | Group-level summaries | Implemented (ADR 0004) |
 | Canonical serialization | Canonical JSON v1 and SHA-256 identities | Implemented (ADR 0005) |

@@ -1,13 +1,14 @@
 """Core+ method registry (``axiom.method-registry/1``, ADR 0019 decision 1; Issue #34).
 
-One data entry per Core+ method. It is a record of what each method promises and where its evidence lives,
-not a dispatch table: execution stays in :mod:`.engine`. ``tests/test_method_registry.py`` iterates the
-registry, so a method without its plan tag, result version, oracle tests, Guard rule, interface contract,
-insight facts and EN/TR method cards fails CI. The four original operations predate the registry and are
-documented by ADR 0004 to ADR 0006; they are not listed here.
+One data entry per Core+ method. It records what each method promises and where its evidence
+lives; it is not a dispatch table (execution stays in :mod:`.engine`).
+``tests/test_method_registry.py`` iterates the registry, so a method without its plan tag, result
+version, oracle tests, Guard rule, interface contract, insight facts and EN/TR method cards fails
+CI. The four original operations predate the registry and are documented by ADR 0004 to ADR 0006;
+they are not listed here.
 
-``expert_review`` is ``"pending"`` until an independent reviewer signs; no entry names a reviewer it does not
-have.
+``expert_review`` is ``"pending"`` until an independent reviewer signs; no entry names a reviewer
+it does not have.
 """
 
 from __future__ import annotations
@@ -27,8 +28,8 @@ METHODS: tuple[dict[str, Any], ...] = (
         "plan_schema": "axiom.plan/1",
         "result_version": corr.RESULT_VERSION,
         "estimand": (
-            "Pearson product-moment or Spearman rank correlation for every pair of the selected numeric "
-            "columns; descriptive, no inference"
+            "Pearson product-moment or Spearman rank correlation for every pair of the "
+            "selected numeric columns; descriptive, no inference"
         ),
         "inputs": {
             "columns": f"{MIN_CORR_COLUMNS} to {MAX_CORR_COLUMNS} distinct numeric columns",
@@ -37,7 +38,8 @@ METHODS: tuple[dict[str, Any], ...] = (
         },
         "assumptions": [
             "Pearson describes linear association only; Spearman monotone association only",
-            "pairwise cells can describe different rows; the matrix need not be positive semi-definite",
+            "pairwise cells can describe different rows; the matrix need not be positive "
+            "semi-definite",
             "association is not causation; no p-values, intervals or multiplicity adjustment",
         ],
         "missing_policy": "explicit in the plan (pairwise or listwise); no default",
@@ -50,7 +52,10 @@ METHODS: tuple[dict[str, Any], ...] = (
         "workload_cap": {"proxy": "rows * p(p+1)/2 * w", "max": MAX_CORR_MATRIX_WORK},
         "cancellable": True,
         "oracle_tests": ["tests/test_corr_matrix.py", "tests/test_corr_matrix_confirmation.py"],
-        "integration_tests": ["tests/test_corr_matrix_studio.py", "studio/src/test/corrmatrix.test.tsx"],
+        "integration_tests": [
+            "tests/test_corr_matrix_studio.py",
+            "studio/src/test/corrmatrix.test.tsx",
+        ],
         "tolerances": "docs/evidence/experiments/EXP-014-corr-matrix-validation/PREREGISTRATION.md",
         "guard": {"routes": ["manual"], "model_route": "refused (manual-only operation)"},
         "ui_contract": "studio/src/components/CorrMatrix.tsx",

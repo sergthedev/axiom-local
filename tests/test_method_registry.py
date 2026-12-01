@@ -1,7 +1,7 @@
 """The Core+ method registry (ADR 0019 decision 1): every entry must point at real evidence.
 
-Adding a method without its plan tag, result version, oracle tests, Guard rule, interface contract, insight
-facts, method cards (EN and TR, expert review marked pending) and references fails here.
+Adding a method without its plan tag, result version, oracle tests, Guard rule, interface contract,
+insight facts, method cards (EN and TR, expert review marked pending) and references fails here.
 """
 
 from __future__ import annotations
@@ -49,7 +49,7 @@ def test_every_entry_points_at_existing_tests_cards_and_interface(entry) -> None
 
 
 @pytest.mark.parametrize("entry", METHODS, ids=IDS)
-def test_method_cards_state_pending_review_and_limitations_and_cite_only_known_sources(entry) -> None:
+def test_method_cards_state_pending_review_limitations_and_only_known_sources(entry) -> None:
     refs = (ROOT / "REFERENCES.md").read_text("utf-8")
     for ref in entry["references"]:
         assert f"| {ref} |" in refs, ref
