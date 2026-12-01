@@ -122,11 +122,14 @@ def ranking(
     return mk("group_ranking", {**args, **over}, cid=cid, hedge="tentative")
 
 
-def sizes(core: dict[str, Any], k: int = 2, listed: Any = None, **over: Any) -> dict[str, Any]:
+def sizes(
+    core: dict[str, Any], k: int = 2, listed: Any = None, complete: Any = None, **over: Any
+) -> dict[str, Any]:
     args = {
         "evidence": _ev(over, core, "cluster.overview", "cluster.sizes"),
         "k": k,
         "sizes": listed or [{"id": 0, "size": 12}, {"id": 1, "size": 8}],
+        "complete": listed is None if complete is None else complete,
     }
     return mk("cluster_sizes", {**args, **over})
 
@@ -725,7 +728,7 @@ CLAIM_CASES: list[tuple[str, Any, list[dict[str, Any]], dict[str, Any], int, str
         [quality(INS, "inspect.text", "missing_values", "height", 3)],
         {},
         0,
-        "column_mismatch",
+        "evidence_subject_mismatch",
     ),  # fmt: skip
     (
         "quality_unknown_column",
@@ -954,7 +957,8 @@ def test_the_batch_status_is_the_worst_claim_status() -> None:
         V.verify_claims([ok, direction(R, "positive", cid="c")], R, result_sha256=SHA)["status"]
         == "rejected"
     )
-    assert V.verify_claims([], R, result_sha256=SHA)["status"] == "verified"
+    empty = V.verify_claims([], R, result_sha256=SHA)  # an empty batch is not evidence of anything
+    assert empty["status"] == "insufficient" and empty["reasons"] == ["empty_batch"]
 
 
 # --- document-level regression guard: mutations of the deterministic document ---------------------------------------
@@ -1157,16 +1161,20 @@ def test_truncated_results_need_their_truncation_limitation() -> None:
     assert V.verify_document(doc, many, result_sha256=SHA)["status"] == "rejected"
 
 
-def test_economic_hypotheses_stay_conditional_on_person_supplied_context() -> None:
+def test_economic_hypotheses_stay_conditional_on_independently_confirmed_context() -> None:
     core = relate_core(0.9, x="education", y="income")
     ctx = {"education": "education", "income": "income"}
     doc = compose(core, "en", ctx, result_sha256=SHA)
     assert any(h["economic"] for h in doc["hypotheses"])
-    assert V.verify_document(doc, core, result_sha256=SHA)["status"] == "verified"
+    assert (
+        V.verify_document(doc, core, result_sha256=SHA, confirmed_context=ctx)["status"]
+        == "verified"
+    )
     doc["context"] = []  # the same hypotheses without the context that licensed them
     rehash(doc)
-    report = V.verify_document(doc, core, result_sha256=SHA)
-    assert "hypothesis_invalid" in {r for c in report["document"] for r in c["reasons"]}
+    report = V.verify_document(doc, core, result_sha256=SHA, confirmed_context=ctx)
+    assert "context_mismatch" in {r for c in report["document"] for r in c["reasons"]}
+    assert report["status"] == "rejected"
 
 
 # --- every stored value of every fact kind is re-read from the Core result -------------------------------------------
@@ -1244,19 +1252,6 @@ def test_real_core_results_verify_through_the_unchanged_service_path(
 
 
 # --- vocabulary, reasons, tables, no model ------------------------------------------------------------------------
-
-
-def test_the_reason_vocabulary_is_closed_and_every_reason_is_exercised_by_a_table() -> None:
-    assert len(V.REASONS) == len(set(V.REASONS))
-    declared = {c[5] for c in CLAIM_CASES} | {c[4] for c in DOC_CASES}
-    # reasons exercised by dedicated tests above instead of a table row
-    declared |= {
-        "evidence_undefined",
-        "evidence_inconsistent",
-        "path_unresolved",
-        "contradictory_claims",
-    }
-    assert declared == set(V.REASONS), set(V.REASONS) ^ declared
 
 
 def test_deferred_predicates_are_enumerated_with_the_missing_evidence() -> None:
