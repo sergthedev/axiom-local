@@ -44,10 +44,14 @@ identity change with legacy Passports kept intact, and validation criteria froze
    Undefined reasons are the existing kernel's: `insufficient_data`, `constant_input`, `near_constant_input`.
 3. **Eigenvalue diagnostic.** Only for a pairwise matrix with every cell defined: the smallest eigenvalue from
    `numpy.linalg.eigvalsh` under a one-thread limit, against `tol = p * 1e-12 + p^2 * 2^-52 * ||A||_F` (EXP-014 P2), with
-   three classes that never assert positive semi-definiteness. Not computed (with a reason) for listwise, for undefined
-   cells, for a non-finite eigenvalue, and when LAPACK does not converge (`eigenvalue_not_converged`; the only failure
-   numpy documents, REF-079). The diagnostic is excluded from the replay agreement criteria (it is a disclosure), while
-   every coefficient cell uses the existing `axiom.agreement/1` correlation criterion; `CRITERIA_VERSION` is unchanged.
+   three classes that never assert positive semi-definiteness. Not computed (with a reason) when any cell is undefined
+   (`matrix_has_undefined_cells`, **for both policies, checked first**: a matrix with a null cell is not a correlation
+   matrix, so nothing about positive semi-definiteness is said of it), for a fully defined listwise matrix
+   (`listwise_psd_in_exact_arithmetic`: the cells are correlations of the same rows, positive semi-definite in exact
+   arithmetic), for a non-finite eigenvalue, and when LAPACK does not converge (`eigenvalue_not_converged`; the only
+   failure numpy documents, REF-079). The diagnostic is excluded from the replay agreement criteria (it is a disclosure),
+   while every coefficient cell uses the existing `axiom.agreement/1` correlation criterion; `CRITERIA_VERSION` is
+   unchanged.
 4. **Columns with too few values are computed, not refused.** A column that is all missing, constant or has fewer than
    three values gives null cells with the exact reason, and the read-only eligibility preview flags it (per-column valid
    counts, the pair-count range, the number of pairs below the minimum) before anything runs. Reason: a refusal would
@@ -58,12 +62,26 @@ identity change with legacy Passports kept intact, and validation criteria froze
    at most 200,000,000, else binding refuses with `corr_matrix_workload_too_large`. These are module constants in
    `axiom.plan`, **not** new `Limits` fields, because `Limits` is recorded in every Passport and reconstructed with an
    exact field set; adding a field would break replay of every existing Passport. The cap is provisional and was not
-   derived from a timing measurement (no benchmark is authorized). Memory is `O(p^2)` for the result plus one copy of
-   the selected columns.
-6. **Cancellation.** `execute` and `run` accept an optional `cancel` callable; only the correlation matrix checks it,
-   between cells, and stops with `ComputationError("cancelled")` and no result. The Studio sidecar adds a light
-   operation `cancel_run` (on the Python, Rust and TypeScript allow-lists) and a Stop button while a matrix runs. Other
-   operations are unaffected.
+   derived from a timing measurement (no benchmark is authorized). Memory (analytical, not measured): the result is
+   `O(p^2)`; the run also holds a presence mask per selected column, `O(p * n)` entries, plus `O(n)` temporary storage
+   per cell (the row-index list, the two value lists and the kernel's own copies or ranks) and `O(n)` for the listwise
+   row list and excluded ordinals. With the existing `max_rows` (1,000,000) and the work cap together, `p * n` is at
+   most about 1.9 x 10^7 (`p = 19` or `20`, `n` near 10^6), which is on the order of 150 MB of list pointers
+   in CPython for the masks, plus tens of MB per cell for `n = 10^6`, on top of the dataset itself. These figures are
+   upper estimates from the caps, not measurements.
+6. **Cancellation (a request, not an interrupt).** `execute` and `run` accept an optional `cancel` callable; only the
+   correlation matrix checks it: before every cell, once after the last cell, and once more after the diagnostic, all
+   before the result is returned. A cancellation observed at any of these raises `ComputationError("cancelled")` and
+   produces no result. A kernel call or the eigensolver that is already running is never interrupted, and a request that
+   arrives after the final checkpoint is too late: the run completes and its result is stored as usual. The Studio
+   sidecar's light operation `cancel_run` (on the Python, Rust and TypeScript allow-lists) therefore answers
+   `{requested, active, supported}`: a request was recorded for an active, supporting run; it does not report that
+   anything was cancelled. The outcome is whatever `confirm_run` then returns: the structured error `cancelled` (no
+   analysis record, no recent entry, no Passport, no file; the Guard preview stays consumed and one-shot, and the
+   service drops its copy; the next run is unaffected) or the finished analysis. The interface shows "Stop requested"
+   and says the run ends at its next checkpoint, or finishes if it was already past the last one. Other operations are
+   unaffected. The separate stale-preview repair of T0 (PR #36) is not part of this branch; its integration with
+   cancelled and consumed previews needs a test when the two branches meet.
 7. **Routes.** Manual route only. The Guard keeps `MANUAL_ONLY_OPERATIONS = {"corr_matrix"}`; a preview from any other
    source is refused with the existing `core_plan_invalid` code (unreachable today, because the router candidate
    contract cannot name the operation). The AX-01 candidate contract, prompt, rules router and shadow components are
@@ -78,6 +96,20 @@ identity change with legacy Passports kept intact, and validation criteria froze
    library, no `pandas`.
 10. **Registry and method card.** `axiom.method-registry/1` (`src/axiom/method_registry.py`) holds the entry with
     `expert_review: "pending"`; a test iterates it. Method cards in English and Turkish are in `docs/methods/`.
+
+## Review revision (Technical Lead review of PR #41, comment 7317603349)
+
+Four corrections, none of them changes a pre-registered EXP-014 criterion or the first recorded confirmation run:
+
+1. The builder starts a new matrix form with **no method and no missing policy** selected; the plan cannot be reviewed
+   until both are chosen. Editing an existing plan keeps its explicit values; the other operations keep their defaults.
+2. Undefined cells take precedence over the policy in the eigenvalue diagnostic (decision 3).
+3. Cancellation has final checkpoints and request-versus-completion semantics (decision 6).
+4. The internal-consistency check of a matrix block now also rejects: a pairwise count below the smallest possible
+   intersection `max(0, valid_i + valid_j - n_rows)`; `insufficient_data` with `n >= 3` or any other reason with
+   `n < 3`; `near_constant_input` for Spearman; a computed diagnostic with a tolerance below `p * 1e-12`; and a
+   diagnostic reason that contradicts the matrix. These are objective contradictions in the record; values are not
+   reconstructed and numerical correctness is not claimed. Existing operations' checks and bytes are untouched.
 
 ## Engine identity and release note
 

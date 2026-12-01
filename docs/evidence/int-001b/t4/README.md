@@ -46,3 +46,17 @@ human data.
    test now asserts the exact approved state (`scipy==1.18.1`, no `statsmodels`, no `pandas`).
 6. A fourth not-computed reason `eigenvalue_not_converged` was added after reading the NumPy manual (REF-079); it is recorded
    as an addition in the EXP-014 manifest.
+
+## Review revision (Technical Lead comment 7317603349 on PR #41)
+
+1. The matrix form starts with no method and no missing policy; both are required before review.
+2. Undefined cells take precedence over the listwise reason in the eigenvalue diagnostic (both policies).
+3. Cancellation: checkpoints after the last cell and after the diagnostic; `cancel_run` answers `{requested, active,
+   supported}` (a request, not a completed cancellation); nothing is persisted when cancellation is observed; a request
+   after the last checkpoint lets the run finish. Kernel calls and the eigensolver are never interrupted.
+4. The consistency check for a matrix block rejects impossible pairwise counts, contradictory reasons, `near_constant_input`
+   for Spearman and a computed tolerance below `p * 1e-12`.
+
+Evidence clarifications: see the EXP-014 manifest ("first recorded confirmation run"; analytical memory; cancellation
+limits). The frozen criteria and the first recorded confirmation output are unchanged. Still open: expert and native-language
+review; the integration test against the T0 repair (PR #36) when the branches meet; T1's own Studio exact-head CI debt (separate).

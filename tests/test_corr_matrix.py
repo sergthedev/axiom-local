@@ -313,9 +313,10 @@ def test_p1_pairwise_not_psd_fixture_is_classified_and_reported_unchanged() -> N
     spear = matrix(to_dataset(names, columns), names, "spearman", "pairwise")["result"]
     assert spear["psd_diagnostic"]["classification"] == "negative_eigenvalue_beyond_tolerance"
     # Listwise: no row is complete, every cell undefined; no diagnostic, and nothing repaired.
+    # (Review revision: undefined cells take precedence, so this is not "PSD by construction".)
     lw = matrix(to_dataset(names, columns), names, "pearson", "listwise")["result"]
     assert lw["listwise"]["n_used"] == 0
-    assert lw["psd_diagnostic"]["reason"] == "listwise_psd_in_exact_arithmetic"
+    assert lw["psd_diagnostic"]["reason"] == "matrix_has_undefined_cells"
     assert all(v is None for row in lw["coefficients"] for v in row)
 
 
@@ -606,3 +607,153 @@ def test_r1_existing_operations_are_byte_identical_to_the_t1_base() -> None:
         assert plan_sha256(p) == expected["plan_sha256"], name
         assert result.result_sha256 == expected["result_sha256"], name
         assert len(result.canonical_json.encode("utf-8")) == expected["canonical_bytes"], name
+
+
+# --------------------------------------------------------------------------- T4 review revision
+# Regressions for the Technical Lead review of PR #41 (comment 7317603349). The frozen EXP-014
+# criteria and the first recorded confirmation run are untouched; these tests add cases.
+
+_FULL = "a,b,c\n1,2,3\n2,1,4\n3,5,1\n4,4,4\n5,3,2\n6,6,6\n"
+_CONSTANT_C = "a,b,c\n1,2,7\n2,1,7\n3,5,7\n4,4,7\n5,3,7\n6,6,7\n"
+_SPARSE = "a,b,c\n1,2,\n2,1,\n3,5,\n4,4,\n5,,1\n6,,2\n"  # c has two values: every c cell is short
+
+
+def _ds(text):
+    return make_dataset(text, dict.fromkeys("abc", "numeric"))
+
+
+@pytest.mark.parametrize("text", [_CONSTANT_C, _SPARSE])
+@pytest.mark.parametrize("missing", ["pairwise", "listwise"])
+def test_p2_undefined_cells_take_precedence_over_the_policy(text, missing) -> None:
+    core = matrix(_ds(text), ["a", "b", "c"], "pearson", missing)
+    res = core["result"]
+    assert any(v is None for row in res["coefficients"] for v in row)
+    assert res["psd_diagnostic"]["status"] == "not_computed"
+    assert res["psd_diagnostic"]["reason"] == "matrix_has_undefined_cells"
+    assert result_problems(core, DEFAULT_LIMITS) == []
+
+
+def test_p2_a_fully_defined_listwise_matrix_keeps_its_own_reason() -> None:
+    res = matrix(_ds(_FULL), ["a", "b", "c"], "pearson", "listwise")["result"]
+    assert all(v is not None for row in res["coefficients"] for v in row)
+    assert res["psd_diagnostic"]["reason"] == "listwise_psd_in_exact_arithmetic"
+
+
+def test_p2_listwise_with_no_complete_rows_is_undefined_not_psd_by_construction() -> None:
+    text = "a,b,c\n1,,3\n2,1,\n,5,1\n4,4,\n"  # no row has all three values
+    core = matrix(_ds(text), ["a", "b", "c"], "pearson", "listwise")
+    assert core["result"]["listwise"]["n_used"] == 0
+    assert core["result"]["psd_diagnostic"]["reason"] == "matrix_has_undefined_cells"
+    assert result_problems(core, DEFAULT_LIMITS) == []
+
+
+def test_p2_the_consistency_check_enforces_the_precedence() -> None:
+    core = matrix(_ds(_CONSTANT_C), ["a", "b", "c"], "pearson", "listwise")
+    forged = copy.deepcopy(core)
+    forged["result"]["psd_diagnostic"]["reason"] = "listwise_psd_in_exact_arithmetic"
+    assert any("psd diagnostic" in p for p in result_problems(forged, DEFAULT_LIMITS))
+    full = matrix(_ds(_FULL), ["a", "b", "c"], "pearson", "pairwise")
+    forged = copy.deepcopy(full)
+    forged["result"]["psd_diagnostic"] = {
+        "status": "not_computed", "reason": "listwise_psd_in_exact_arithmetic",
+        "min_eigenvalue": None, "tolerance": None, "classification": None,
+    }  # fmt: skip
+    assert any("psd diagnostic" in p for p in result_problems(forged, DEFAULT_LIMITS))
+
+
+class _Trigger:
+    """A deterministic cancel callable: false for the first ``n_calls - 1`` calls, then true."""
+
+    def __init__(self, fire_at: int) -> None:
+        self.fire_at, self.calls = fire_at, 0
+
+    def __call__(self) -> bool:
+        self.calls += 1
+        return self.calls >= self.fire_at
+
+
+def test_cancel_final_checkpoints_after_the_last_cell_and_after_the_diagnostic() -> None:
+    ds = _ds(_FULL)
+    cells = 6  # p = 3: p(p+1)/2
+    # the call right after the last cell: cancelled, no diagnostic is reported
+    with pytest.raises(ComputationError) as e:
+        matrix(ds, ["a", "b", "c"], cancel=_Trigger(cells + 1))
+    assert e.value.code == "cancelled" and e.value.details["cells_done"] == cells
+    # the call after the diagnostic (the last checkpoint): still no result
+    trigger = _Trigger(cells + 2)
+    with pytest.raises(ComputationError) as e:
+        matrix(ds, ["a", "b", "c"], cancel=trigger)
+    assert e.value.code == "cancelled" and trigger.calls == cells + 2
+    # a request after the final checkpoint is too late: the run completes, never half-persisted
+    late = _Trigger(cells + 3)
+    done = matrix(ds, ["a", "b", "c"], cancel=late)
+    assert done["operation"] == "corr_matrix" and late.calls == cells + 2
+
+
+def test_cancel_requested_during_the_eigensolver_is_seen_at_the_last_checkpoint(
+    monkeypatch,
+) -> None:
+    flag = {"set": False}
+    real = np.linalg.eigvalsh
+
+    def solver_then_request(matrix_):
+        out = real(matrix_)
+        flag["set"] = True  # the request arrives while the solver runs
+        return out
+
+    monkeypatch.setattr(np.linalg, "eigvalsh", solver_then_request)
+    with pytest.raises(ComputationError) as e:
+        matrix(_ds(_FULL), ["a", "b", "c"], cancel=lambda: flag["set"])
+    assert e.value.code == "cancelled"
+
+
+# Tampering: objective internal contradictions in a matrix block (no values are reconstructed).
+
+
+def _problems(core):
+    return result_problems(core, DEFAULT_LIMITS)
+
+
+def test_passport_rejects_pairwise_counts_below_the_possible_intersection() -> None:
+    core = matrix(_ds(_FULL), ["a", "b", "c"], "pearson", "pairwise")
+    assert _problems(core) == []
+    forged = copy.deepcopy(core)
+    forged["result"]["n"][0][1] = forged["result"]["n"][1][0] = 5  # 6 + 6 - 6 = 6 rows must overlap
+    assert any("n too small" in p for p in _problems(forged))
+    # a legitimately small intersection is accepted: the bound is exact, not a heuristic
+    sparse = matrix(_ds(_SPARSE), ["a", "b", "c"], "pearson", "pairwise")
+    assert _problems(sparse) == []
+
+
+def test_passport_rejects_contradictory_undefined_reasons() -> None:
+    core = matrix(_ds(_CONSTANT_C), ["a", "b", "c"], "pearson", "pairwise")
+    assert core["result"]["undefined"][0][2]["code"] == "constant_input"
+    assert core["result"]["n"][0][2] >= MIN_PAIRS
+    forged = copy.deepcopy(core)
+    forged["result"]["undefined"][0][2]["code"] = "insufficient_data"  # n >= 3 contradicts it
+    forged["result"]["undefined"][2][0]["code"] = "insufficient_data"
+    assert any("reason vs n" in p for p in _problems(forged))
+    sparse = matrix(_ds(_SPARSE), ["a", "b", "c"], "pearson", "pairwise")
+    assert sparse["result"]["undefined"][0][2]["code"] == "insufficient_data"
+    assert sparse["result"]["n"][0][2] < MIN_PAIRS
+    forged = copy.deepcopy(sparse)
+    forged["result"]["undefined"][0][2]["code"] = "constant_input"  # n < 3 contradicts it
+    forged["result"]["undefined"][2][0]["code"] = "constant_input"
+    assert any("reason vs n" in p for p in _problems(forged))
+
+
+def test_passport_rejects_near_constant_for_spearman_and_a_negative_tolerance() -> None:
+    sp = matrix(_ds(_CONSTANT_C), ["a", "b", "c"], "spearman", "pairwise")
+    forged = copy.deepcopy(sp)
+    for i, j in ((0, 2), (2, 0)):
+        forged["result"]["undefined"][i][j]["code"] = "near_constant_input"
+    assert any("near_constant_input outside pearson" in p for p in _problems(forged))
+    full = matrix(_ds(_FULL), ["a", "b", "c"], "pearson", "pairwise")
+    assert full["result"]["psd_diagnostic"]["status"] == "computed"
+    forged = copy.deepcopy(full)
+    forged["result"]["psd_diagnostic"]["tolerance"] = -1.0
+    forged["result"]["psd_diagnostic"]["classification"] = "no_negative_eigenvalue_beyond_tolerance"
+    assert any("psd tolerance below its lower bound" in p for p in _problems(forged))
+    forged = copy.deepcopy(full)
+    forged["result"]["psd_diagnostic"]["tolerance"] = 0.0
+    assert any("psd tolerance" in p for p in _problems(forged))

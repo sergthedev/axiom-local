@@ -53,9 +53,14 @@ Only for a pairwise matrix in which every cell is defined, AXIOM computes the sm
 - above `tol`: `no_negative_eigenvalue_beyond_tolerance`.
 
 AXIOM never states that a matrix *is* positive semi-definite from an approximate eigenvalue, and never repairs a matrix.
-The diagnostic is not computed when a cell is undefined, when the eigenvalue is not finite, when the computation does
-not converge (`LinAlgError`, the only failure numpy documents; REF-079), and for listwise matrices (positive
-semi-definite in exact arithmetic by construction).
+The diagnostic is not computed, with a reason, in these cases (checked in this order):
+
+1. any cell is undefined, for either policy (`matrix_has_undefined_cells`): a matrix with a null cell is not a full
+   correlation matrix, so nothing is said about it;
+2. the matrix is listwise and every cell is defined (`listwise_psd_in_exact_arithmetic`): its cells are correlations of
+   the same rows, positive semi-definite in exact arithmetic;
+3. the eigenvalue is not finite, or the computation does not converge (`LinAlgError`, the only failure numpy
+   documents; REF-079).
 
 ## Limitations
 
@@ -71,6 +76,11 @@ semi-definite in exact arithmetic by construction).
 - The workload is capped (`n_rows * p(p+1)/2 * w <= 200,000,000`, with `w = 1` for Pearson and
   `1 + ceil(log2(max(n_rows, 2)))` for Spearman). The cap is a provisional engineering bound, not a measured timing,
   and no claim is made about a 64 x 1,000,000 matrix.
+- Stopping a run is a request. It is honoured at checkpoints (before each cell, after the last cell and after the
+  diagnostic), never inside a kernel call or the eigensolver; a request that arrives too late lets the run finish and
+  its result is shown. A stopped run leaves no result.
+- Memory is not measured. Analytically it is the result (`p^2`) plus a presence mask per column (`p * n`) plus `O(n)`
+  temporary storage per cell, which can reach hundreds of MB near the caps.
 - The interface uses a fixed colour scale from -1 to 1 as a display aid only; every number shown is the stored value.
 - Insights for a matrix are deterministic templates only: AX-01 is never asked, and no hypothesis is generated.
 

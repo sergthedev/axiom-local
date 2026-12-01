@@ -82,10 +82,14 @@ def psd_tolerance(p: int, frobenius_norm: float) -> float:
 
 def _psd_diagnostic(missing: str, coefficients: list[list[float | None]]) -> dict[str, Any]:
     empty = {"min_eigenvalue": None, "tolerance": None, "classification": None}
-    if missing == "listwise":
-        return {"status": "not_computed", "reason": "listwise_psd_in_exact_arithmetic", **empty}
+    # Undefined cells take precedence for both policies: a matrix with a null cell is not a
+    # correlation matrix, so nothing about positive semi-definiteness can be said of it.
     if any(v is None for row in coefficients for v in row):
         return {"status": "not_computed", "reason": "matrix_has_undefined_cells", **empty}
+    if missing == "listwise":
+        # A fully defined listwise matrix is a Gram matrix of the same rows: positive
+        # semi-definite in exact arithmetic, so no approximate check is reported.
+        return {"status": "not_computed", "reason": "listwise_psd_in_exact_arithmetic", **empty}
     import numpy as np
     from threadpoolctl import threadpool_limits
 
@@ -178,11 +182,16 @@ def run_corr_matrix(
             undefined[j][i] = None if cell is None else {**cell, "columns": list(cell["columns"])}
             done += 1
 
+    # Checkpoints after the last cell and after the diagnostic: a cancellation observed before the
+    # result is returned always yields no result. A request arriving after the last checkpoint is
+    # too late and the run completes (the kernel and the eigensolver are never interrupted).
+    _check_cancel(cancel, done, total_cells)
     per_column = [
         {"name": name, "n_valid": sum(mask), "n_missing": n_total - sum(mask)}
         for name, mask in zip(names, present, strict=True)
     ]
     psd = _psd_diagnostic(plan.missing, coefficients)
+    _check_cancel(cancel, done, total_cells)
     result: dict[str, Any] = {
         "result_version": RESULT_VERSION,
         "method_id": METHOD_ID,

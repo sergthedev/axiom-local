@@ -130,9 +130,10 @@ def test_cancel_run_stops_a_confirmed_matrix_and_leaves_no_result(
     with pytest.raises(Exception) as err:
         run(svc, did, view)
     assert error_fields(err.value)[0] == "cancelled"
-    assert answers == [{"cancelled": True}]
+    assert answers == [{"requested": True, "active": True, "supported": True}]
     assert not svc._analyses  # noqa: SLF001 - nothing was recorded
-    assert svc.dispatch("cancel_run", {}) == {"cancelled": False}  # no run active
+    idle = {"requested": False, "active": False, "supported": False}
+    assert svc.dispatch("cancel_run", {}) == idle  # no run active: nothing to request
     monkeypatch.setattr(service_module, "execute", real)
     out = run(svc, did, preview(svc, did, MATRIX))  # the flag was cleared: a new run completes
     assert out["core"]["operation"] == "corr_matrix"
@@ -145,12 +146,78 @@ def test_cancel_run_does_not_stop_operations_without_checkpoints(
     view = preview(svc, did, {"operation": "inspect", "columns": ["gdp_per_capita"]})
     real = service_module.execute
 
+    answers: list[dict[str, Any]] = []
+
     def cancel_then_execute(*args: Any, **kwargs: Any) -> Any:
-        svc.dispatch("cancel_run", {})
+        answers.append(svc.dispatch("cancel_run", {}))
         return real(*args, **kwargs)
 
     monkeypatch.setattr(service_module, "execute", cancel_then_execute)
     assert run(svc, did, view)["core"]["operation"] == "inspect"
+    # the answer says honestly that this operation has no checkpoints, so nothing was requested
+    assert answers == [{"requested": False, "active": True, "supported": False}]
+
+
+def _recorded(svc: Service) -> tuple[int, list[Any]]:
+    return len(svc._analyses), svc.dispatch("list_recent", {})["items"]  # noqa: SLF001
+
+
+def test_a_request_during_the_eigensolver_yields_no_result_no_recent_and_no_passport(
+    svc: Service, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Cancellation observed before completion writes nothing; the token stays one-shot."""
+    import numpy as np
+
+    did = load(svc)["dataset_id"]
+    view = preview(svc, did, MATRIX)
+    real_eig = np.linalg.eigvalsh
+    seen: list[dict[str, Any]] = []
+
+    def request_while_solving(a: Any) -> Any:
+        out = real_eig(a)
+        seen.append(svc.dispatch("cancel_run", {}))  # arrives while the solver runs
+        return out
+
+    monkeypatch.setattr(np.linalg, "eigvalsh", request_while_solving)
+    with pytest.raises(Exception) as err:
+        run(svc, did, view)
+    assert error_fields(err.value)[0] == "cancelled"
+    assert seen == [{"requested": True, "active": True, "supported": True}]
+    assert _recorded(svc) == (0, [])
+    blobs = [
+        f for d in ("results", "passports") for f in svc.store.root.rglob(f"{d}/*") if f.is_file()
+    ]
+    assert blobs == []  # nothing was written to the store
+    with pytest.raises(Exception) as again:  # the consumed token cannot be replayed
+        run(svc, did, view)
+    assert error_fields(again.value)[0] != "cancelled"
+    monkeypatch.setattr(np.linalg, "eigvalsh", real_eig)
+    out = run(svc, did, preview(svc, did, MATRIX))  # the next run is unaffected
+    assert out["core"]["operation"] == "corr_matrix"
+    assert _recorded(svc)[0] == 1
+
+
+def test_a_request_after_the_last_checkpoint_is_too_late_and_the_run_completes(
+    svc: Service, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    did = load(svc)["dataset_id"]
+    view = preview(svc, did, MATRIX)
+    real = service_module.execute
+    answers: list[dict[str, Any]] = []
+
+    def finish_then_request(*args: Any, **kwargs: Any) -> Any:
+        result = real(*args, **kwargs)  # every checkpoint has passed
+        answers.append(svc.dispatch("cancel_run", {}))
+        return result
+
+    monkeypatch.setattr(service_module, "execute", finish_then_request)
+    out = run(svc, did, view)  # a request is not a completed cancellation
+    assert out["core"]["operation"] == "corr_matrix"
+    assert answers == [{"requested": True, "active": True, "supported": True}]
+    assert _recorded(svc)[0] == 1
+    # and the stale request does not leak into the next run
+    monkeypatch.setattr(service_module, "execute", real)
+    assert run(svc, did, preview(svc, did, MATRIX))["core"]["operation"] == "corr_matrix"
 
 
 def test_cancel_run_is_on_every_allow_list() -> None:

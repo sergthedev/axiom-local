@@ -39,7 +39,8 @@ interface FormState {
   maxIter: string;
   tol: string;
   matrixColumns: string[];
-  matrixMethod: "pearson" | "spearman";
+  /** The method of a correlation matrix: null until the person chooses (no silent default). */
+  matrixMethod: "pearson" | "spearman" | null;
   /** The missing-data policy of a correlation matrix: null until the person chooses (no silent default). */
   missing: "pairwise" | "listwise" | null;
 }
@@ -65,7 +66,7 @@ function blankForm(ds: DatasetSummary): FormState {
     maxIter: "300",
     tol: "0.0001",
     matrixColumns: numeric.slice(0, 6).map((c) => c.name),
-    matrixMethod: "pearson",
+    matrixMethod: null,
     missing: null,
   };
 }
@@ -268,7 +269,7 @@ function Builder({ dataset }: { dataset: DatasetSummary }) {
                   <p className="field-label">{t("builder.matrixColumns", { min: MATRIX_MIN, max: MATRIX_MAX })}</p>
                   <ColumnChecklist columns={numeric} selected={form.matrixColumns} onChange={(v) => set("matrixColumns", v)} allLabel={t("builder.selectAll")} clearLabel={t("builder.clear")} />
                   <div className="form-grid pad-top">
-                    <Field label={t("builder.method")}>
+                    <Field label={t("builder.method")} hint={t("builder.methodHint")}>
                       <div>
                         <Segmented label={t("builder.method")} value={form.matrixMethod} onChange={(v) => set("matrixMethod", v)} options={[{ value: "pearson", label: t("builder.pearson") }, { value: "spearman", label: t("builder.spearman") }]} />
                       </div>
@@ -393,6 +394,8 @@ function buildPlan(form: FormState, ds: DatasetSummary, t: (k: Parameters<Return
     case "corr_matrix": {
       const chosen = form.matrixColumns.filter((c) => numeric.some((n) => n.name === c));
       if (chosen.length < MATRIX_MIN || chosen.length > MATRIX_MAX) return { plan: null, problem: t("builder.matrixCount", { min: MATRIX_MIN, max: MATRIX_MAX }) };
+      if (form.matrixMethod === null && form.missing === null) return { plan: null, problem: t("builder.needsBoth") };
+      if (form.matrixMethod === null) return { plan: null, problem: t("builder.needsMethod") };
       if (form.missing === null) return { plan: null, problem: t("builder.needsMissing") };
       return { plan: { operation: "corr_matrix", columns: chosen, method: form.matrixMethod, missing: form.missing }, problem: null };
     }
@@ -442,6 +445,10 @@ function PlanPreview({ view, dataset, running, onRun, onEdit, onDiscard }: { vie
   const lang = state.settings.language;
   const params = Object.entries(view.parameters);
   const cancellable = CANCELLABLE.includes(view.operation);
+  // A stop is a request: it takes effect at the run's next checkpoint, or the run finishes anyway.
+  // Keyed by the one-shot preview token, so it can never carry over to another run.
+  const [stopFor, setStopFor] = useState<string | null>(null);
+  const stopRequested = running && stopFor === view.token;
   return (
     <section className="review-panel" aria-label={t("preview.title")}>
       <h2>{t("preview.title")}</h2>
@@ -453,7 +460,17 @@ function PlanPreview({ view, dataset, running, onRun, onEdit, onDiscard }: { vie
         <Button size="sm" icon={<Pencil size={14} aria-hidden />} onClick={onEdit} disabled={running}>{t("preview.edit")}</Button>
         <span className="grow" />
         {cancellable && running && (
-          <Button size="sm" icon={<Square size={14} aria-hidden />} onClick={() => void cancelRun()}>{t("preview.stop")}</Button>
+          <Button
+            size="sm"
+            icon={<Square size={14} aria-hidden />}
+            disabled={stopRequested}
+            onClick={() => {
+              setStopFor(view.token);
+              void cancelRun();
+            }}
+          >
+            {stopRequested ? t("preview.stopRequested") : t("preview.stop")}
+          </Button>
         )}
         <Tooltip label={cancellable ? t("preview.canCancelRunning") : t("preview.noCancelRunning")}>
           <Button size="sm" variant="primary" icon={<Play size={14} aria-hidden />} busy={running} onClick={onRun}>
@@ -461,7 +478,7 @@ function PlanPreview({ view, dataset, running, onRun, onEdit, onDiscard }: { vie
           </Button>
         </Tooltip>
       </div>
-      {running && <p className="faint small pad-bottom">{cancellable ? t("preview.canCancelRunning") : t("preview.noCancelRunning")}</p>}
+      {running && <p className="faint small pad-bottom" role="status">{cancellable ? (stopRequested ? t("preview.stopRequestedNote") : t("preview.canCancelRunning")) : t("preview.noCancelRunning")}</p>}
       <KeyValue
         rows={[
           [t("preview.source"), <Badge key="s" tone="info" icon={<ShieldCheck size={12} aria-hidden />}>{maybeTranslate(lang, `preview.source.${view.source}`) ?? view.source}</Badge>],

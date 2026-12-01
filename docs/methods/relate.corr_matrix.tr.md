@@ -56,8 +56,13 @@ karşılaştırır:
 - `tol` üstünde: `no_negative_eigenvalue_beyond_tolerance`.
 
 AXIOM yaklaşık bir özdeğerden bir matrisin pozitif yarı tanımlı *olduğunu* asla söylemez ve matrisi asla onarmaz.
-Bir hücre tanımsız olduğunda, özdeğer sonlu olmadığında, hesap yakınsamadığında (`LinAlgError`, numpy'nin belgelediği
-tek hata; REF-079) ve liste bazlı matrislerde (tam aritmetikte yapısı gereği pozitif yarı tanımlı) tanılama hesaplanmaz.
+Tanılama şu durumlarda, bir gerekçeyle ve şu sırayla hesaplanmaz:
+
+1. herhangi bir hücre tanımsızsa, her iki politika için (`matrix_has_undefined_cells`): boş hücresi olan matris tam bir
+   korelasyon matrisi değildir, bu yüzden hakkında bir şey söylenmez;
+2. matris liste bazlıysa ve her hücre tanımlıysa (`listwise_psd_in_exact_arithmetic`): hücreleri aynı satırların
+   korelasyonlarıdır, tam aritmetikte pozitif yarı tanımlıdır;
+3. özdeğer sonlu değilse ya da hesap yakınsamıyorsa (`LinAlgError`, numpy'nin belgelediği tek hata; REF-079).
 
 ## Sınırlamalar
 
@@ -73,6 +78,11 @@ tek hata; REF-079) ve liste bazlı matrislerde (tam aritmetikte yapısı gereği
 - İş yükü sınırlıdır (`n_rows * p(p+1)/2 * w <= 200.000.000`; Pearson için `w = 1`, Spearman için
   `1 + ceil(log2(max(n_rows, 2)))`). Sınır geçici bir mühendislik sınırıdır, ölçülmüş bir süre değildir; 64 x 1.000.000
   boyutlu bir matris için hiçbir iddiada bulunulmaz.
+- Durdurma bir istektir. Kontrol noktalarında (her hücreden önce, son hücreden sonra ve tanılamadan sonra) dikkate
+  alınır; bir çekirdek çağrısının ya da özdeğer çözücünün içinde asla. Çok geç gelen bir istek çalışmanın bitmesine izin
+  verir ve sonuç gösterilir. Durdurulan çalışma sonuç bırakmaz.
+- Bellek ölçülmedi. Analitik olarak sonuç (`p^2`) artı sütun başına bir varlık maskesi (`p * n`) artı hücre başına
+  `O(n)` geçici alandır; sınırlara yakın değerlerde yüzlerce MB'a ulaşabilir.
 - Arayüz -1 ile 1 arasında sabit bir renk ölçeğini yalnızca görsel yardım olarak kullanır; gösterilen her sayı saklanan
   değerdir.
 - Bir matrisin içgörüleri yalnızca deterministik şablonlardır: AX-01'e hiç sorulmaz ve hipotez üretilmez.

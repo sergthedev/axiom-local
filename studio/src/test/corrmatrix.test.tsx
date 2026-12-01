@@ -122,20 +122,69 @@ describe("correlation matrix builder", () => {
     fireEvent.click(await screen.findByRole("radio", { name: /Correlation matrix/ }));
   }
 
-  it("requires an explicit missing-value policy before a plan can be reviewed", async () => {
+  const checked = (group: HTMLElement) => within(group).getAllByRole("radio").filter((r) => r.getAttribute("aria-checked") === "true");
+
+  it("starts with no method and no missing policy, and cannot be reviewed until both are chosen", async () => {
     const bridge = scriptedBridge();
     await openBuilder(bridge);
-    expect(screen.getByText(/Choose a missing-value policy/)).toBeInTheDocument();
     const review = screen.getByRole("button", { name: /Review/ });
+    const method = screen.getByRole("radiogroup", { name: "Method" });
+    const policy = screen.getByRole("radiogroup", { name: "Missing values" });
+    // neither is preselected: no silent default for either field
+    expect(checked(method)).toHaveLength(0);
+    expect(checked(policy)).toHaveLength(0);
+    expect(screen.getByText(/Choose a method \(Pearson or Spearman\) and a missing-value policy/)).toBeInTheDocument();
     expect(review).toBeDisabled();
-    const group = screen.getByRole("radiogroup", { name: "Missing values" });
-    expect(within(group).getAllByRole("radio").every((r) => r.getAttribute("aria-checked") === "false")).toBe(true);
+    // policy only
+    fireEvent.click(within(policy).getByRole("radio", { name: /Listwise/ }));
+    expect(screen.getByText(/^Choose a method \(Pearson or Spearman\) to review the plan/)).toBeInTheDocument();
+    expect(review).toBeDisabled();
+    expect(bridge.count("propose_plan")).toBe(0);
+  });
+
+  it("method only still needs the policy; with both chosen the exact plan is sent", async () => {
+    const bridge = scriptedBridge();
     bridge.on("propose_plan", () => ok({ status: "binding_rejected", code: "wrong_column_kind", reason: null, details: {}, confirmation: null }));
-    fireEvent.click(within(group).getByRole("radio", { name: /Listwise/ }));
+    await openBuilder(bridge);
+    const review = screen.getByRole("button", { name: /Review/ });
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Method" })).getByRole("radio", { name: /Spearman/ }));
+    expect(screen.getByText(/Choose a missing-value policy/)).toBeInTheDocument();
+    expect(review).toBeDisabled();
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Missing values" })).getByRole("radio", { name: /Listwise/ }));
     expect(review).not.toBeDisabled();
     fireEvent.click(review);
     await waitFor(() => expect(bridge.count("propose_plan")).toBe(1));
-    expect(bridge.calls.find((c) => c.op === "propose_plan")!.params.plan).toEqual({ operation: "corr_matrix", columns: ["x", "y", "z"], method: "pearson", missing: "listwise" });
+    expect(bridge.calls.find((c) => c.op === "propose_plan")!.params.plan).toEqual({ operation: "corr_matrix", columns: ["x", "y", "z"], method: "spearman", missing: "listwise" });
+  });
+
+  it("editing an existing matrix plan keeps its explicit choices, and other operations keep their defaults", async () => {
+    const view = {
+      ...VIEW,
+      operation: "corr_matrix",
+      columns: [{ role: "column", id: "c2", name: "x", kind: "numeric" }, { role: "column", id: "c3", name: "y", kind: "numeric" }],
+      parameters: { method: "spearman", missing: "pairwise" },
+      plan: { schema_version: "axiom.plan/1", operation: "corr_matrix", columns: ["x", "y"], method: "spearman", missing: "pairwise" },
+    };
+    const bridge = scriptedBridge();
+    bridge.on("list_datasets", () => ok({ active: "d1", datasets: [DATASET] }));
+    bridge.on("preview_rows", () => ok({ offset: 0, n_rows: 1, rows: [["a", 1, 2]], first_ordinal: 1 }));
+    bridge.on("propose_plan", () => ok({ status: "awaiting_confirmation", code: null, reason: null, details: {}, confirmation: view }));
+    bridge.on("preview_eligibility", () => new Promise(() => undefined));
+    await mount(bridge);
+    await waitFor(() => expect(holder.api!.state.activeId).toBe("d1"));
+    await act(async () => holder.api!.propose({ operation: "corr_matrix", columns: ["x", "y"], method: "spearman", missing: "pairwise" }));
+    act(() => holder.api!.go("builder"));
+    fireEvent.click(await screen.findByRole("button", { name: /Edit/ }));
+    expect(checked(screen.getByRole("radiogroup", { name: "Method" })).map((r) => r.textContent)).toEqual(["Spearman"]);
+    expect(checked(screen.getByRole("radiogroup", { name: "Missing values" })).map((r) => r.textContent)).toEqual(expect.arrayContaining([expect.stringMatching(/Pairwise/)]));
+    expect(screen.getByRole("button", { name: /Review/ })).not.toBeDisabled();
+  });
+
+  it("leaves the other operations' defaults unchanged (Relate still starts on Pearson)", async () => {
+    await openBuilder(scriptedBridge());
+    fireEvent.click(screen.getByRole("radio", { name: /Relate/ }));
+    const group = screen.getByRole("radiogroup", { name: "Method" });
+    expect(checked(group).map((r) => r.textContent)).toEqual(["Pearson"]);
   });
 
   it("offers Stop while a confirmed matrix runs, and Stop asks the service to cancel", async () => {
@@ -168,6 +217,9 @@ describe("correlation matrix builder", () => {
     });
     fireEvent.click(await screen.findByRole("button", { name: "Stop" }));
     await waitFor(() => expect(bridge.count("cancel_run")).toBe(1));
+    // a stop is a request: the button says so and cannot be pressed twice
+    expect(screen.getByRole("button", { name: "Stop requested" })).toBeDisabled();
+    expect(screen.getByText(/ends at its next checkpoint and leaves no result/)).toBeInTheDocument();
     await act(async () => { release(); await running; });
     expect(holder.api!.state.running).toBe(false);
     expect(holder.api!.state.analyses).toEqual([]);

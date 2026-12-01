@@ -29,6 +29,7 @@ from .errors import PlanError
 from .ingest import DATASET_FORMAT_VERSION, CsvProfile
 from .kernels import MIN_PAIRS
 from .limits import Limits
+from .ops_corr_matrix import CELL_ABS_ERROR
 from .passport_schema import (
     CHECK_KINDS,
     CHECK_STATUSES,
@@ -558,10 +559,21 @@ def _corr_matrix_problems(
             need(c == coef[j][i] and n[i][j] == n[j][i] and u == und[j][i], f"{where} asymmetric")
             need((c is None) != (u is None), f"{where} coefficient/undefined")
             need(c is None or abs(c) <= 1.0, f"{where} coefficient range")
-            need(n[i][j] <= min(per[i]["n_valid"], per[j]["n_valid"]), f"{where} n too large")
+            vi, vj = per[i]["n_valid"], per[j]["n_valid"]
+            need(n[i][j] <= min(vi, vj), f"{where} n too large")
+            if res["missing"] == "pairwise" and i != j:
+                # two columns with vi and vj values among n_rows rows share at least this many
+                need(n[i][j] >= max(0, vi + vj - n_rows), f"{where} n too small")
             need(c is None or n[i][j] >= MIN_PAIRS, f"{where} defined below minimum_n")
             if u is not None:
                 need(set(u["columns"]) <= {names[i], names[j]}, f"{where} reason columns")
+                # the kernel checks the pair count first, so the reason follows from n
+                short = n[i][j] < MIN_PAIRS
+                need((u["code"] == "insufficient_data") == short, f"{where} reason vs n")
+                need(
+                    u["code"] != "near_constant_input" or res["method"] == "pearson",
+                    f"{where} near_constant_input outside pearson",
+                )
     psd = res["psd_diagnostic"]
     computed = psd["status"] == "computed"
     filled = [psd[k] is not None for k in ("min_eigenvalue", "tolerance", "classification")]
@@ -569,6 +581,8 @@ def _corr_matrix_problems(
     need((psd["reason"] is None) == computed, "psd diagnostic reason")
     if computed and all(filled):
         low, tol = psd["min_eigenvalue"], psd["tolerance"]
+        # the tolerance is p * 1e-12 plus a non-negative term (EXP-014 P2)
+        need(tol >= p * CELL_ABS_ERROR, "psd tolerance below its lower bound")
         expected = (
             "negative_eigenvalue_beyond_tolerance"
             if low < -tol
@@ -577,10 +591,15 @@ def _corr_matrix_problems(
             else "no_negative_eigenvalue_beyond_tolerance"
         )
         need(psd["classification"] == expected, "psd classification != rule")
-    if res["missing"] == "listwise":
-        need(psd["reason"] == "listwise_psd_in_exact_arithmetic", "psd diagnostic for listwise")
-    elif any(v is None for row in coef for v in row):
+    if any(v is None for row in coef for v in row):  # precedence over the policy
         need(psd["reason"] == "matrix_has_undefined_cells", "psd diagnostic with undefined cells")
+    elif res["missing"] == "listwise":
+        need(psd["reason"] == "listwise_psd_in_exact_arithmetic", "psd diagnostic for listwise")
+    else:
+        need(
+            computed or psd["reason"] in ("eigenvalue_not_finite", "eigenvalue_not_converged"),
+            "psd diagnostic not computed for a fully defined pairwise matrix",
+        )
 
 
 def result_from_passport(passport: dict[str, Any]) -> AnalysisResult:

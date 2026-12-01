@@ -1,10 +1,12 @@
 """EXP-014 confirmation (Issue #34): the frozen criteria on separately generated fixtures.
 
 Seeds 9000..9059 of the D1 and D2 generators, disjoint from the development seeds 0..119. Written
-and run for the first time only after the pre-registration, the implementation and the development
-tests were committed and passing. The first run's outcome is recorded in the EXP-014 manifest
-whatever it is; this file is not tuned afterwards. The test prints one JSON summary line (worst
-absolute error, cell counts) so the run can be recorded verbatim.
+and first run only after the pre-registration, the implementation and the development tests were
+committed and passing; that first recorded run is in the EXP-014 manifest and its output is
+preserved unchanged. This file is collected by ordinary ``pytest`` and by CI, so it runs again,
+with the same seeds and the same frozen criterion, in every full-suite run: later runs are
+regressions, not new confirmations, and the file is not tuned. The test prints one JSON summary
+line (worst absolute error, cell counts) so a run can be recorded verbatim.
 """
 
 from __future__ import annotations

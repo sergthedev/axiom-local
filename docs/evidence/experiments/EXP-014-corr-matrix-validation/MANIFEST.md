@@ -9,7 +9,7 @@
 - Pre-registration: [PREREGISTRATION.md](PREREGISTRATION.md), committed at `391033513d18572eca4d57379524b06d358153b6`
   before the implementation, the fixtures and any run.
 - Implementation and development tests committed at `941b2445ee00e03f08e76bcc9c1f249cfe2f7aea`; the confirmation test was
-  written after that commit and run once (below). The pull request head is reported on the pull request.
+  written after that commit; its **first recorded run** is below. The pull request head is reported on the pull request.
 - Base: T1 head `3379e322fbe9935b6481c5d0b7b53c4eb3f3238b`.
 - Environment of the local runs: a Linux x86_64 cloud container (Intel Xeon @ 2.10 GHz, 4 logical CPUs), CPython 3.12.3
   (GCC 13.3.0), numpy 2.5.5 (scipy-openblas), scipy 1.18.1, packages exactly as in `uv.lock`; Node 22.23.5 for the
@@ -22,8 +22,12 @@
 
 - Development: `uv run pytest tests/test_corr_matrix.py tests/test_corr_matrix_studio.py tests/test_method_registry.py`
   and the full suite `uv run pytest`; exit 0 on the final head (counts on the pull request).
-- Confirmation, once: `uv run pytest tests/test_corr_matrix_confirmation.py -q -s`, exit 0. Verbatim output:
-  [confirmation_run.txt](confirmation_run.txt).
+- First recorded confirmation run: `uv run pytest tests/test_corr_matrix_confirmation.py -q -s`, exit 0. Verbatim output,
+  preserved unchanged: [confirmation_run.txt](confirmation_run.txt). The pre-registration says "run once" for the
+  first confirmation; the test file is committed and is collected by ordinary `pytest` and by CI, so it also runs, with
+  the same seeds and the same frozen criterion, in every later full-suite run and CI job. Those later runs are
+  regressions of one fixed fixture set, not new confirmations: they are not a separate experiment, no seed or criterion
+  was changed after the first run, and no claim is made that all future inputs were tested.
 - R1: `uv run python benchmarks/t4_r1_identity.py` on the base (output
   [r1_identity_before.json](../../int-001b/t4/r1_identity_before.json)) and on the change
   ([r1_identity_after.json](../../int-001b/t4/r1_identity_after.json)); the script prints digests only, no timing.
@@ -45,7 +49,7 @@
 | L1 caps (2..64 columns, work proxy at most 200,000,000) | refusals at binding tested, including a lowered cap; no timing measured |
 | R1 existing operations | the five example plans give byte-identical plan digests, result digests and canonical lengths on the base and on the change; the ten EXP-005 reference Passports keep their recorded digests and pass their integrity checks; a test pins the five digests |
 
-Confirmation run (seeds 9000..9059, 60 fixtures per family):
+First recorded confirmation run (seeds 9000..9059, 60 fixtures per family; values copied from the preserved output):
 
 | Family | Policy | Method | Off-diagonal cells | Defined | Worst abs error |
 |---|---|---|---|---|---|
@@ -71,6 +75,30 @@ schema without the operation rejects such a Passport with `invalid_passport` (te
   `LinAlgError` is the only documented failure). It adds a case; P2's tolerance and classes are unchanged.
 - A tampering test case was strengthened after it was found to be a no-op (its fixture already had the value written). This
   is a test of the consistency checker, not an EXP-014 criterion.
+
+## Revision after the Technical Lead review of PR #41 (comment 7317603349)
+
+No pre-registered criterion, tolerance, seed or fixture family was changed, and the first recorded confirmation output was
+not rewritten. The review's four corrections add cases and checks:
+
+- P2 (diagnostic): undefined cells take precedence over the listwise reason for both policies. P2 already said "not
+  computed when any cell is undefined"; the first implementation checked the policy first for listwise matrices, which was
+  a defect against that frozen text, now corrected. The tolerance and the three classes are unchanged. Regressions: a
+  listwise matrix with a constant column, with a short column, and with no complete row now reports
+  `matrix_has_undefined_cells`; a fully defined listwise matrix keeps `listwise_psd_in_exact_arithmetic`. One development
+  assertion (in the P1 test, on the no-complete-row listwise variant of the P1 fixture; not part of the frozen P1
+  criterion, which concerns the pairwise matrix) had encoded the defective reason and was corrected with the code.
+- L1 / cancellation (outside the frozen criteria): checkpoints after the last cell and after the diagnostic; the service
+  answer is a request, not a completed cancellation; deterministic injected callbacks and a solver-time request test that no
+  result, recent entry, Passport or file is written and that the next run is unaffected. No timing is involved.
+- Passport consistency (not an EXP-014 criterion): new objective checks on counts, reasons and the tolerance bound, with
+  tamper tests; the same checks pass on every development fixture.
+- Interface: the new form has no method and no policy preselected (tested).
+
+Cancellation limits: a kernel call and the eigensolver are never interrupted, so a request that arrives after the final
+checkpoint cannot stop the run; it completes. Memory (analytical, not measured): the result is `O(p^2)`, the run holds a
+presence mask per column `O(p * n)` and `O(n)` temporaries per cell and for the listwise rows; with `max_rows` and the work
+cap this is on the order of 150 MB of list pointers for the masks plus tens of MB per cell near the limits.
 
 ## Limitations and failures
 

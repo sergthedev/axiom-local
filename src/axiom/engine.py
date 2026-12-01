@@ -49,6 +49,8 @@ _EXECUTORS = {
 }
 # Operations whose executor checks an optional cancellation callable between units of work.
 _CANCELLABLE = frozenset({CorrMatrixPlan})
+# Operation names whose run checks the cancel callable (the service reports support from this).
+CANCELLABLE_OPERATIONS = frozenset({"corr_matrix"})
 
 
 @dataclass(frozen=True, slots=True)
