@@ -1,7 +1,9 @@
 # INT-001B T1: diagnostic provenance and architecture governance
 
 > The T2 report (Issue #32, deterministic understanding and verifier v0, shadow only) is in
-> [T2_UNDERSTANDING.md](T2_UNDERSTANDING.md). This file is the T1 report and is otherwise unchanged.
+> [T2_UNDERSTANDING.md](T2_UNDERSTANDING.md). The T3 report (Issue #33, schema-conditioned output constraint, offline
+> automaton and mock token mask) is in [T3_CONSTRAINT.md](T3_CONSTRAINT.md). This file is the T1 report and is otherwise
+> unchanged.
 
 Issue #31 (parent roadmap #27; research #28, draft PR #29). Technical Lead start clearance: Issue #31 comment 7289226944.
 Branch: stacked on the exact PR #29 documentation head `15d31fcb2be4843eacaabf177208c2fccbe3e7e4` (reviewed, CI green),

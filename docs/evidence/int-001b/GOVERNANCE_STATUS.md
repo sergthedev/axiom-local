@@ -32,6 +32,10 @@ uninstalled. It makes **no claim that all earlier ADRs are ratified**: only ADR 
   comment 7292658992 (T1 accepted conditionally; T1 Studio CI deferred until before integration), and T2 is now a draft
   stacked on PR #37, shadow only, under review ([T2_UNDERSTANDING.md](T2_UNDERSTANDING.md)). T3, T4 and T6 have not
   started.
+  *Update recorded in INT-001B T3:* T2 was technically accepted for shadow-only scope at `e606b44` (PR #38 comment
+  7301985631) and the T3 start gate was opened by Issue #33 comment 7302004528 (T3 only). T3 is now a draft stacked on
+  PR #38: an offline automaton and a mock token-mask interface, not wired into any worker or route
+  ([T3_CONSTRAINT.md](T3_CONSTRAINT.md)). T4 and T6 have not started; the T1 Studio exact-head CI debt is unchanged.
 - Installation of any build, composition of T0 with the research and T1 branches, and any merge each need their own
   reviewed approval.
 - Model load, generation, training, benchmark or timing run, validation, held-out or sealed access, human data
