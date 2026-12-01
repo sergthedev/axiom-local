@@ -89,6 +89,9 @@ The exact commands, environment and exit statuses of the last verified run are r
   (separate from `axiom`, so Core identities do not change)
 - `src/axbench/` – AXBENCH generator, audits, scoring, statistics, sealing (CLI `python -m axbench`);
   `data/axbench/` – draft corpus and dataset card (no final test split)
+- `src/axeval/` – preparation tooling for the independent evaluation: item schema, grouped splits, leakage and
+  agreement checks, interval arithmetic (CLI `python -m axeval`; standard library only; no scoring of any system);
+  draft protocol documents in `docs/evaluation/`
 - `envs/model/` – optional Apple Silicon MLX-LM environment (separate lock, not needed for Core or CI)
 - `tests/` – tests, exact-arithmetic oracles, vendored NIST reference data
 - `benchmarks/` – scripts that produced the numbers in `docs/evidence/experiments/`

@@ -23,7 +23,7 @@ dev = [
 ]
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/axiom", "src/axiom_router", "src/axbench", "src/axiom_studio"]
+packages = ["src/axiom", "src/axiom_router", "src/axbench", "src/axiom_studio", "src/axeval"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
