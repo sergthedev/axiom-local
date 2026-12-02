@@ -898,8 +898,6 @@ class Service:
                 # this service's copy too. No record, recent entry, Passport or file is written.
                 with self._lock:
                     self._views.pop(token, None)
-                    if self._latest_view == token:
-                        self._latest_view = None
             raise
         finally:
             with self._lock:

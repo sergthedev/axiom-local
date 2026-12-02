@@ -184,12 +184,41 @@ LEGACY_HASHES = {
 }
 
 
+#: FINAL-001 Q3 (composed candidate): T4 raised ``TEMPLATE_VERSION`` to ``axiom.insight.templates/2`` (correlation-matrix
+#: templates added, "existing wording unchanged"), and ``identity.template_version`` is inside the hashed document, so
+#: every legacy hash moves. The T1 baseline above is kept untouched; these are the hashes of the same eight documents
+#: under ``/2``, recorded on the composed tree. The test below proves the move is the version string and nothing else.
+TEMPLATE2_HASHES = {
+    ("relate", "en"): "6446412ec819fc39bda77e6fdfbd5413b98ee611b0ff15170ce4386319820cb9",
+    ("relate", "tr"): "b543889e078bfcc74561b1a716d4f09892f76ac6023f5da84754600b7ca224ec",
+    ("inspect", "en"): "9f5b1149e3b89c740d8d18ebbc4c063e454fcdce731a32216e5ef1df51caf02c",
+    ("inspect", "tr"): "4c7ef833fec2c72987154fadc17be13400851270fa9d49b2d625568f77efef01",
+    ("compare", "en"): "578a0b73e4faa9bb5b3cc6baa88a0fc1c89d78f89a96d2eb7db07025e7c25a1f",
+    ("compare", "tr"): "ec4b2350443c64de3076eede70c1e38513e463104652c6b3c1531418482dc4ea",
+    ("cluster", "en"): "3f7bc42f60c2ef073eb0f468fbe423ea1260902fd5714ca63f589a3da8bb395a",
+    ("cluster", "tr"): "b17dfeba38f4de05dabd7fc9388ec35fc8068e6fe36feb693f7ad6c63bdddd56",
+}
+_TEMPLATES_1 = "axiom.insight.templates/1"
+
+
+def _expected_hash(op: str, lang: str) -> str:
+    from axiom_studio.insights import TEMPLATE_VERSION
+
+    return (LEGACY_HASHES if TEMPLATE_VERSION == _TEMPLATES_1 else TEMPLATE2_HASHES)[(op, lang)]
+
+
 @pytest.mark.parametrize("op", ALL)
 @pytest.mark.parametrize("lang", LANGS)
 def test_legacy_documents_are_byte_identical_to_the_t1_baseline(op: str, lang: str) -> None:
+    """Under ``/1`` the hash is the T1 value; under ``/2`` the hash is the recorded ``/2`` value AND the document
+    with only its template version string put back to ``/1`` hashes to the original T1 value, so no sentence,
+    limitation, hypothesis or evidence value of the four legacy operations changed."""
     doc = compose(ALL[op](), lang, {}, result_sha256=SHA)
     assert doc["version"] == "axiom.insight/1"
-    assert doc["identity"]["insight_sha256"] == LEGACY_HASHES[(op, lang)]
+    assert doc["identity"]["insight_sha256"] == _expected_hash(op, lang)
+    back = copy.deepcopy(doc)
+    back["identity"]["template_version"] = _TEMPLATES_1
+    assert insight_hash(back) == LEGACY_HASHES[(op, lang)]
 
 
 @pytest.mark.parametrize("op", ALL)
@@ -204,7 +233,7 @@ def test_verification_never_modifies_the_document_or_the_core_result(op: str, la
     assert json.dumps(first, sort_keys=True) == json.dumps(
         second, sort_keys=True
     )  # deterministic report
-    assert doc["identity"]["insight_sha256"] == LEGACY_HASHES[(op, lang)]
+    assert doc["identity"]["insight_sha256"] == _expected_hash(op, lang)
 
 
 # --- positive: every operation, both languages, every supported predicate ------------------------------------------

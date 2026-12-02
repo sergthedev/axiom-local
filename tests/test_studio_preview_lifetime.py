@@ -52,14 +52,18 @@ class Env:
         self.now = [1000.0]
         self.executed: list[Any] = []
 
-        def spy(dataset, bound, limits):
+        def spy(dataset, bound, limits, **kwargs):
             self.executed.append(bound.plan_sha256)
-            return execute(dataset, bound, limits)
+            return execute(dataset, bound, limits, **kwargs)
 
+        # The composed service hands the Guard its own executor (T4's cancellable ``_execute``), which
+        # calls ``service_module.execute``; the spy therefore sits on that function instead of replacing
+        # the Guard's executor argument, and still sees exactly the calls that reach the Core.
+        monkeypatch.setattr(service_module, "execute", spy)
         monkeypatch.setattr(
             service_module,
             "Guard",
-            functools.partial(Guard, clock=lambda: self.now[0], executor=spy, ttl_seconds=TTL),
+            functools.partial(Guard, clock=lambda: self.now[0], ttl_seconds=TTL),
         )
         self.svc = Service(data_dir=tmp_path / "data")
         self.tmp = tmp_path
