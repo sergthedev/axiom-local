@@ -149,7 +149,11 @@ def compose(
     ]
     if cand["truncated"]:
         limits.append({"id": "l.truncated", "text": _truncation_text(cand["truncated"], language)})
-    if any(f["kind"] == "relate.association" and f["values"]["undefined"] for f in facts):
+    if any(
+        (f["kind"] == "relate.association" and f["values"]["undefined"])
+        or f["kind"] == "corr_matrix.undefined"
+        for f in facts
+    ):
         limits.append(
             {
                 "id": "l.undefined",

@@ -20,7 +20,8 @@ evaluation exist; a first desktop UI slice (Studio) is under review.**
 | Package skeleton, tests, lint, CI | Implemented (Issue #1) |
 | CSV input guard, typed plans, canonical results | Implemented (Issue #2), see [ADR 0003](docs/decisions/0003-input-guard-and-dataset-snapshot.md), [ADR 0005](docs/decisions/0005-typed-plans-binding-and-result-serialization.md) |
 | Inspect, Relate (Pearson/Spearman), Compare, Cluster (K-means) | Implemented (Issue #2); measured on one macOS arm64 machine, see [EXP-001](docs/evidence/experiments/EXP-001-issue2-numerical-validation/MANIFEST.md) |
-| Correlation matrix, outlier flags, p-values | Not implemented (deferred or out of scope) |
+| Correlation matrix (`relate.corr_matrix`, Pearson/Spearman, explicit pairwise or listwise missing policy) | Implemented, **under review** (Issue #34); manual route only; expert review pending. See [ADR 0023](docs/decisions/0023-correlation-matrix.md), [method card](docs/methods/relate.corr_matrix.en.md), [EXP-014](docs/evidence/experiments/EXP-014-corr-matrix-validation/MANIFEST.md) |
+| Outlier flags, p-values | Not implemented (deferred or out of scope) |
 | Analysis Passport, fresh-process replay, cross-platform comparison | Implemented (Issue #3, accepted; ADRs 0007 and 0008 ratified), see [ADR 0007](docs/decisions/0007-analysis-passport-and-environment-capture.md), [ADR 0008](docs/decisions/0008-replay-mismatch-classification-and-comparison-criteria.md), [EXP-004](docs/evidence/experiments/EXP-004-replay-benchmark/MANIFEST.md), [EXP-005](docs/evidence/experiments/EXP-005-cross-platform/MANIFEST.md) |
 | Router candidate contract, schema projection, AXIOM Guard (confirmation before any dispatch) | Implemented, under review (Issue #4), see [ADR 0009](docs/decisions/0009-ax01-candidate-contract-and-schema-projection.md), [ADR 0010](docs/decisions/0010-axiom-guard-confirmation-and-dispatch.md) |
 | AXBENCH bilingual routing benchmark (synthetic draft, unreviewed) and rule baseline | Draft tooling under review (Issue #4), see [dataset card](data/axbench/DATASET_CARD.md), [ADR 0011](docs/decisions/0011-axbench-benchmark-metrics-and-sealing.md); rule baseline measured on validation only ([EXP-008](docs/evidence/experiments/EXP-008-axbench-rule-baseline/MANIFEST.md)) |
@@ -42,7 +43,7 @@ Requires Python 3.12 (3.11 is not supported, see [ADR 0002](docs/decisions/0002-
 and [uv](https://docs.astral.sh/uv/).
 
 ```bash
-uv sync --locked      # create .venv from uv.lock (runtime: numpy, pydantic, scikit-learn, threadpoolctl; dev: pytest, ruff)
+uv sync --locked      # create .venv from uv.lock (runtime: numpy, pydantic, scikit-learn, scipy, threadpoolctl; dev: pytest, ruff)
 uv run pytest         # tests
 uv run ruff check .   # lint
 uv run ruff format --check .

@@ -28,6 +28,9 @@ if TYPE_CHECKING:
 
 MAX_CACHED = 32
 INSIGHT_TIMEOUT_S = 45.0
+#: Results the model is never asked about: only the deterministic templates describe them. A new
+#: method is not exposed to the model's interpretation contract without a separate approval.
+DETERMINISTIC_ONLY_OPERATIONS = frozenset({"corr_matrix"})
 
 
 class InsightRuntime:
@@ -139,6 +142,8 @@ class InsightRuntime:
             doc = self._deterministic(record, language, context, hints, reason)
             return reply(reason, doc, status, code, **extra)
 
+        if record.result.core["operation"] in DETERMINISTIC_ONLY_OPERATIONS:
+            return fallback("deterministic_only")  # the model is never asked (Issue #34)
         if not ax.ready:
             state = ax.state
             return fallback("model_busy" if state == "busy" else "model_unavailable", code=state)

@@ -26,7 +26,7 @@ from typing import Any
 
 from axiom import __version__ as axiom_version
 from axiom.canonical import canonical_dumps, sha256_hex
-from axiom.engine import AnalysisResult
+from axiom.engine import CANCELLABLE_OPERATIONS, AnalysisResult, execute
 from axiom.environment import capture_environment
 from axiom.errors import AxiomError, InputError, PlanError
 from axiom.ingest import CsvProfile, Dataset, load_csv_bytes
@@ -207,6 +207,11 @@ class Service:
             DiagnosticCounts()
         )  # counts of closed identifiers; memory only (INT-001B T1)
         self._inflight: Any = None  # the Guard request context of the AX-01 request being served
+        # Cooperative cancellation of the confirmed run being computed (Issue #34). Set by the light
+        # cancel_run operation; checked by operations that support it between units of work.
+        self._run_cancel = threading.Event()
+        self._run_active = False
+        self._run_operation: str | None = None
         self._inflight_cancelled = False
         # name -> (handler, heavy). Heavy operations touch files or compute and run off the reader.
         self.operations: dict[str, tuple[Any, bool]] = {
@@ -229,6 +234,7 @@ class Service:
             "edit_plan": (self.op_edit_plan, False),
             "cancel_preview": (self.op_cancel_preview, False),
             "confirm_run": (self.op_confirm_run, True),
+            "cancel_run": (self.op_cancel_run, False),
             "get_analysis": (self.op_get_analysis, False),
             "plot_data": (self.op_plot_data, True),
             "create_passport": (self.op_create_passport, True),
@@ -659,7 +665,7 @@ class Service:
     def _activate(self, ld: LoadedDataset) -> None:
         with self._lock:
             if self._guard is None:
-                self._guard = Guard(ld.dataset, limits=self.limits)
+                self._guard = Guard(ld.dataset, limits=self.limits, executor=self._execute)
             else:
                 self._guard.set_dataset(ld.dataset)  # every open preview and request goes stale
             self._active = ld.id
@@ -853,16 +859,58 @@ class Service:
 
     # ------------------------------------------------------------------ execution
 
+    def _execute(self, dataset: Dataset, bound: Any, limits: Limits) -> AnalysisResult:
+        """The Guard's executor: the Core's ``execute`` with this session's cancellation flag."""
+        return execute(dataset, bound, limits, cancel=self._run_cancel.is_set)
+
+    def op_cancel_run(self, params: dict[str, Any]) -> dict[str, Any]:
+        """Request that the confirmed run being computed stop (light; answers while it is busy).
+
+        This is a *request*, not a completed cancellation. The answer says whether a run was active
+        (``requested``) and whether that operation checks for cancellation at all (``supported``;
+        today only the correlation matrix). The run stops only at its next checkpoint, between cells
+        and once more before the result is returned; a kernel call or the eigensolver already
+        running is never interrupted. If the request arrives after the last checkpoint the run
+        completes and its result is returned and stored as usual. The outcome is whatever
+        ``confirm_run`` then answers: the structured error ``cancelled`` (no result, no recent
+        entry, no Passport, the preview stays consumed) or the finished analysis.
+        """
+        _only(params, set())
+        with self._lock:
+            active = self._run_active
+            supported = active and self._run_operation in CANCELLABLE_OPERATIONS
+            if supported:
+                self._run_cancel.set()
+        return {"requested": supported, "active": active, "supported": supported}
+
     def op_confirm_run(self, params: dict[str, Any]) -> dict[str, Any]:
         _only(params, {"dataset_id", "token", "digest"})
         guard, ld = self._require_guard(_id_param(params, "dataset_id"))
         token, digest = params["token"], params["digest"]
         with self._lock:
             view = self._views.get(token) if isinstance(token, str) else None
+            self._run_cancel.clear()
+            self._run_active = True
+            self._run_operation = (view or {}).get("operation")
         t0 = time.perf_counter()
-        result = guard.confirm(
-            token, digest
-        )  # GuardError / AxiomError propagate as structured errors
+        try:
+            result = guard.confirm(
+                token, digest
+            )  # GuardError / AxiomError propagate as structured errors
+        except AxiomError as exc:
+            if exc.code == "cancelled":
+                # The Guard consumed the preview before dispatching, so it stays one-shot: drop
+                # this service's copy too. No record, recent entry, Passport or file is written.
+                with self._lock:
+                    self._views.pop(token, None)
+                    if self._latest_view == token:
+                        self._latest_view = None
+            raise
+        finally:
+            with self._lock:
+                self._run_active = False
+                self._run_operation = None
+                self._run_cancel.clear()
         seconds = time.perf_counter() - t0
         with self._lock:
             self._views.pop(token, None)

@@ -1,0 +1,113 @@
+{
+  "dataset_sha256": "44cbe8dc6374105bc24f911415697989a9a71172bdfd30683b892b2fdc5a9245",
+  "plans": {
+    "cluster.json": {
+      "canonical_bytes": 3736,
+      "operation": "cluster",
+      "plan_sha256": "4ecbddffb1c5597b107521f484df67b607d1ccb3aa22d0e6b8362beed793585b",
+      "result_sha256": "b35d088c72841f5b60e59ae705905d6548a3cc54b3dd0883008d88dfe6d70459"
+    },
+    "compare.json": {
+      "canonical_bytes": 2450,
+      "operation": "compare",
+      "plan_sha256": "ed580c6808349ffb16fb2c440e54fb5bafb2c55e95853e87e976f6bc9e534794",
+      "result_sha256": "9c386d00e08ec4605a222e83e5fce7c3c12bc58d75875ba1bbc8ccbf833b6757"
+    },
+    "corr_matrix_pearson_pairwise.json": {
+      "canonical_bytes": 2321,
+      "operation": "corr_matrix",
+      "plan_sha256": "c225eb3a5fe5fc4c798faf2b04f7d7eb7689fb75c002f08e2e427eb8c9eedfb4",
+      "result_sha256": "5ec4ec323ba5b85e732071368626c2f71f77d6dd629f505a6a9b77b246b76e78"
+    },
+    "inspect.json": {
+      "canonical_bytes": 2180,
+      "operation": "inspect",
+      "plan_sha256": "29eeb0cd852ac56dc1c0eb16c1b48147fbd9424d2be13a128b1734dde8ef528c",
+      "result_sha256": "61ad38f06e55508058f3f01cb73ba2edf09f9954616ea2359d22aeb161c77875"
+    },
+    "relate_pearson.json": {
+      "canonical_bytes": 1338,
+      "operation": "relate",
+      "plan_sha256": "215923a3901b551622d2e586d48074e9e5e4d9961cb961559e6800af59e49329",
+      "result_sha256": "a5a3a09067e0c08bdd8a5225d323d24b0a34bc88e41d43d95f994bc63ecceaa9"
+    },
+    "relate_spearman.json": {
+      "canonical_bytes": 1348,
+      "operation": "relate",
+      "plan_sha256": "7e1a7726a3063af7e0c5e36c206a0a69da021bee9143f72216446cf0442b4f40",
+      "result_sha256": "7ccd02a9de6dd91ba6d89caa04274bf4a2ec97436e8c308a0a1b06fe3ea4f4c2"
+    }
+  },
+  "reference_passports": {
+    "example__cluster.passport.json": {
+      "failed": [],
+      "integrity": [
+        "pass"
+      ],
+      "result_sha256": "b35d088c72841f5b60e59ae705905d6548a3cc54b3dd0883008d88dfe6d70459"
+    },
+    "example__compare.passport.json": {
+      "failed": [],
+      "integrity": [
+        "pass"
+      ],
+      "result_sha256": "9c386d00e08ec4605a222e83e5fce7c3c12bc58d75875ba1bbc8ccbf833b6757"
+    },
+    "example__inspect.passport.json": {
+      "failed": [],
+      "integrity": [
+        "pass"
+      ],
+      "result_sha256": "61ad38f06e55508058f3f01cb73ba2edf09f9954616ea2359d22aeb161c77875"
+    },
+    "example__relate_pearson.passport.json": {
+      "failed": [],
+      "integrity": [
+        "pass"
+      ],
+      "result_sha256": "a5a3a09067e0c08bdd8a5225d323d24b0a34bc88e41d43d95f994bc63ecceaa9"
+    },
+    "example__relate_spearman.passport.json": {
+      "failed": [],
+      "integrity": [
+        "pass"
+      ],
+      "result_sha256": "7ccd02a9de6dd91ba6d89caa04274bf4a2ec97436e8c308a0a1b06fe3ea4f4c2"
+    },
+    "synthetic5000__cluster.passport.json": {
+      "failed": [],
+      "integrity": [
+        "pass"
+      ],
+      "result_sha256": "e8e1398f05f1d46f7592dc20a5460cf662dca81b8f5e57632cb16a7fd596581b"
+    },
+    "synthetic5000__compare.passport.json": {
+      "failed": [],
+      "integrity": [
+        "pass"
+      ],
+      "result_sha256": "c565c5aa67417d8c96b6b73aa7453a58770b5d3ee7926e7511fd8858dd304b5f"
+    },
+    "synthetic5000__inspect.passport.json": {
+      "failed": [],
+      "integrity": [
+        "pass"
+      ],
+      "result_sha256": "53fdc5d33a925348b82fd4c8d677b403f2011775fbb65eb11e78f3f83330f973"
+    },
+    "synthetic5000__relate_pearson.passport.json": {
+      "failed": [],
+      "integrity": [
+        "pass"
+      ],
+      "result_sha256": "0bc01672376565491121dcaf5fe253c82549410f5463065c3efb48cd5ac0126d"
+    },
+    "synthetic5000__relate_spearman.passport.json": {
+      "failed": [],
+      "integrity": [
+        "pass"
+      ],
+      "result_sha256": "a90081d16f542e7e41625c8c233f206969d3096397e46fdcd65c84fd12342df9"
+    }
+  }
+}

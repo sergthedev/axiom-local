@@ -1,7 +1,7 @@
 /** Payload types of the Studio service protocol `axiom.studio/1` (see src/axiom_studio/service.py). */
 
 export type ColumnKind = "numeric" | "text";
-export type OperationName = "inspect" | "relate" | "compare" | "cluster";
+export type OperationName = "inspect" | "relate" | "compare" | "cluster" | "corr_matrix";
 export type ThemeSetting = "dark" | "light" | "system";
 export type Language = "en" | "tr";
 
@@ -155,7 +155,8 @@ export type PlanInput =
       n_init?: number;
       max_iter?: number;
       tol?: number;
-    };
+    }
+  | { operation: "corr_matrix"; columns: string[]; method: "pearson" | "spearman"; missing: "pairwise" | "listwise" };
 
 export interface ConfirmationView {
   token: string;
@@ -297,6 +298,32 @@ export interface ClusterResult {
   clusters: ClusterInfo[];
   postconditions: Record<string, boolean>;
   diagnostics: Record<string, boolean>;
+}
+/** `axiom.result.corr_matrix/1` (Issue #34): every matrix is p x p in the selected column order. */
+export interface CorrMatrixUndefined {
+  code: string;
+  columns: string[];
+}
+export interface CorrMatrixResult {
+  result_version: string;
+  method_id: string;
+  method: "pearson" | "spearman";
+  missing: "pairwise" | "listwise";
+  columns: string[];
+  n_rows_total: number;
+  minimum_n: number;
+  coefficients: (number | null)[][];
+  n: number[][];
+  undefined: (CorrMatrixUndefined | null)[][];
+  per_column: { name: string; n_valid: number; n_missing: number }[];
+  listwise: { n_used: number; n_excluded: number; excluded: { row_ordinals: number[]; row_ordinals_truncated: boolean } } | null;
+  psd_diagnostic: {
+    status: "computed" | "not_computed";
+    reason: string | null;
+    min_eigenvalue: number | null;
+    tolerance: number | null;
+    classification: "negative_eigenvalue_beyond_tolerance" | "inconclusive_within_tolerance" | "no_negative_eigenvalue_beyond_tolerance" | null;
+  };
 }
 export interface ResultCore {
   schema_version: string;
@@ -447,7 +474,16 @@ export interface EligibilityPreview {
   dataset_sha256: string;
   k?: number;
   enough_rows?: boolean;
-  per_column?: { column: string; n_missing: number }[];
+  per_column?: { column: string; n_missing: number; n_valid?: number; below_minimum?: boolean }[];
+  /** Correlation matrix only. */
+  missing?: "pairwise" | "listwise";
+  method?: "pearson" | "spearman";
+  n_columns?: number;
+  n_pairs?: number;
+  minimum_n?: number;
+  n_pair_min?: number;
+  n_pair_max?: number;
+  n_pairs_below_minimum?: number;
   n_groups?: number;
   n_measure_missing?: number;
   n_measure_valid?: number;

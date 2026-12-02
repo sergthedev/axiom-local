@@ -83,12 +83,17 @@ def test_the_scope_lock_keeps_its_exclusions_and_states_the_two_narrow_amendment
     assert "RAG" in agents.split("Still out of scope")[1].split("## ")[0]
 
 
-def test_the_dependency_policy_is_not_applied_early() -> None:
+def test_the_dependency_policy_is_applied_exactly_as_approved() -> None:
+    # T1 asserted that scipy was not yet a direct dependency. T4 (Issue #34) applies the owner's
+    # policy: scipy is direct and pinned at the version already locked; statsmodels and pandas
+    # stay absent.
     pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     dependencies = pyproject.split("dependencies = [")[1].split("]")[0]
-    assert (
-        "scipy" not in dependencies and "statsmodels" not in pyproject and "pandas" not in pyproject
-    )
+    assert '"scipy==1.18.1"' in dependencies
+    assert "statsmodels" not in pyproject and "pandas" not in pyproject
+    lock = (ROOT / "uv.lock").read_text(encoding="utf-8")
+    assert lock.count('name = "scipy"\nversion = "1.18.1"') == 1
+    assert '{ name = "scipy", specifier = "==1.18.1" }' in lock
     tickets = (
         ROOT / "docs" / "research" / "intelligence-001" / "TICKETS_AND_DEPENDENCIES.md"
     ).read_text(encoding="utf-8")
