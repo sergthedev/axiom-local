@@ -13,3 +13,11 @@ uv run python examples/run_example.py examples/plans/compare.json
 ```
 
 The synthetic data have no meaning beyond exercising the engine. Results computed from them are not findings.
+
+## Invented Turkish-character demonstration data
+
+`demo_turkiye_ornek.csv` (60 rows; columns `şehir`, `bölge`, `gelir`, `eğitim_yılı`, `işsizlik_oranı`; four `gelir`
+values left empty on purpose) is **entirely invented**: the place names are fictional and the values come from a seeded
+formula in `make_turkish_demo.py` (standard library only; re-running it reproduces the file byte for byte, SHA-256
+`6c9944990e59869c585313326165e893b7cc5702faa45a349351fd83568735af`). It is project-authored, MIT-licensed, and exists to
+exercise Turkish characters and missing values. It contains no real measurement and no finding.

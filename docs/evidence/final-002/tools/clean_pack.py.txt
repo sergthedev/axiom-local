@@ -1,0 +1,28 @@
+"""Create a distribution copy of an AX-01 pack with local build residue removed (reads the source, writes a new folder)."""
+import json, os, shutil, subprocess, sys
+from pathlib import Path
+from axiom_studio.ax01.manifest import load_registry, tree_sha256, verify_pack
+
+src, dst = Path(sys.argv[1]), Path(sys.argv[2])
+if dst.exists():
+    raise SystemExit("destination exists")
+subprocess.run(["/bin/cp", "-c", "-R", str(src), str(dst)], check=True)
+rt = dst / "runtime"
+sp = rt / "lib/python3.12/site-packages"
+# 1. console-script launchers carry absolute interpreter paths of the build machine and are not used by the worker
+removed = 0
+for p in (sp / "bin").glob("*"):
+    p.unlink(); removed += 1
+(sp / "bin").rmdir()
+# 2. bytecode records the build-time source path: drop it and recompile with the path prefix stripped
+for p in list(rt.rglob("__pycache__")):
+    shutil.rmtree(p)
+py = rt / "bin/python3.12"
+subprocess.run([str(py), "-I", "-m", "compileall", "-q", "-j", "0", "-f", "--invalidation-mode", "unchecked-hash",
+                "-s", str(rt), "-p", "/ax01-runtime", str(rt / "lib")], check=True)
+manifest = json.loads((dst / "manifest.json").read_text())
+manifest["runtime"]["tree_sha256"] = tree_sha256(rt)
+manifest["build"]["distribution"] = "release-preview copy: console launchers removed, bytecode recompiled with build paths stripped"
+(dst / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
+report, _ = verify_pack(dst, load_registry()); report.raise_if_bad()
+print("removed launchers:", removed, "verified", report.files_checked, "files", report.bytes_checked, "bytes")

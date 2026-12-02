@@ -1,0 +1,15 @@
+import hashlib, os, sys
+from pathlib import Path
+home = Path.home()
+roots = [home/"Library"/d/"dev.axiom-local.studio" for d in ("Application Support","Logs","Caches","WebKit","HTTPStorages","Saved Application State")]
+roots += [home/"Library/Preferences/dev.axiom-local.studio.plist", Path("/Applications/AXIOM Studio.app"),
+          home/"axiom-models", home/"axiom-studio-build/ax01-pack", home/"Desktop/AXIOM_FINAL"]
+h = hashlib.sha256(); n = 0
+for r in roots:
+    if not r.exists(): h.update(f"MISSING {r}\n".encode()); continue
+    it = [r] if r.is_file() else [r] + [Path(d)/f for d, ds, fs in os.walk(r) for f in ds+fs]
+    for p in sorted(it):
+        try: st = os.lstat(p)
+        except OSError: continue
+        h.update(f"{p} {st.st_mode} {st.st_size} {st.st_mtime_ns}\n".encode()); n += 1
+print(n, h.hexdigest())
