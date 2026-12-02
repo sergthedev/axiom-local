@@ -1,7 +1,7 @@
 # AGENTS.md — canonical engineering rules for AXIOM
 
 This file is the single canonical source of rules for every contributor, human or AI.
-`CLAUDE.md` only points here; do not duplicate rules in other files.
+Tool-specific local workflow instructions belong on the engineering work branch; do not duplicate rules in other files.
 
 ## Project in one paragraph
 
@@ -14,8 +14,8 @@ All numbers come from the engine; the model never calculates or alters results.
 | Role | Who |
 |------|-----|
 | Product owner (approves merges) | Repository owner |
-| Technical lead, research lead, reviewer | ChatGPT |
-| Implementation engineer | Claude Code |
+| Technical lead, research lead, reviewer | Assigned review role |
+| Implementation engineer | Assigned contributor |
 
 GitHub is the single source of truth. Issues define scope; pull requests carry review.
 
@@ -96,7 +96,6 @@ other roadmap item, ticket or ADR can widen the scope lock; only the owner can**
 - Public documentation is written in professional English.
 - Lint (`ruff`) and tests (`pytest`) must pass locally before pushing.
 
-## Repository-owned skills
+## Local development tooling
 
-Only two minimal skills exist, under `.claude/skills/`: `axiom-source` (provenance workflow) and
-`axiom-pr` (review/evidence checklist). Others are deferred until needed.
+Tool-specific automation instructions are maintained on the engineering work branch. They are not required to build or run the product. All scientific provenance and contribution records remain in `docs/evidence/`.

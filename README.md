@@ -1,73 +1,61 @@
-# AXIOM (axiom-local)
+# AXIOM
 
-Open-source research prototype for local, bounded and reproducible statistical analysis; specialized bilingual intent
-parsing under development.
+**Local-first, verifiable statistical analysis.**
 
-AXIOM is a small, offline data-analysis workbench. A deterministic Python statistical engine performs all
-calculations. A planned optional intent router (AX-01) may only propose one of four supported analyses for the person
-to confirm; it never computes or alters results. **No model has been trained or evaluated for AXIOM yet.** Target
-platforms: macOS on Apple Silicon first, Windows later.
+AXIOM is an open-source research workbench for economic and statistical data. It combines a deterministic Python engine, a desktop interface and an optional local language-model planner. The model proposes an analysis; the person reviews and confirms it; the engine performs the calculations.
 
-## Status
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) [![Python 3.12](https://img.shields.io/badge/Python-3.12-blue.svg)](pyproject.toml)
 
-**Research prototype, early development.** The repository contains governance, CI, the deterministic statistical
-core (Issue #2) with verification and replay (Issue #3), and, under review for Issue #4, the router candidate
-contract, the AXIOM Guard, the AXBENCH benchmark tooling and a rule baseline. **No trained model and no model
-evaluation exist; a first desktop UI slice (Studio) is under review.**
+> **Development preview — not a production release.** This documentation branch contains the Q4 checkpoint `6bfe797e`; the newer integration candidate [PR #49](https://github.com/sergthedev/axiom-local/pull/49) at `7cd36542` passed offline QA. Neither the newer staged application nor native QA has been completed. The default branch remains the earlier baseline.
 
-| Area | Status |
-|------|--------|
-| Package skeleton, tests, lint, CI | Implemented (Issue #1) |
-| CSV input guard, typed plans, canonical results | Implemented (Issue #2), see [ADR 0003](docs/decisions/0003-input-guard-and-dataset-snapshot.md), [ADR 0005](docs/decisions/0005-typed-plans-binding-and-result-serialization.md) |
-| Inspect, Relate (Pearson/Spearman), Compare, Cluster (K-means) | Implemented (Issue #2); measured on one macOS arm64 machine, see [EXP-001](docs/evidence/experiments/EXP-001-issue2-numerical-validation/MANIFEST.md) |
-| Correlation matrix (`relate.corr_matrix`, Pearson/Spearman, explicit pairwise or listwise missing policy) | Implemented, **under review** (Issue #34); manual route only; expert review pending. See [ADR 0023](docs/decisions/0023-correlation-matrix.md), [method card](docs/methods/relate.corr_matrix.en.md), [EXP-014](docs/evidence/experiments/EXP-014-corr-matrix-validation/MANIFEST.md) |
-| Outlier flags, p-values | Not implemented (deferred or out of scope) |
-| Analysis Passport, fresh-process replay, cross-platform comparison | Implemented (Issue #3, accepted; ADRs 0007 and 0008 ratified), see [ADR 0007](docs/decisions/0007-analysis-passport-and-environment-capture.md), [ADR 0008](docs/decisions/0008-replay-mismatch-classification-and-comparison-criteria.md), [EXP-004](docs/evidence/experiments/EXP-004-replay-benchmark/MANIFEST.md), [EXP-005](docs/evidence/experiments/EXP-005-cross-platform/MANIFEST.md) |
-| Router candidate contract, schema projection, AXIOM Guard (confirmation before any dispatch) | Implemented, under review (Issue #4), see [ADR 0009](docs/decisions/0009-ax01-candidate-contract-and-schema-projection.md), [ADR 0010](docs/decisions/0010-axiom-guard-confirmation-and-dispatch.md) |
-| AXBENCH bilingual routing benchmark (synthetic draft, unreviewed) and rule baseline | Draft tooling under review (Issue #4), see [dataset card](data/axbench/DATASET_CARD.md), [ADR 0011](docs/decisions/0011-axbench-benchmark-metrics-and-sealing.md); rule baseline measured on validation only ([EXP-008](docs/evidence/experiments/EXP-008-axbench-rule-baseline/MANIFEST.md)) |
-| AX-01 language model | Not trained; candidate checkpoints and an optional Apple Silicon environment prepared ([ADR 0012](docs/decisions/0012-optional-model-environment.md)) |
-| Desktop UI (Studio) | First slice implemented for development launch on macOS (Tauri 2 + React + Python sidecar); no packaging, no Windows, AX-01 not connected. See [docs/studio](docs/studio/README.md) and [ADR 0013](docs/decisions/0013-studio-architecture.md) |
-| Model training | Planned, protocols only; no results exist |
+## Capabilities
 
-See [docs/roadmap.md](docs/roadmap.md) and [docs/evidence/CLAIMS.md](docs/evidence/CLAIMS.md).
+| Module | What it does | Status in this candidate |
+|---|---|---|
+| Inspect | Descriptive statistics, column profiles, missing data | Implemented |
+| Relate | Pearson and Spearman correlation | Implemented |
+| Compare | Group-level descriptive summaries | Implemented |
+| Cluster | Reproducible K-means | Implemented |
+| Correlation matrix | Pearson/Spearman; explicit pairwise or listwise missing-value policy; heatmap and table | Implemented, manual route; native QA and expert review pending |
+| AX Guard | Typed plans, validation and explicit one-shot confirmation before dispatch | Implemented |
+| AX Passport | Dataset, plan, result and environment identity; fresh-process replay | Implemented |
+| AX Insights | Bilingual deterministic evidence and explanations, hypotheses kept separate from findings | Implemented; new claim verifier remains offline-only |
+| AX-01 | Optional local Qwen3-1.7B planner with exploratory TR04 LoRA adapter | Earlier local pack and smoke integration exist; task accuracy not established |
+| Intelligence extensions | Deterministic intent reader, independent verdict checker, schema-constrained output and mock logits adapter | Implemented in shadow/mock form; not wired into live generation |
+| AXIOM Studio | CSV import, schema review, manual and rules modes, charts, results, history and Passport | Desktop prototype; Apple Silicon first; latest candidate native QA pending |
+| Independent evaluation | Draft protocol, grouped splits, leakage and agreement checks | Preparation only; no human collection or model scoring authorized |
+
+No forecasting, regression, p-values, causal inference, arbitrary code execution, cloud inference or telemetry. A correlation is not a causal conclusion.
 
 ## Architecture
 
-Typed plan → deterministic engine → canonical result with identities (raw-byte hash, typed dataset hash, plan hash,
-result hash). A hash shows identity and integrity, not correctness. Details and unvalidated assumptions:
-[docs/architecture.md](docs/architecture.md) and the [ADRs](docs/decisions/README.md).
+```mermaid
+flowchart TD
+    A[CSV and reviewed schema] --> B[AXIOM Studio]
+    B --> C[Manual or rules plan]
+    B --> D[Optional AX-01 proposal]
+    C --> E[AX Guard: validate and preview]
+    D --> E
+    E --> F[Explicit user confirmation]
+    F --> G[AX Core: deterministic computation]
+    G --> H[Results and AX Insights]
+    G --> I[AX Passport and replay]
+```
 
-## Install and test
+The language model does not compute statistics. The numerical engine does not depend on a model. Manual analysis works without a model pack. Identity hashes establish integrity, not correctness. See [architecture](docs/architecture.md) and [reproducibility](docs/reproducibility.md).
 
-Requires Python 3.12 (3.11 is not supported, see [ADR 0002](docs/decisions/0002-dependency-stack-and-python-version.md))
-and [uv](https://docs.astral.sh/uv/).
+## Quick start — Core
+
+Python 3.12 and [uv](https://docs.astral.sh/uv/) are required. From a checkout of this branch:
 
 ```bash
-uv sync --locked      # create .venv from uv.lock (runtime: numpy, pydantic, scikit-learn, scipy, threadpoolctl; dev: pytest, ruff)
-uv run pytest         # tests
-uv run ruff check .   # lint
+uv sync --locked
+uv run pytest
+uv run ruff check .
 uv run ruff format --check .
 ```
 
-## Library example
-
-```python
-from axiom import ColumnSpec, CsvProfile, load_csv, parse_plan_json, run
-
-profile = CsvProfile(
-    columns=(ColumnSpec(name="region", kind="text"), ColumnSpec(name="income", kind="numeric"))
-)
-dataset = load_csv("data.csv", profile)  # explicit schema; nothing is guessed
-plan = parse_plan_json(
-    '{"schema_version":"axiom.plan/1","operation":"compare","group_by":"region","measure":"income"}'
-)
-result = run(dataset, plan)
-print(result.canonical_json, result.result_sha256)
-```
-
-A complete synthetic example with one plan per operation is in [examples/](examples/README.md).
-
-## Verify and replay
+Run a reproducible synthetic example:
 
 ```bash
 uv run python -m axiom analyze --data examples/synthetic_regions.csv \
@@ -75,32 +63,48 @@ uv run python -m axiom analyze --data examples/synthetic_regions.csv \
 uv run python -m axiom replay --passport passport.json --data examples/synthetic_regions.csv --runs 5
 ```
 
-The passport records the identities, inputs, full-precision result and environment; replay recomputes in fresh processes
-and reports `exact_match`, `numeric_agreement`, `numerical_discrepancy`, `execution_failure` or `integrity_mismatch`.
-Repeatability and agreement are not correctness ([docs/reproducibility.md](docs/reproducibility.md)).
+See [examples](examples/README.md). Replay distinguishes exact match, numerical agreement, discrepancy, execution failure and integrity mismatch.
 
-The exact commands, environment and exit statuses of the last verified run are recorded in
-[docs/evidence/DEVELOPMENT_LOG.md](docs/evidence/DEVELOPMENT_LOG.md).
+## Desktop preview
 
-## Repository map
+AXIOM Studio uses Tauri 2, React and a Python sidecar. Development and local Apple Silicon build instructions are in [Studio documentation](docs/studio/README.md) and [Build and update](docs/studio/BUILD_AND_UPDATE.md). No public installer, notarized build or Windows desktop release is available. The optional model pack is separate from the application; see [model card](MODEL_CARD.md).
 
-- `src/axiom/` – the deterministic core (`ingest`, `plan`, `kernels`, `ops_*`, `engine`, `canonical`) and verification
-  (`environment`, `passport`, `replay`, `agreement`, `partition`; CLI `python -m axiom`)
-- `src/axiom_router/` – router candidate contract, schema projection, semantic validation, Guard, prompt, rule router
-  (separate from `axiom`, so Core identities do not change)
-- `src/axbench/` – AXBENCH generator, audits, scoring, statistics, sealing (CLI `python -m axbench`);
-  `data/axbench/` – draft corpus and dataset card (no final test split)
-- `src/axeval/` – preparation tooling for the independent evaluation: item schema, grouped splits, leakage and
-  agreement checks, interval arithmetic (CLI `python -m axeval`; standard library only; no scoring of any system);
-  draft protocol documents in `docs/evaluation/`
-- `envs/model/` – optional Apple Silicon MLX-LM environment (separate lock, not needed for Core or CI)
-- `tests/` – tests, exact-arithmetic oracles, vendored NIST reference data
-- `benchmarks/` – scripts that produced the numbers in `docs/evidence/experiments/`
-- `docs/` – architecture, roadmap, reproducibility, demo, ADRs, research, evidence
-- `examples/` – synthetic example data and plans; `training/` – protocols only, no training run
-- `AGENTS.md` – canonical contribution and engineering rules
+## Verification and current limitations
 
-## License and third-party notices
+The Q4 source checkpoint in this branch reported 2,355 passing Python tests and 4 skipped on Linux; [Core CI](https://github.com/sergthedev/axiom-local/actions/runs/46837989921) and [Studio CI](https://github.com/sergthedev/axiom-local/actions/runs/46837990018) passed. The newer integration candidate has additional measured evidence:
 
-MIT, see [LICENSE](LICENSE). Dependency/model/data notices: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-Sources: [REFERENCES.md](REFERENCES.md). Citation metadata: [CITATION.cff](CITATION.cff) (no release or DOI exists).
+| Check | Result and revision |
+|---|---|
+| Python offline QA | 2,388 passed, 4 skipped on Linux at `fcef6fe` (before platform-specific test correction) |
+| Frontend checks | 158 tests passed; lint, typecheck and Vite build passed on Linux |
+| macOS Core at `da015acc` | 2,392 passed |
+| Windows Core at `da015acc` | 2,271 passed, 121 skipped |
+| Final candidate `7cd36542` | [macOS and Windows Core](https://github.com/sergthedev/axiom-local/actions/runs/46853163851) and [Studio](https://github.com/sergthedev/axiom-local/actions/runs/46853163825) CI succeeded |
+| Native Apple Silicon bundle | Not built; no artifact or checksum exists |
+
+See the [pinned offline QA report](https://github.com/sergthedev/axiom-local/blob/7cd36542b760669bd2436ef1605c370a065c118f/docs/evidence/final-001/Q5_QA_REPORT.md) for the test-only correction, scope and remaining checks. These results describe their named engineering commits, not fresh measurements on this documentation branch.
+
+- [Numerical validation](docs/evidence/experiments/EXP-001-issue2-numerical-validation/MANIFEST.md) and [correlation-matrix validation](docs/evidence/experiments/EXP-014-corr-matrix-validation/MANIFEST.md).
+- [Composition manifest](docs/evidence/final-001/COMPOSITION_MANIFEST.md) and [remaining integration gaps](docs/evidence/final-001/Q4_GAP_STATUS.md).
+- [Claims and evidence](docs/evidence/CLAIMS.md), [roadmap](docs/roadmap.md) and [independent evaluation preparation](docs/evaluation/README.md).
+
+CI does not establish native GUI usability, model accuracy, independent scientific validation or production readiness. Staged Apple Silicon packaging, native and accessibility QA, real tokenizer/runtime compatibility and independent human evaluation remain open. Historical experiment records refer to their own pinned revisions.
+
+## Repository structure
+
+| Path | Purpose |
+|---|---|
+| `src/axiom/` | Statistical engine, input validation, canonical results, Passport and replay |
+| `src/axiom_router/` | Typed planning contracts, Guard, rule router and offline intelligence extensions |
+| `src/axiom_studio/`, `studio/` | Desktop service, Insights, UI and native shell |
+| `src/axbench/`, `data/axbench/`, `training/` | Research benchmark and training protocols |
+| `src/axeval/`, `docs/evaluation/` | Independent evaluation preparation |
+| `envs/model/` | Separate optional Apple Silicon model environment |
+| `tests/`, `benchmarks/`, `examples/` | Verification suites, experiment scripts and synthetic examples |
+| `docs/` | Architecture, decisions, method cards, research and evidence |
+
+## Contributing, citation and license
+
+[Contribution guide](CONTRIBUTING.md) · [Security policy](SECURITY.md) · [Citation metadata](CITATION.cff) · [References](REFERENCES.md) · [Development provenance](docs/evidence/AI_CONTRIBUTIONS.md)
+
+AXIOM is licensed under the [MIT License](LICENSE). Third-party models, datasets and dependencies have separate terms; see [Third-party notices](THIRD_PARTY_NOTICES.md). No release DOI has been assigned.

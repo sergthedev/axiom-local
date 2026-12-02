@@ -1,4 +1,6 @@
-# AXIOM Studio (STUDIO-001 first slice, STUDIO-002 integration)
+# AXIOM Studio
+
+> This page describes the existing desktop foundation and earlier native build evidence. The integrated Q4 candidate adds a manual Pearson/Spearman correlation matrix and updated deterministic Insights templates. The newer intent/claim verifiers and constrained adapter are offline or mock-only, not live routing. See the [composition manifest](../evidence/final-001/COMPOSITION_MANIFEST.md) and [remaining gaps](../evidence/final-001/Q4_GAP_STATUS.md). The latest candidate has not been packaged or exercised on a native target Mac.
 
 A desktop interface for the deterministic Core and the Guard: open a CSV, review the schema, build a plan, review
 the exact Guard preview, confirm once, see the engine's result, create a passport. STUDIO-002 adds a standalone macOS
@@ -38,6 +40,7 @@ cd studio && npm run evidence                                        # regenerat
 | Import: native dialog, drop, explicit schema review, no guessing, structured Core errors | implemented |
 | Dataset explorer: identity hashes, schema, missing counts, paginated preview | implemented |
 | Manual Inspect, Relate (Pearson/Spearman), Compare, Cluster through Guard preview and one-shot confirmation | implemented |
+| Manual Pearson/Spearman correlation matrix, explicit missing-data policy | implemented in the integrated candidate; native QA and expert review pending |
 | Rules mode through the same Guard | implemented (rule baseline, see ADR) |
 | Results with plots, limitations, JSON export (file hash equals result identity) | implemented |
 | Passport creation, fresh-process replay, saved passports | implemented |
