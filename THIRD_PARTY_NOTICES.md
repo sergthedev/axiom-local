@@ -99,6 +99,8 @@ Studio builds copy these into the app or a pack on the person's machine; none is
 | Qwen3-1.7B weights (Qwen/Qwen3-1.7B, revision `70d244cc...`) | pinned | Apache-2.0 (upstream model license) | Model pack only, never in Git |
 | EXP-TR04 LoRA adapter (this project's exploratory training result) | SHA-256 `233de399...` | project license; trained on rights-screened synthetic template data | Model pack only, never in Git |
 
+The AX-01 adapter's training text is project-authored; the table layouts (column names and types) it refers to come from open datasets of the İzmir Büyükşehir Belediyesi Open Data Portal (https://acikveri.bizizmir.com/), CC BY 4.0 unless a dataset states otherwise (123 layouts under the portal's own licence, 2 CC BY; automated screen, not a legal opinion). The model pack ships its own `NOTICE.md` with the package-by-package licence table.
+
 The npm Tauri packages are pinned to 2.12.4 (the Rust crate is 2.12.7) so that their minor versions match.
 
 The intro video (`studio/src/intro/assets`) is a rendering of the owner-approved reference; its wordmark and slogan were

@@ -1,9 +1,9 @@
 cff-version: 1.2.0
-message: "If you use this software, please cite it using the metadata below. No release or DOI exists yet."
+message: "If you use this software, please cite it using the metadata below and identify the exact commit used. A research-preview pre-release (v0.2.0-preview.1) is prepared; no DOI exists."
 title: "AXIOM (axiom-local)"
 type: software
 authors:
   - alias: "sergthedev"
 repository-code: "https://github.com/sergthedev/axiom-local"
 license: MIT
-abstract: "Local-first, deterministic and verifiable data intelligence. Early development: a deterministic statistical core (Inspect, Relate, Compare, Cluster) exists; no language model or UI yet."
+abstract: "Open-source research prototype for local, deterministic and verifiable statistical analysis, with a desktop workbench and optional exploratory bilingual intent planner. The integrated candidate is not a production release."

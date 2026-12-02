@@ -1,0 +1,13 @@
+import sys, re, os
+from pathlib import Path
+from email.parser import Parser
+root = Path(sys.argv[1])
+sp = root/"runtime/lib/python3.12/site-packages"
+rows=[]
+for d in sorted(sp.glob("*.dist-info")):
+    meta=Parser().parsestr((d/"METADATA").read_text(errors="replace"))
+    lic=meta.get("License-Expression") or meta.get("License") or ""
+    cls=[c for c in meta.get_all("Classifier") or [] if c.startswith("License")]
+    files=[p.name for p in d.rglob("*") if p.is_file() and re.search(r"(?i)licen[sc]e|notice|copying",p.name)]
+    rows.append((meta["Name"],meta["Version"],lic[:60].replace("\n"," "),"; ".join(c.split(" :: ")[-1] for c in cls)[:60],len(files)))
+for r in rows: print(" | ".join(map(str,r)))

@@ -1,0 +1,6 @@
+import sys, json
+from pathlib import Path
+from axiom_studio.ax01.manifest import verify_pack, load_registry
+p = Path(sys.argv[1]); reg = load_registry()
+rep, man = verify_pack(p, reg); rep.raise_if_bad()
+print("verified", rep.files_checked, "files", rep.bytes_checked, "bytes", man["pack_id"], man["pack_version"])

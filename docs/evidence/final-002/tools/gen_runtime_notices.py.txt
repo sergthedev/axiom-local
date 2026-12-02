@@ -1,0 +1,18 @@
+import sys, re
+from pathlib import Path
+from email.parser import Parser
+sp = Path(sys.argv[1])/"runtime/lib/python3.12/site-packages"
+override = {"Jinja2":"BSD-3-Clause","markdown-it-py":"MIT","MarkupSafe":"BSD-3-Clause","mdurl":"MIT","safetensors":"Apache-2.0",
+            "tokenizers":"Apache-2.0","transformers":"Apache-2.0","protobuf":"BSD-3-Clause",
+            "scipy":"BSD-3-Clause (SciPy; bundled libraries carry their own notices in the package)","shellingham":"ISC"}
+print("| Package | Version | Licence (from package metadata) | Project page |\n|---|---|---|---|")
+for d in sorted(sp.glob("*.dist-info"), key=lambda p: p.name.lower()):
+    m = Parser().parsestr((d/"METADATA").read_text(errors="replace"))
+    name = m["Name"]
+    lic = override.get(name) or m.get("License-Expression") or (m.get("License") or "").split("\n")[0]
+    url = m.get("Home-page") or ""
+    if not url:
+        for pu in m.get_all("Project-URL") or []:
+            k,_,v = pu.partition(",")
+            if k.strip().lower() in ("homepage","home","source","repository","source code"): url=v.strip(); break
+    print(f"| {name} | {m['Version']} | {lic} | {url} |")
