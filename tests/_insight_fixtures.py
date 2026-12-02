@@ -207,8 +207,9 @@ def matrix_core(
 ) -> dict[str, Any]:
     """A hand-written correlation matrix of three columns (FINAL-001 Q4).
 
-    a-b is +0.9 (20 rows), a-c is -0.6 (18 rows), b-c is undefined (constant input) when ``undefined_pair``,
-    else +0.5 (16 rows). So the strongest positive pair is a-b, the strongest negative pair is a-c.
+    a-b is +0.9 (20 rows), a-c is -0.6 (18 rows), b-c is undefined (constant input) when
+    ``undefined_pair``, else +0.5 (16 rows). So the strongest positive pair is a-b and the
+    strongest negative pair is a-c.
     """
     bc = None if undefined_pair else 0.5
     coefficients = [[1.0, 0.9, -0.6], [0.9, 1.0, bc], [-0.6, bc, 1.0]]

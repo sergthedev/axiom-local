@@ -201,24 +201,45 @@ TEMPLATE2_HASHES = {
 _TEMPLATES_1 = "axiom.insight.templates/1"
 
 
+#: FINAL-001 Q4: template /3 (ties and scope named, relate small-n caution, exact band wording). Recorded on the
+#: composed tree after the change; the unchanged sentences are pinned in ``test_insights_q4.py``.
+TEMPLATE3_HASHES = {
+    ("relate", "en"): "9e37548f1181e71c9e3eaa3c8382621bdf076c4ca3ede38318a66f91b7faf2a7",
+    ("relate", "tr"): "1986e1c43e8eeeb3614963ef6028f1804d0f18d6cb25949c1450938aba2d325e",
+    ("inspect", "en"): "5c879826d589f73dabab39ee4320ddb5bc923eeb6da6d37c17a67bd9568c081b",
+    ("inspect", "tr"): "b3246eef740148926bb8f9f61fa18283270fb333a63dfedfc0875c0a01b2bf2d",
+    ("compare", "en"): "7ff3dd5acdf7d3c84f23a8e6cf1322e0046f16553cb5659828d6b33dd210ea84",
+    ("compare", "tr"): "1ffe1928a35772277630e0019c95c06799b5fb5ebd0831c8a0b9209af4b2a417",
+    ("cluster", "en"): "e78b8d2f07092b8c142e6fc3bd1a3925c04c62b103fb084e2bae6220a2e2a0bd",
+    ("cluster", "tr"): "8eee74a884ed49b462b93e4c9ffd3d182662491d697599fcce4a2d6c88711465",
+}
+_TEMPLATES_1 = "axiom.insight.templates/1"
+_TEMPLATES_2 = "axiom.insight.templates/2"
+
+
 def _expected_hash(op: str, lang: str) -> str:
     from axiom_studio.insights import TEMPLATE_VERSION
 
-    return (LEGACY_HASHES if TEMPLATE_VERSION == _TEMPLATES_1 else TEMPLATE2_HASHES)[(op, lang)]
+    table = {
+        _TEMPLATES_1: LEGACY_HASHES,
+        _TEMPLATES_2: TEMPLATE2_HASHES,
+    }.get(TEMPLATE_VERSION, TEMPLATE3_HASHES)
+    return table[(op, lang)]
 
 
 @pytest.mark.parametrize("op", ALL)
 @pytest.mark.parametrize("lang", LANGS)
 def test_legacy_documents_are_byte_identical_to_the_t1_baseline(op: str, lang: str) -> None:
-    """Under ``/1`` the hash is the T1 value; under ``/2`` the hash is the recorded ``/2`` value AND the document
-    with only its template version string put back to ``/1`` hashes to the original T1 value, so no sentence,
-    limitation, hypothesis or evidence value of the four legacy operations changed."""
+    """The document hash equals the recorded value of the current template version. For ``inspect``, nothing in the
+    document changed in /2 or /3, so putting only the version string back to /1 reproduces the T1 baseline hash; for
+    the other operations the exact differences are pinned sentence by sentence in ``test_insights_q4.py``."""
     doc = compose(ALL[op](), lang, {}, result_sha256=SHA)
     assert doc["version"] == "axiom.insight/1"
     assert doc["identity"]["insight_sha256"] == _expected_hash(op, lang)
-    back = copy.deepcopy(doc)
-    back["identity"]["template_version"] = _TEMPLATES_1
-    assert insight_hash(back) == LEGACY_HASHES[(op, lang)]
+    if op == "inspect":
+        back = copy.deepcopy(doc)
+        back["identity"]["template_version"] = _TEMPLATES_1
+        assert insight_hash(back) == LEGACY_HASHES[(op, lang)]
 
 
 @pytest.mark.parametrize("op", ALL)
@@ -423,18 +444,16 @@ def test_tied_extremes_must_be_disclosed() -> None:
     assert "ranking_mismatch" in one(wrong, TIED)["reasons"]
 
 
-def test_known_template_gap_the_extremes_sentence_names_one_group_when_means_tie() -> None:
-    """KNOWN GAP (recorded, not repaired): ``compare.extremes`` picks the first of tied groups, so its sentence
-    ('highest group mean ... B') is incomplete when C ties B. The verifier reports it; the template is unchanged."""
+def test_closed_template_gap_tied_group_extremes_are_named_and_the_document_verifies() -> None:
+    """CLOSED in template /3 (FINAL-001 Q4). Under /1 and /2 ``compare.extremes`` named the first of several groups
+    with equal means and this document was rejected with ``tie_undisclosed``. The fact now lists every tied group
+    (``hi_also``, ``lo_also``), the sentence says 'B and C tied', and the derived ranking claim names both."""
     doc = compose(TIED, "en", {}, result_sha256=SHA)
     report = V.verify_document(doc, TIED, result_sha256=SHA)
-    assert report["status"] == "rejected"
-    assert {r for c in report["claims"] if c["status"] == "rejected" for r in c["reasons"]} == {
-        "tie_undisclosed"
-    }
-    assert all(
-        c["status"] == "verified" for c in report["document"]
-    )  # the document is otherwise exactly the template
+    assert report["status"] == "verified", report
+    assert all(c["status"] == "verified" for c in report["document"])
+    text = next(f["text"] for f in doc["findings"] if "Highest group mean" in f["text"])
+    assert "B and C tied" in text
 
 
 def test_undefined_evidence_is_insufficient_not_rejected_or_verified() -> None:
@@ -489,15 +508,17 @@ def test_small_n_requires_a_hedge() -> None:
     )  # the threshold is a documented policy parameter
 
 
-def test_known_template_gap_small_correlations_carry_no_small_n_hedge() -> None:
-    """KNOWN GAP (recorded, not repaired): no relate/cluster limitation mentions small n, so the deterministic
-    relate document for n_used = 6 asserts a direction and band without the hedge the verifier requires."""
+def test_closed_template_gap_small_correlations_carry_a_small_n_caution() -> None:
+    """CLOSED in template /3 (FINAL-001 Q4). Under /1 and /2 the relate document for n_used = 6 asserted a direction
+    and band with no matching caution and was rejected with ``hedge_insufficient_small_n``. It now carries the dynamic
+    limitation ``l.relate_n``, so the derived claims are hedged and verify. The claim-level rule is unchanged: an
+    unhedged claim on fewer than ``SMALL_N`` values is still rejected."""
     core = relate_core(-0.42, n_used=6, n_total=8, x_only=2)
     doc = compose(core, "en", {}, result_sha256=SHA)
-    report = V.verify_document(doc, core, result_sha256=SHA)
-    assert report["status"] == "rejected"
-    assert {r for c in report["claims"] if c["status"] == "rejected" for r in c["reasons"]} == {"hedge_insufficient_small_n"}  # fmt: skip
-    # the compare document does carry a small-n caveat (l.compare_n), so its group claims are hedged and verify
+    assert "l.relate_n" in {x["id"] for x in doc["limitations"]}
+    assert V.verify_document(doc, core, result_sha256=SHA)["status"] == "verified"
+    assert "hedge_insufficient_small_n" in one(direction(core), core)["reasons"]
+    # the compare document carries its own small-n caveat (l.compare_n), so its group claims are hedged and verify
     cmp_doc = compose(compare_core(), "en", {}, result_sha256=SHA)
     assert {c["hedge"] for c in V.derive_claims(cmp_doc, compare_core(), result_sha256=SHA)} == {
         "tentative",

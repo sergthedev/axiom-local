@@ -37,8 +37,15 @@ STRENGTH = {
     "very_strong": {"en": "very strong", "tr": "çok güçlü"},
 }
 BAND_NOTE = {
-    "en": "|coefficient| under 0.1 negligible, 0.1 to 0.3 weak, 0.3 to 0.5 moderate, 0.5 to 0.8 strong, above 0.8 very strong",
-    "tr": "|katsayı| 0,1 altı ihmal edilebilir, 0,1-0,3 zayıf, 0,3-0,5 orta, 0,5-0,8 güçlü, 0,8 üstü çok güçlü",
+    "en": "|coefficient| under 0.1 negligible, from 0.1 to under 0.3 weak, from 0.3 to under 0.5 moderate, from 0.5 to under 0.8 strong, 0.8 or above very strong",
+    "tr": "|katsayı| 0,1'in altı ihmal edilebilir, 0,1 ile 0,3'ün altı zayıf, 0,3 ile 0,5'in altı orta, 0,5 ile 0,8'in altı güçlü, 0,8 ve üstü çok güçlü",
+}
+#: FINAL-001 Q4: a correlation on fewer than this many valid pairs carries ``l.relate_n``. A provisional
+#: descriptive caution policy (mirrors the compare rule ``h.small_groups``), not an inferential threshold.
+RELATE_SMALL_N = 10
+RELATE_SMALL_N_LIMITATION = {
+    "en": "Fewer than 10 rows were valid for this correlation, so the coefficient is unstable. Read its sign and size as a description of this small sample only, and check it with more data.",
+    "tr": "Bu korelasyon için 10'dan az geçerli satır vardı; bu nedenle katsayı kararsızdır. İşaretini ve büyüklüğünü yalnızca bu küçük örneğin bir betimlemesi olarak okuyun ve daha fazla veriyle sınayın.",
 }
 SCALING = {
     "standard_ddof0": {
@@ -57,6 +64,13 @@ def _join(items: list[str], lang: str) -> str:
         return "".join(items)
     word = "and" if lang == "en" else "ve"
     return ", ".join(items[:-1]) + f" {word} " + items[-1]
+
+
+def _tie(first: str, also: list[str], lang: str) -> str:
+    """One name, or ``A and B tied`` when several share the extreme value (FINAL-001 Q4)."""
+    if not also:
+        return first
+    return _join([first, *also], lang) + (" tied" if lang == "en" else " eşit")
 
 
 def _s(v: Any, lang: str) -> str:
@@ -295,8 +309,10 @@ def render_fact(fact: dict[str, Any], lang: str) -> str:
                 if en
                 else f", en yükseği en düşüğün {r} katıdır"
             )
-        return (f"Highest group mean of {v['measure']}: {v['hi_key']} ({_s(v['hi_mean'], lang)}); lowest: {v['lo_key']} ({_s(v['lo_mean'], lang)}); the difference is {_s(v['difference'], lang)}{ratio}. These are descriptive sample values, not tested differences."
-                if en else f"{v['measure']} için en yüksek grup ortalaması: {v['hi_key']} ({_s(v['hi_mean'], lang)}); en düşük: {v['lo_key']} ({_s(v['lo_mean'], lang)}); fark {_s(v['difference'], lang)}{ratio}. Bunlar betimleyici örneklem değerleridir, sınanmış farklar değildir.")  # fmt: skip
+        hi_tie = _tie(v["hi_key"], v.get("hi_also") or [], lang)
+        lo_tie = _tie(v["lo_key"], v.get("lo_also") or [], lang)
+        return (f"Highest group mean of {v['measure']}: {hi_tie} ({_s(v['hi_mean'], lang)}); lowest: {lo_tie} ({_s(v['lo_mean'], lang)}); the difference is {_s(v['difference'], lang)}{ratio}. These are descriptive sample values, not tested differences."
+                if en else f"{v['measure']} için en yüksek grup ortalaması: {hi_tie} ({_s(v['hi_mean'], lang)}); en düşük: {lo_tie} ({_s(v['lo_mean'], lang)}); fark {_s(v['difference'], lang)}{ratio}. Bunlar betimleyici örneklem değerleridir, sınanmış farklar değildir.")  # fmt: skip
     if k == "compare.balance":
         if v["n_min"] == v["n_max"]:
             return (
@@ -334,8 +350,21 @@ def render_fact(fact: dict[str, Any], lang: str) -> str:
         return (f"Cluster {v['id']} ({fmt.integer(v['size'], lang)} rows, {share}): mean {means}. Standardized centroid ({_join(v['features'], lang)}): {std}."
                 if en else f"Küme {v['id']} ({fmt.integer(v['size'], lang)} satır, {share}): ortalama {means}. Standartlaştırılmış merkez ({_join(v['features'], lang)}): {std}.")  # fmt: skip
     if k == "cluster.extremes":
-        return (f"{v['feature']}: highest cluster mean in cluster {v['hi_id']} ({_s(v['hi_mean'], lang)}), lowest in cluster {v['lo_id']} ({_s(v['lo_mean'], lang)})."
-                if en else f"{v['feature']}: en yüksek küme ortalaması küme {v['hi_id']} ({_s(v['hi_mean'], lang)}), en düşüğü küme {v['lo_id']} ({_s(v['lo_mean'], lang)}).")  # fmt: skip
+        hi_t = _tie(str(v["hi_id"]), [str(i) for i in v.get("hi_also") or []], lang)
+        lo_t = _tie(str(v["lo_id"]), [str(i) for i in v.get("lo_also") or []], lang)
+        hi_w = ("cluster" if not v.get("hi_also") else "clusters") if en else "küme"
+        lo_w = ("cluster" if not v.get("lo_also") else "clusters") if en else "küme"
+        scope = ""
+        if (
+            v.get("n_total") is not None
+            and v.get("n_shown") is not None
+            and v["n_total"] > v["n_shown"]
+        ):
+            ns, nt = fmt.integer(v["n_shown"], lang), fmt.integer(v["n_total"], lang)
+            scope = (f" Among the first {ns} of {nt} clusters only (the others are not listed)."
+                     if en else f" Yalnızca ilk {ns} / {nt} küme arasında (diğerleri listelenmedi).")  # fmt: skip
+        return (f"{v['feature']}: highest cluster mean in {hi_w} {hi_t} ({_s(v['hi_mean'], lang)}), lowest in {lo_w} {lo_t} ({_s(v['lo_mean'], lang)}).{scope}"
+                if en else f"{v['feature']}: en yüksek küme ortalaması {hi_w} {hi_t} ({_s(v['hi_mean'], lang)}), en düşüğü {lo_w} {lo_t} ({_s(v['lo_mean'], lang)}).{scope}")  # fmt: skip
     raise KeyError(k)
 
 

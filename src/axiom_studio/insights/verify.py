@@ -68,6 +68,7 @@ ANALYSIS_LEVEL = {
     "relate": "descriptive",
     "compare": "descriptive",
     "cluster": "descriptive",
+    "corr_matrix": "descriptive",  # FINAL-001 Q4: T4's matrix; no predicate of the closed vocabulary is about it
 }
 HEDGES = ("none", "tentative", "hypothesis")
 #: A group or sample with fewer valid values than this needs at least a ``tentative`` hedge. Provisional descriptive
@@ -79,6 +80,7 @@ IMBALANCE_RATIO = 3.0
 #: What the fact builder displays of long lists (its own constants, written out here so a change is noticed).
 DISPLAY_CLUSTERS = 12
 DISPLAY_FEATURES = 8
+DISPLAY_MATRIX_PAIRS = 6  # pairs named in one matrix fact (``facts.MAX_MATRIX_PAIRS``)
 
 #: Input bounds for untrusted claims and documents.
 MAX_CLAIMS = 256
@@ -159,12 +161,18 @@ _ISSUES = {
 }
 _SMALL_N_CAVEATS = (
     "l.compare_n",
+    "l.relate_n",
 )  # limitation ids that count as a small-n caveat carried by a rendering
 
 #: The wording of the dynamic ``l.undefined`` limitation (``compose.py`` builds it inline; pinned by a test).
 UNDEFINED_LIMITATION = {
     "en": "A value the Core marked undefined stays undefined here; nothing was estimated in its place.",
     "tr": "Core'un tanımsız işaretlediği bir değer burada da tanımsız kalır; yerine tahmin yapılmadı.",
+}
+#: The wording of the dynamic ``l.relate_n`` limitation (template /3; ``texts.py`` holds the producer's copy, pinned by a test).
+RELATE_N_LIMITATION = {
+    "en": "Fewer than 10 rows were valid for this correlation, so the coefficient is unstable. Read its sign and size as a description of this small sample only, and check it with more data.",
+    "tr": "Bu korelasyon için 10'dan az geçerli satır vardı; bu nedenle katsayı kararsızdır. İşaretini ve büyüklüğünü yalnızca bu küçük örneğin bir betimlemesi olarak okuyun ve daha fazla veriyle sınayın.",
 }
 #: Exact top-level and identity keys of an ``axiom.insight/1`` document, and the parts this verifier does not examine.
 DOC_KEYS = frozenset({
@@ -281,7 +289,14 @@ class _Context:
         # Display names are not identities: ``clean_name`` removes control characters and truncates, so two raw
         # names can render identically. Subjects named by such a clean name cannot be resolved and fail closed.
         self.dup_groups = _dupes([clean_name(g.get("key")) for g in self.res.get("groups", [])]) if self.op == "compare" else set()  # fmt: skip
-        self.dup_columns = _dupes([clean_name(c.get("name")) for c in self.res.get("columns", [])]) if self.op == "inspect" else set()  # fmt: skip
+        if self.op == "inspect":
+            self.dup_columns = _dupes(
+                [clean_name(c.get("name")) for c in self.res.get("columns", [])]
+            )
+        elif self.op == "corr_matrix":  # the matrix names its columns as plain strings
+            self.dup_columns = _dupes([clean_name(c) for c in self.res.get("columns", [])])
+        else:
+            self.dup_columns = set()
         self.relate_dup = self.op == "relate" and clean_name(self.res.get("x")) == clean_name(
             self.res.get("y")
         )
@@ -464,7 +479,8 @@ def _restate(fact: dict[str, Any], ctx: _Context) -> list[str]:
                 for k in ("mean", "median", "sample_sd", "min", "max")
             ]
         elif kind == "compare.extremes":
-            if {v["hi_key"], v["lo_key"]} & ctx.dup_groups:
+            named = [v["hi_key"], v["lo_key"], *v["hi_also"], *v["lo_also"]]
+            if set(named) & ctx.dup_groups:
                 return ["subject_ambiguous"]
             rows = [r for r in _group_rows(res) if r[1] is not None]
             by_name = {n: m for n, m, _ in rows}
@@ -479,6 +495,9 @@ def _restate(fact: dict[str, Any], ctx: _Context) -> list[str]:
                     _same(hm, top), _same(lm, bottom),  # the named groups are the extremes of all groups
                     _same(v["hi_mean"], hm), _same(v["lo_mean"], lm), _same(v["difference"], hm - lm),
                     _eq(v["ratio"], ratio),
+                    # every other group tied with an extreme is named, in result order, and nothing else
+                    v["hi_also"] == [n for n, m, _ in rows if m == top and n != v["hi_key"]],
+                    v["lo_also"] == [n for n, m, _ in rows if m == bottom and n != v["lo_key"]],
                 ]  # fmt: skip
         elif kind == "compare.balance":
             rows_all = _group_rows(res)
@@ -530,6 +549,7 @@ def _restate(fact: dict[str, Any], ctx: _Context) -> list[str]:
             if len(raws) > 1:
                 return ["subject_ambiguous"]
             shown = res["clusters"][:DISPLAY_CLUSTERS]
+            scope_ok = [v["n_shown"] == len(shown), v["n_total"] == len(res["clusters"])]
             means = {c["id"]: _finite((c["original_units"].get(raws[0]) or {}).get("mean")) for c in shown} if raws else {}  # fmt: skip
             defined = {i: m for i, m in means.items() if m is not None}
             if len(defined) < 2:
@@ -540,7 +560,15 @@ def _restate(fact: dict[str, Any], ctx: _Context) -> list[str]:
                     v["hi_id"] in defined, v["lo_id"] in defined,
                     _same(v["hi_mean"], top), _same(v["lo_mean"], bottom),  # the extremes of the displayed clusters
                     _same(defined.get(v["hi_id"]), top), _same(defined.get(v["lo_id"]), bottom),
+                    # every other displayed cluster tied with an extreme is named, in order, and the scope is stated
+                    v["hi_also"] == [i for i, m in defined.items() if m == top and i != v["hi_id"]],
+                    v["lo_also"] == [i for i, m in defined.items() if m == bottom and i != v["lo_id"]],
+                    *scope_ok,
                 ]  # fmt: skip
+        elif kind.startswith("corr_matrix."):
+            if ctx.dup_columns:
+                return ["subject_ambiguous"]
+            checks = _matrix_checks(kind, fact, ctx)
         else:
             return ["path_unresolved"]  # a kind this verifier does not know cannot be restated
     except (KeyError, IndexError):
@@ -550,6 +578,65 @@ def _restate(fact: dict[str, Any], ctx: _Context) -> list[str]:
             "evidence_inconsistent"
         ]  # a stored value of the wrong type or shape cannot match the Core result
     return [] if all(checks) else ["evidence_inconsistent"]
+
+
+def _matrix_checks(kind: str, fact: dict[str, Any], ctx: _Context) -> list[bool]:
+    """Re-derive one correlation-matrix fact (T4's ``corr_matrix``) from the Core result. Written independently of
+    ``facts._corr_matrix``: own pair enumeration, own strongest-pair rule with ties, own band table."""
+    v, res = fact["values"], ctx.res
+    names = [clean_name(c) for c in res["columns"]]
+    coef, n_mat, und = res["coefficients"], res["n"], res["undefined"]
+    p = len(names)
+    off = [(i, j) for i in range(p) for j in range(i + 1, p)]
+    defined = [(i, j) for i, j in off if _finite(coef[i][j]) is not None]
+    undefined = [(i, j) for i, j in off if coef[i][j] is None]
+    if kind == "corr_matrix.scope":
+        lw = res.get("listwise")
+        ns = [n_mat[i][j] for i, j in off]
+        return [
+            fact["path"] == "result.coefficients", v["method"] == res["method"], v["missing"] == res["missing"],
+            v["n_columns"] == p, v["n_pairs"] == len(off), v["n_defined"] == len(defined),
+            v["n_undefined"] == len(undefined), v["n_total"] == res.get("n_rows_total"),
+            v["n_used"] == (lw["n_used"] if lw else None), v["n_excluded"] == (lw["n_excluded"] if lw else None),
+            v["n_min"] == (min(ns) if ns else None), v["n_max"] == (max(ns) if ns else None),
+        ]  # fmt: skip
+    if kind in ("corr_matrix.strongest_positive", "corr_matrix.strongest_negative"):
+        sg = 1 if kind.endswith("positive") else -1
+        side = [(coef[i][j], i, j) for i, j in defined if sg * coef[i][j] > 0]
+        if not side:
+            return [False]  # no such pair exists, so no such fact may
+        best = max(sg * c for c, _, _ in side) * sg
+        tied = [(i, j) for c, i, j in side if c == best]
+        i0, j0 = tied[0]
+        listed = [
+            {"x": names[i], "y": names[j], "n": n_mat[i][j]} for i, j in tied[:DISPLAY_MATRIX_PAIRS]
+        ]
+        return [
+            fact["path"] == f"result.coefficients[{i0}][{j0}]", _same(v["coefficient"], best),
+            v["strength"] == band(best), v["method"] == res["method"], v["pairs"] == listed,
+            v["n_tied"] == len(tied),
+        ]  # fmt: skip
+    if kind == "corr_matrix.undefined":
+        if not undefined:
+            return [False]
+        listed = [
+            {"x": names[i], "y": names[j], "n": n_mat[i][j], "code": und[i][j]["code"]}
+            for i, j in undefined[:DISPLAY_MATRIX_PAIRS]
+        ]
+        return [
+            fact["path"] == "result.undefined",
+            v["n_undefined"] == len(undefined),
+            v["pairs"] == listed,
+        ]
+    if kind == "corr_matrix.not_psd":
+        psd = res.get("psd_diagnostic") or {}
+        return [
+            fact["path"] == "result.psd_diagnostic",
+            psd.get("classification") == "negative_eigenvalue_beyond_tolerance",
+            _eq(v["min_eigenvalue"], _finite(psd.get("min_eigenvalue"))),
+            _eq(v["tolerance"], _finite(psd.get("tolerance"))),
+        ]  # fmt: skip
+    return [False]  # a matrix fact kind this verifier does not know
 
 
 # --- static argument domains (no Core access) ---------------------------------------------------------------------
@@ -651,7 +738,15 @@ def _covered_keys(facts: list[dict[str, Any]]) -> set[str]:
     covered: set[str] = set()
     for f in facts:
         v = f["values"]
-        covered |= {v["hi_key"], v["lo_key"]} if f["kind"] == "compare.extremes" else {v["key"]}
+        if f["kind"] == "compare.extremes":
+            covered |= {
+                v["hi_key"],
+                v["lo_key"],
+                *v["hi_also"],
+                *v["lo_also"],
+            }  # the named ties are cited too
+        else:
+            covered.add(v["key"])
     return covered
 
 
@@ -1183,8 +1278,8 @@ def derive_claims(
     for f in by_kind.get("relate.direction_strength", []):
         v = f["values"]
         base = {"evidence": [_ref(f)], "x": v["x"], "y": v["y"], "method": v["method"]}
-        add("association_direction", {**base, "direction": v["sign"]})
-        add("association_strength_band", {**base, "strength": v["strength"]})
+        add("association_direction", {**base, "direction": v["sign"]}, True)
+        add("association_strength_band", {**base, "strength": v["strength"]}, True)
     for f in by_kind.get("relate.association", []):
         if f["values"]["coefficient"] is None:
             add("undefined_value", {"evidence": [_ref(f)], "subject": None, "statistic": "coefficient", "code": f["values"]["undefined"]})  # fmt: skip
@@ -1211,12 +1306,22 @@ def derive_claims(
         scope = {"group_by": clean_name(ctx.res["group_by"]), "measure": v["measure"]}
         add(
             "group_ranking",
-            {"evidence": [_ref(f)], **scope, "rank": "highest", "keys": [v["hi_key"]]},
+            {
+                "evidence": [_ref(f)],
+                **scope,
+                "rank": "highest",
+                "keys": [v["hi_key"], *v["hi_also"]],
+            },
             True,
         )
         add(
             "group_ranking",
-            {"evidence": [_ref(f)], **scope, "rank": "lowest", "keys": [v["lo_key"]]},
+            {
+                "evidence": [_ref(f)],
+                **scope,
+                "rank": "lowest",
+                "keys": [v["lo_key"], *v["lo_also"]],
+            },
             True,
         )
         add("group_difference_direction", {"evidence": [_ref(f)], **scope, "higher": v["hi_key"], "lower": v["lo_key"]}, True)  # fmt: skip
@@ -1374,8 +1479,19 @@ def verify_document(
     expected = {lid: texts[lang] for lid, texts in LIMITATIONS["all"] + LIMITATIONS.get(ctx.op, [])}
     if ctx.truncated:
         expected["l.truncated"] = _truncation_text(ctx.truncated, lang)
-    if any(f["kind"] == "relate.association" and f["values"]["undefined"] for f in ctx.fact_list):
+    if any(
+        (f["kind"] == "relate.association" and f["values"]["undefined"])
+        or f["kind"] == "corr_matrix.undefined"
+        for f in ctx.fact_list
+    ):
         expected["l.undefined"] = UNDEFINED_LIMITATION[lang]
+    if any(
+        f["kind"] == "relate.association"
+        and _is_int(f["values"]["n_used"])
+        and f["values"]["n_used"] < ctx.small_n
+        for f in ctx.fact_list
+    ):
+        expected["l.relate_n"] = RELATE_N_LIMITATION[lang]
     items = doc.get("limitations")
     present: dict[str, str] = {}
     if not isinstance(items, list):

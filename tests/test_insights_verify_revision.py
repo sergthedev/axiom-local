@@ -884,10 +884,10 @@ def test_known_gap_cluster_extremes_evidence_covers_the_first_twelve_clusters_on
     assert V.verify_document(doc, core, result_sha256=SHA)["status"] == "verified"
 
 
-def test_known_gap_tied_cluster_extremes_name_one_cluster() -> None:
-    """KNOWN GAP (recorded, not repaired): like compare.extremes, cluster.extremes names the first of several
-    clusters with equal means. The verifier accepts any of the tied clusters as the extreme and reports no claim,
-    because the closed vocabulary has no predicate for cluster means."""
+def test_closed_gap_tied_cluster_extremes_are_named() -> None:
+    """CLOSED in template /3 (FINAL-001 Q4). Under /1 and /2 ``cluster.extremes`` named the first of several clusters
+    with equal means and the verifier accepted any of them. The fact now lists the other tied clusters
+    (``hi_also``), so the named set must be exactly the tied set."""
     core = cluster_core((6, 5, 4, 3), n_excluded=0)
     for i in (2, 3):
         core["result"]["clusters"][i]["original_units"]["f1"]["mean"] = 99.0
@@ -897,9 +897,10 @@ def test_known_gap_tied_cluster_extremes_name_one_cluster() -> None:
         for f in ctx.fact_list
         if f["kind"] == "cluster.extremes" and f["values"]["feature"] == "f1"
     )
-    assert f1["values"]["hi_id"] == 2 and f1["values"]["hi_mean"] == 99.0
+    assert f1["values"]["hi_id"] == 2 and f1["values"]["hi_also"] == [3]
     assert V._restate(f1, ctx) == []  # noqa: SLF001
-    assert V._restate(_forge(f1, hi_id=3), ctx) == []  # noqa: SLF001  (also tied for the maximum)
+    assert V._restate(_forge(f1, hi_also=[]), ctx) == ["evidence_inconsistent"]  # noqa: SLF001  (hides the tie)
+    assert V._restate(_forge(f1, hi_id=3, hi_also=[2]), ctx) == []  # noqa: SLF001  (same tied set)
     assert V._restate(_forge(f1, hi_id=1, hi_mean=99.0), ctx) == ["evidence_inconsistent"]  # noqa: SLF001
     doc = compose(core, "en", {}, result_sha256=SHA)
     assert V.verify_document(doc, core, result_sha256=SHA)["status"] == "verified"

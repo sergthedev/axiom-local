@@ -201,7 +201,10 @@ def _compare(b: _Builder, res: dict[str, Any]) -> None:
         lo = min(means, key=lambda t: t[1])  # type: ignore[arg-type,return-value]
         diff = hi[1] - lo[1]  # type: ignore[operator]
         ratio = hi[1] / lo[1] if lo[1] and lo[1] > 0 and hi[1] > 0 else None  # type: ignore[operator]
-        b.add("compare.extremes", {"measure": clean_name(res["measure"]), "hi_key": hi[0], "hi_mean": hi[1], "lo_key": lo[0], "lo_mean": lo[1], "difference": diff, "ratio": ratio, "truncated_input": len(groups) > MAX_GROUPS}, f"result.groups[{hi[2]}|{lo[2]}].stats.mean", cols)  # fmt: skip
+        # FINAL-001 Q4 (template /3): every other group tied with an extreme is named, so a tie is never hidden
+        hi_also = [k for k, m, i in means if m == hi[1] and i != hi[2]]
+        lo_also = [k for k, m, i in means if m == lo[1] and i != lo[2]]
+        b.add("compare.extremes", {"measure": clean_name(res["measure"]), "hi_key": hi[0], "hi_mean": hi[1], "lo_key": lo[0], "lo_mean": lo[1], "difference": diff, "ratio": ratio, "truncated_input": len(groups) > MAX_GROUPS, "hi_also": hi_also, "lo_also": lo_also}, f"result.groups[{hi[2]}|{lo[2]}].stats.mean", cols)  # fmt: skip
     sizes = [
         (clean_name(g["key"]), g.get("n_valid"))
         for g in groups
@@ -240,7 +243,10 @@ def _cluster(b: _Builder, res: dict[str, Any]) -> None:
             vals = [(i, v) for i, v in vals if v is not None]
             if len(vals) >= 2:
                 hi, lo = max(vals, key=lambda t: t[1]), min(vals, key=lambda t: t[1])
-                b.add("cluster.extremes", {"feature": clean_name(f), "hi_id": hi[0], "hi_mean": hi[1], "lo_id": lo[0], "lo_mean": lo[1]}, f"result.clusters[*].original_units.{clean_name(f)}.mean", [f])  # fmt: skip
+                # FINAL-001 Q4 (template /3): ties are named and the true scope (displayed clusters) is stated
+                hi_also = [i for i, v in vals if v == hi[1] and i != hi[0]]
+                lo_also = [i for i, v in vals if v == lo[1] and i != lo[0]]
+                b.add("cluster.extremes", {"feature": clean_name(f), "hi_id": hi[0], "hi_mean": hi[1], "lo_id": lo[0], "lo_mean": lo[1], "hi_also": hi_also, "lo_also": lo_also, "n_shown": len(shown), "n_total": len(clusters)}, f"result.clusters[*].original_units.{clean_name(f)}.mean", [f])  # fmt: skip
 
 
 def _corr_matrix(b: _Builder, res: dict[str, Any]) -> None:

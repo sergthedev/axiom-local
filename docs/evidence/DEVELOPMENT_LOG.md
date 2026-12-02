@@ -724,3 +724,10 @@ for a comprehensive final audit of AXIOM Verify.
 - Tests: 27 lifetime tests, 4 Guard query tests; result hash equals a direct Core run for all four operations after stale traffic. The macOS installer tests skip on Linux.
 - Environment note: building the locked test environment (`uv sync --locked`, git-ignored `.venv`) was refused by the automatic permission check and run only after the owner approved it on a decision card.
 - Open: technical review; macOS and Windows CI; native app not exercised.
+
+## 2026-12-02 - FINAL-001 Q3/Q4 (Issue #47): integration candidate and closing the recorded Insights gaps
+
+- Q3: composed the exact accepted heads of T2, T3, T4, T5, T6, T7 and T0 on a fresh branch from T1 (manifest: `docs/evidence/final-001/COMPOSITION_MANIFEST.md`). One real code conflict (T0 against T1/T4 in `service.py`), three tests that pinned a single branch's state were adapted without weakening their checks.
+- Q4 (tests first: 43 of 70 failed on the composed head): template version `/3` closes the three recorded template gaps and the cluster tie/scope gap, and the T7 verifier is reconciled with T4's `corr_matrix`. Old and new goldens are retained. Details in `docs/evidence/int-001b/T7_CLAIM_VERIFIER.md` section 10.
+- Measured (local): whole suite 2295 passed, 4 skipped; ruff clean. Exact-head CI is recorded on the pull request.
+- Not done: expert and native-language review of the new Turkish wording; runtime wiring; the T0/T2/T3 offline items of Q4 beyond what the accepted tickets already test (see the PR).

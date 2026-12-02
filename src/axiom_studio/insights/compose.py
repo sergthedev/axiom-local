@@ -22,7 +22,15 @@ from .catalogue import (
     applicable_hypotheses,
 )
 from .facts import EvidenceError, build_facts, clean_name
-from .texts import FALLBACK_REASONS, LIMITATIONS, NOTICES, headline, render_fact
+from .texts import (
+    FALLBACK_REASONS,
+    LIMITATIONS,
+    NOTICES,
+    RELATE_SMALL_N,
+    RELATE_SMALL_N_LIMITATION,
+    headline,
+    render_fact,
+)
 
 MAX_FINDINGS = 14
 DEFAULT_HYPOTHESES = 4
@@ -162,6 +170,13 @@ def compose(
                 else "Core'un tanımsız işaretlediği bir değer burada da tanımsız kalır; yerine tahmin yapılmadı.",
             }
         )
+    if any(
+        f["kind"] == "relate.association"
+        and isinstance(f["values"]["n_used"], int)
+        and f["values"]["n_used"] < RELATE_SMALL_N
+        for f in facts
+    ):
+        limits.append({"id": "l.relate_n", "text": RELATE_SMALL_N_LIMITATION[language]})
     source = "ax01" if selection is not None else "deterministic"
     notices = [NOTICES["legend"][language], NOTICES["source." + source][language]]
     if source == "ax01":

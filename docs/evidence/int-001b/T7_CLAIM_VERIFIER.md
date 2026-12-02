@@ -340,6 +340,35 @@ actually happens (only the evidence entry carries it).
 carries that path, and the stored name is compared as well), so it is recorded as an equivalent defence in depth rather
 than a gap. This is a one-off local check, not part of the repository, and is not a proof of completeness.
 
+## 10. Closing the recorded gaps in the composed candidate (FINAL-001 Q4, Issue #47; not part of PR #46)
+
+PR #46 stays as accepted (offline-only, producers untouched). On the integration candidate (PR #49), after T4's template
+version `/2`, the gaps of section 6 that the Technical Lead made blocking before any claim of verified Insights were
+closed with a producer change, a version bump to `axiom.insight.templates/3`, and a verifier update. Tests were written
+and committed first (43 of the 70 new tests failed on the composed head before the change).
+
+| Gap (section 6) | Status in template `/3` | How |
+|---|---|---|
+| 1. Tied compare extremes | closed | `compare.extremes` lists every tied group (`hi_also`, `lo_also`); the sentence reads "B and C tied" (Turkish "B ve C eşit"); the derived ranking claim names all tied groups; a forged or empty tie list is `evidence_inconsistent` |
+| 2. No relate small-n caution | closed | dynamic limitation `l.relate_n` when `n_used` is below 10; the verifier expects it exactly (text and presence), and a relate claim derived from such a document is hedged `tentative` |
+| 3. Band boundary wording | closed | band note now states the inclusive bounds ("from 0.5 to under 0.8 strong, 0.8 or above very strong"; Turkish "0,8 ve üstü"); the code boundaries are unchanged and pinned (0.0999, 0.1, 0.2999, 0.3, ... 0.8) |
+| 9. Tied and truncated cluster extremes | closed | `cluster.extremes` lists tied clusters and states `n_shown` and `n_total`; with more than 12 clusters the sentence says "Among the first 12 of 14 clusters only"; restated over the displayed scope |
+| T4 `corr_matrix` and `/2` | reconciled | `corr_matrix` is a descriptive operation for the verifier; all five matrix fact kinds are re-derived independently from the Core result (own pair enumeration, own strongest-pair rule with ties, own band table); `l.undefined` is expected for undefined matrix pairs; column names that render identically are `subject_ambiguous`; no claim exists for a matrix (the closed vocabulary has none) |
+
+"Ten" remains a **provisional descriptive caution policy**, not an inferential threshold; it is a parameter of the trusted
+caller (`small_n`) and equals the producer constant by a test. No new reason code was needed (57 codes).
+
+**Old and new golden evidence (retained, not rewritten).** The eight legacy `insight_sha256` values at template `/1`
+(`LEGACY_HASHES`, T1 baseline) and at `/2` (`TEMPLATE2_HASHES`, composed tree) stay in the tests beside the new `/3`
+values (`TEMPLATE3_HASHES`). Before the change, the SHA-256 of every finding sentence, headline and limitations list of
+seven fixture families was recorded at `/2`; after it, every one is byte-identical except the one relate sentence whose
+band note was reworded. The new Turkish wording (band note, tie phrases, `l.relate_n`) was written by the implementer and
+has **not** been reviewed by a native speaker.
+
+**Remaining before runtime wiring (unchanged):** confirm raw-identity binding of confirmed context including cleaned-name
+collisions, resource budgets, and strict serialization at the real runtime boundary; the report is still a partial
+document check, not a clearance to display a document; no expert or native-language review; no model evaluation.
+
 ## 7. Integration gates (not part of T7)
 
 T7 stops at an offline regression guard. Before any runtime use, each of the following needs its own authorization:

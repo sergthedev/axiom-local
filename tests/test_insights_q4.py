@@ -350,7 +350,8 @@ def test_a_correlation_on_fewer_than_ten_valid_pairs_carries_the_caution(n_used:
     ids = [x["id"] for x in doc["limitations"]]
     assert "l.relate_n" in ids
     assert _verify(doc, core)["status"] == "verified", _verify(doc, core)
-    hedges = {c["hedge"] for c in V.derive_claims(doc, core, result_sha256=SHA)}
+    claims = V.derive_claims(doc, core, result_sha256=SHA)
+    hedges = {c["hedge"] for c in claims if c["predicate"].startswith("association_")}
     assert hedges == {"tentative"}
 
 
@@ -476,3 +477,12 @@ def test_matrix_claims_stay_unsupported() -> None:
     claim = direction(relate_core(), "negative")
     out = one({**claim, "args": {**claim["args"], "evidence": []}}, core)
     assert out["status"] != "verified"
+
+
+def test_the_verifiers_independent_constants_equal_the_producers() -> None:
+    from axiom_studio.insights import facts as F
+    from axiom_studio.insights import texts as T
+
+    assert V.RELATE_N_LIMITATION == T.RELATE_SMALL_N_LIMITATION
+    assert V.SMALL_N == T.RELATE_SMALL_N == 10
+    assert V.DISPLAY_MATRIX_PAIRS == F.MAX_MATRIX_PAIRS == 6
