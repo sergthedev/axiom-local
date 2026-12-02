@@ -6,7 +6,7 @@ AXIOM is an open-source research workbench for economic and statistical data. It
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) [![Python 3.12](https://img.shields.io/badge/Python-3.12-blue.svg)](pyproject.toml)
 
-> **Development preview — not a production release.** This branch is a documentation-cleanup candidate derived from [PR #49](https://github.com/sergthedev/axiom-local/pull/49), checkpoint `6bfe797e`. The default branch remains the earlier baseline. The integrated application has not yet been packaged, installed or native-QA approved.
+> **Development preview — not a production release.** This documentation branch contains the Q4 checkpoint `6bfe797e`; the newer integration candidate [PR #49](https://github.com/sergthedev/axiom-local/pull/49) at `7cd36542` passed offline QA. Neither the newer staged application nor native QA has been completed. The default branch remains the earlier baseline.
 
 ## Capabilities
 
@@ -71,13 +71,24 @@ AXIOM Studio uses Tauri 2, React and a Python sidecar. Development and local App
 
 ## Verification and current limitations
 
-The integrated Q4 checkpoint `6bfe797e76e388434555264866cf009d8e697a06` reported **2,355 passing Python tests and 4 skipped** locally on Linux; its [Core CI](https://github.com/sergthedev/axiom-local/actions/runs/46837989921) passed on macOS and Windows, and [Studio CI](https://github.com/sergthedev/axiom-local/actions/runs/46837990018) passed on macOS. These are results for that checkpoint, not a claim of new measurements on this documentation branch.
+The Q4 source checkpoint in this branch reported 2,355 passing Python tests and 4 skipped on Linux; [Core CI](https://github.com/sergthedev/axiom-local/actions/runs/46837989921) and [Studio CI](https://github.com/sergthedev/axiom-local/actions/runs/46837990018) passed. The newer integration candidate has additional measured evidence:
+
+| Check | Result and revision |
+|---|---|
+| Python offline QA | 2,388 passed, 4 skipped on Linux at `fcef6fe` (before platform-specific test correction) |
+| Frontend checks | 158 tests passed; lint, typecheck and Vite build passed on Linux |
+| macOS Core at `da015acc` | 2,392 passed |
+| Windows Core at `da015acc` | 2,271 passed, 121 skipped |
+| Final candidate `7cd36542` | [macOS and Windows Core](https://github.com/sergthedev/axiom-local/actions/runs/46853163851) and [Studio](https://github.com/sergthedev/axiom-local/actions/runs/46853163825) CI succeeded |
+| Native Apple Silicon bundle | Not built; no artifact or checksum exists |
+
+See the [pinned offline QA report](https://github.com/sergthedev/axiom-local/blob/7cd36542b760669bd2436ef1605c370a065c118f/docs/evidence/final-001/Q5_QA_REPORT.md) for the test-only correction, scope and remaining checks. These results describe their named engineering commits, not fresh measurements on this documentation branch.
 
 - [Numerical validation](docs/evidence/experiments/EXP-001-issue2-numerical-validation/MANIFEST.md) and [correlation-matrix validation](docs/evidence/experiments/EXP-014-corr-matrix-validation/MANIFEST.md).
 - [Composition manifest](docs/evidence/final-001/COMPOSITION_MANIFEST.md) and [remaining integration gaps](docs/evidence/final-001/Q4_GAP_STATUS.md).
 - [Claims and evidence](docs/evidence/CLAIMS.md), [roadmap](docs/roadmap.md) and [independent evaluation preparation](docs/evaluation/README.md).
 
-CI does not establish native GUI usability, model accuracy, independent scientific validation or production readiness. Native QA, staged packaging, real tokenizer/runtime compatibility and independent human evaluation remain open. Historical experiment records refer to their own pinned revisions.
+CI does not establish native GUI usability, model accuracy, independent scientific validation or production readiness. Staged Apple Silicon packaging, native and accessibility QA, real tokenizer/runtime compatibility and independent human evaluation remain open. Historical experiment records refer to their own pinned revisions.
 
 ## Repository structure
 

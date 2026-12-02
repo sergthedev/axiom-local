@@ -14,6 +14,6 @@ Status below describes the integration candidate, not the default branch or a sh
 | P7 | Apple Silicon desktop | Existing prototype; latest composed native build and QA pending |
 | P8 | Windows desktop | Not implemented; Core CI is not desktop support |
 | P9 | Intelligence extensions | T0–T7 composed; shadow/mock-only reader, verifier, constraint and adapter; independent evaluation preparation only |
-| P10 | Final integration QA, staging, release review | Q3/Q4 composed; Q5–Q7 incomplete at emergency checkpoint |
+| P10 | Final integration QA, staging, release review | Q3/Q4 composed; offline QA and handoff recorded on PR #49 at `7cd36542`; staged Apple Silicon build, native QA and release acceptance pending |
 
-See [FINAL-001](https://github.com/sergthedev/axiom-local/issues/47), [integration candidate](https://github.com/sergthedev/axiom-local/pull/49) and [remaining gaps](evidence/final-001/Q4_GAP_STATUS.md). Not planned within current scope: authentication, cloud, telemetry, API keys, arbitrary code execution, RAG, forecasting.
+See [FINAL-001](https://github.com/sergthedev/axiom-local/issues/47), [integration candidate](https://github.com/sergthedev/axiom-local/pull/49) and [remaining gaps](evidence/final-001/Q4_GAP_STATUS.md). See the [pinned offline QA report](https://github.com/sergthedev/axiom-local/blob/7cd36542b760669bd2436ef1605c370a065c118f/docs/evidence/final-001/Q5_QA_REPORT.md). Not planned within current scope: authentication, cloud, telemetry, API keys, arbitrary code execution, RAG, forecasting.

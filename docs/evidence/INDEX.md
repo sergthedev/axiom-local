@@ -13,6 +13,7 @@
 
 | [final-001/COMPOSITION_MANIFEST.md](final-001/COMPOSITION_MANIFEST.md) | Integration candidate ancestry, conflict resolutions and composed test record |
 | [final-001/Q4_GAP_STATUS.md](final-001/Q4_GAP_STATUS.md) | Mock adapter, Insights template corrections and outstanding runtime gates |
+| [Q5 offline QA report (7cd36542)](https://github.com/sergthedev/axiom-local/blob/7cd36542b760669bd2436ef1605c370a065c118f/docs/evidence/final-001/Q5_QA_REPORT.md) | Later engineering checkpoint: synthetic QA, CI evidence and staged-build blocker; not part of this preview tree |
 | [final-001/REPOSITORY_PREVIEW.md](final-001/REPOSITORY_PREVIEW.md) | Documentation cleanup and preserved working checkpoint |
 
 Statuses: **proposed** (idea only) · **implemented** (code/docs exist) · **measured** (observed in a recorded run)
