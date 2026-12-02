@@ -156,6 +156,8 @@ export interface StudioApi {
   markIntroDone: () => void;
   proposeAx01: (text: string) => Promise<void>;
   cancelAx01: () => Promise<void>;
+  /** Ask the running Core analysis to stop (only operations that check for cancellation stop early). */
+  cancelRun: () => Promise<void>;
   discardPlan: () => Promise<void>;
   editPlan: () => void;
   runPlan: (event?: { isTrusted?: boolean }) => Promise<void>;
@@ -592,6 +594,9 @@ export function StudioProvider({ bridge, children }: { bridge: Bridge; children:
   const cancelAx01 = useCallback(async () => {
     await ask("ax01_cancel", {}, undefined, true);
   }, [ask]);
+  const cancelRun = useCallback(async () => {
+    await ask("cancel_run", {}, undefined, true);
+  }, [ask]);
 
   const discardPlan = useCallback(async () => {
     const s = stateRef.current;
@@ -757,7 +762,7 @@ export function StudioProvider({ bridge, children }: { bridge: Bridge; children:
     () => ({
       state, bridge, t, describeFailure, go, openCsv, openSample, importGrant, updateDraft, cancelImport,
       confirmImport, openMatchingFile, refreshAnalyses, activateDataset, closeDataset, selectColumn, propose, proposeRules, discardPlan, editPlan,
-      ax01Install, ax01Remove, ax01Load, ax01Unload, ax01Refresh, markIntroDone, proposeAx01, cancelAx01,
+      ax01Install, ax01Remove, ax01Load, ax01Unload, ax01Refresh, markIntroDone, proposeAx01, cancelAx01, cancelRun,
       runPlan, createPassport, replayPassport, exportArtifact, openRecent, openSavedPassport, setSettings,
       restartEngine, dismissNotice, notify, loadEngineStatus, setCurrent, prefillBuilder, consumePrefill,
       beginAx01Activity, endAx01Activity,
@@ -765,7 +770,7 @@ export function StudioProvider({ bridge, children }: { bridge: Bridge; children:
     [
       state, bridge, t, describeFailure, go, openCsv, openSample, importGrant, updateDraft, cancelImport,
       confirmImport, openMatchingFile, refreshAnalyses, activateDataset, closeDataset, selectColumn, propose, proposeRules, discardPlan, editPlan,
-      ax01Install, ax01Remove, ax01Load, ax01Unload, ax01Refresh, markIntroDone, proposeAx01, cancelAx01,
+      ax01Install, ax01Remove, ax01Load, ax01Unload, ax01Refresh, markIntroDone, proposeAx01, cancelAx01, cancelRun,
       runPlan, createPassport, replayPassport, exportArtifact, openRecent, openSavedPassport, setSettings,
       restartEngine, dismissNotice, notify, loadEngineStatus, setCurrent, prefillBuilder, consumePrefill,
       beginAx01Activity, endAx01Activity,

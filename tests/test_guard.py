@@ -476,3 +476,72 @@ def test_guard_rejects_non_dataset() -> None:
     guard, _ = _guard()
     with pytest.raises(TypeError):
         guard.set_dataset(None)  # type: ignore[arg-type]
+
+
+# ----------------------------------------------------------- read-only pending_preview query (#30)
+
+
+def test_pending_preview_reports_the_guards_own_record_and_ttl() -> None:
+    guard, spy = _guard(ttl_seconds=60)
+    view = _open(guard)
+    assert guard.ttl_seconds == 60.0
+    identity = guard.pending_preview(view.token)
+    assert identity is not None
+    assert identity.token == view.token
+    assert identity.confirmation_digest == view.confirmation_digest
+    assert identity.plan_sha256 == view.plan_sha256
+    assert identity.dataset_raw_sha256 == DS.raw_sha256
+    assert identity.dataset_logical_sha256 == DS.logical_sha256
+    assert identity.schema_sha256 == view.schema_sha256
+    assert identity.ttl_seconds == 60.0
+    assert spy.calls == []  # a query never dispatches
+    for bad in (None, 7, b"x", "", "unknown-token", view.token[:-1]):
+        assert guard.pending_preview(bad) is None
+
+
+def test_pending_preview_follows_every_way_a_preview_stops_being_usable() -> None:
+    guard, spy = _guard()
+    cancelled = _open(guard)
+    guard.cancel(cancelled.token)
+    assert guard.pending_preview(cancelled.token) is None
+    superseded = _open(guard)
+    newer = _open(guard)  # a newer preview supersedes the older one
+    assert guard.pending_preview(superseded.token) is None
+    assert guard.pending_preview(newer.token) is not None
+    _ask(guard, "{" + V + ',"action":"CLARIFY","reason":"ambiguous_request"}')
+    assert guard.pending_preview(newer.token) is None  # a new request supersedes, even to CLARIFY
+    consumed = _open(guard)
+    guard.confirm(consumed.token, consumed.confirmation_digest)
+    assert guard.pending_preview(consumed.token) is None
+    assert len(spy.calls) == 1
+    other = _open(guard)
+    guard.set_dataset(make_dataset(_csv(), SPEC))  # another snapshot object: every preview stale
+    assert guard.pending_preview(other.token) is None
+
+
+def test_pending_preview_expiry_boundary_is_the_confirm_boundary_and_read_only() -> None:
+    now = [100.0]
+    guard, spy = _guard(clock=lambda: now[0], ttl_seconds=60)
+    view = _open(guard)
+    now[0] = 160.0  # age == ttl: confirm still accepts (it refuses only age > ttl)
+    assert guard.pending_preview(view.token) is not None
+    now[0] = 160.001
+    assert guard.pending_preview(view.token) is None
+    # The query did not expire or consume anything: the Guard's own check still decides.
+    _refused(guard, spy, view.token, view.confirmation_digest, "preview_expired")
+    _refused(guard, spy, view.token, view.confirmation_digest, "preview_stale")
+
+
+def test_pending_preview_does_not_change_what_confirm_accepts() -> None:
+    guard, spy = _guard()
+    view = _open(guard)
+    before = {t: (r.state, r.digest, r.created) for t, r in guard._pending.items()}
+    for _ in range(5):
+        guard.pending_preview(view.token)
+    assert {t: (r.state, r.digest, r.created) for t, r in guard._pending.items()} == before
+    guard.confirm(view.token, view.confirmation_digest)
+    assert len(spy.calls) == 1
+    with pytest.raises(GuardError) as info:
+        guard.confirm(view.token, view.confirmation_digest)
+    assert info.value.code == "preview_consumed"
+    assert len(spy.calls) == 1

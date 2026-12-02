@@ -4,6 +4,7 @@ import type {
   AnalysisPayload,
   ClusterResult,
   CompareResult,
+  CorrMatrixResult,
   Histogram,
   InspectResult,
   PlotData,
@@ -13,6 +14,7 @@ import type {
 } from "../bridge/types";
 import { HistogramBars, Legend, RangeRows, ScatterPlot, type AxisScale } from "../components/charts";
 import { ClusterMembers } from "../components/ClusterMembers";
+import { CorrMatrixView } from "../components/CorrMatrix";
 import { Badge, Button, Card, EmptyState, Segmented, Tooltip } from "../components/ui";
 import { orderGroups, type GroupOrder } from "../lib/display";
 import { formatInteger, formatNumber, fullNumber } from "../lib/format";
@@ -76,6 +78,7 @@ export function ResultsScreen() {
       {op === "relate" && <RelateView analysis={analysis} />}
       {op === "compare" && <CompareView analysis={analysis} />}
       {op === "cluster" && <ClusterView analysis={analysis} />}
+      {op === "corr_matrix" && <CorrMatrixView result={analysis.core.result as unknown as CorrMatrixResult} />}
       <InsightsPanel key={analysis.analysis_id} analysis={analysis} />
     </div>
   );

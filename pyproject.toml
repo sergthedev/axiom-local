@@ -13,6 +13,7 @@ dependencies = [
     "numpy==2.5.5",
     "pydantic==2.14.4",
     "scikit-learn==1.9.1",
+    "scipy==1.18.1",
     "threadpoolctl==3.8.0",
 ]
 
@@ -23,7 +24,7 @@ dev = [
 ]
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/axiom", "src/axiom_router", "src/axbench", "src/axiom_studio"]
+packages = ["src/axiom", "src/axiom_router", "src/axbench", "src/axiom_studio", "src/axeval"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -46,6 +47,9 @@ select = ["E", "F", "I", "B", "UP"]
 # Bilingual one-line reasons of the failure diagnostics (data, not logic).
 "src/axiom_studio/diagnostics.py" = ["E501"]
 "tests/test_insights*.py" = ["E501"]
+# FINAL-001 Q4: the mock-only logits adapter (docstring prose, error messages) and its tests.
+"src/axiom_router/constrain_adapter.py" = ["E501"]
+"tests/test_router_constrain_adapter.py" = ["E501"]
 "tests/test_studio_diagnostics.py" = ["E501"]
 "studio/scripts/*.py" = ["E501"]
 "studio/intro-source/*.py" = ["E501"]

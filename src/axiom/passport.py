@@ -27,7 +27,9 @@ from .canonical import SERIALIZER_VERSION, canonical_dumps, canonical_sha256
 from .engine import RESULT_SCHEMA_VERSION, AnalysisResult
 from .errors import PlanError
 from .ingest import DATASET_FORMAT_VERSION, CsvProfile
+from .kernels import MIN_PAIRS
 from .limits import Limits
+from .ops_corr_matrix import CELL_ABS_ERROR
 from .passport_schema import (
     CHECK_KINDS,
     CHECK_STATUSES,
@@ -36,7 +38,15 @@ from .passport_schema import (
     passport_spec,
     validate_document,
 )
-from .plan import PLAN_SCHEMA_VERSION, POLICY_VERSION, parse_plan_object, plan_sha256, plan_to_dict
+from .plan import (
+    MAX_CORR_COLUMNS,
+    MIN_CORR_COLUMNS,
+    PLAN_SCHEMA_VERSION,
+    POLICY_VERSION,
+    parse_plan_object,
+    plan_sha256,
+    plan_to_dict,
+)
 
 PASSPORT_VERSION = "axiom.passport/1"
 
@@ -498,7 +508,98 @@ def result_problems(
         for i, c in enumerate(clusters):
             need(len(c["centroid_standardized"]) == width, f"cluster {i} centroid width")
             need(c["original_units"].keys() == feature_set, f"cluster {i} features")
+    elif op == "corr_matrix":
+        _corr_matrix_problems(res, plan, n_rows, cap, need)
     return p
+
+
+def _corr_matrix_problems(
+    res: dict[str, Any], plan: dict[str, Any], n_rows: int, cap: int, need: Any
+) -> None:
+    """Consistency of a correlation-matrix block: shape, symmetry, counts, reasons, diagnostic.
+
+    Every loop runs over the lists that are present (checked square first), never over a count
+    stated in the record.
+    """
+    for key in ("method", "missing", "columns"):
+        need(res[key] == plan.get(key), f"{key} != plan")
+    names = res["columns"]
+    p = len(names)
+    need(MIN_CORR_COLUMNS <= p <= MAX_CORR_COLUMNS, "column count outside 2..64")
+    need(len(set(names)) == p, "columns not unique")
+    need(res["n_rows_total"] == n_rows, "n_rows_total")
+    need(res["minimum_n"] == MIN_PAIRS, "minimum_n")
+    coef, n, und = res["coefficients"], res["n"], res["undefined"]
+    square = all(len(m) == p and all(len(row) == p for row in m) for m in (coef, n, und))
+    need(square, "matrices are not p x p")
+    per = res["per_column"]
+    need([c["name"] for c in per] == names, "per_column names")
+    need(all(c["n_valid"] + c["n_missing"] == n_rows for c in per), "per_column counts")
+    if not square or len(per) != p:
+        return
+    listwise = res["listwise"]
+    need((listwise is not None) == (res["missing"] == "listwise"), "listwise block vs policy")
+    if listwise is not None:
+        need(listwise["n_used"] + listwise["n_excluded"] == n_rows, "listwise counts")
+        ex = listwise["excluded"]
+        need(
+            _ordinals_consistent(
+                ex["row_ordinals"], ex["row_ordinals_truncated"], listwise["n_excluded"], cap
+            ),
+            "listwise excluded row ordinals",
+        )
+        need(all(v == listwise["n_used"] for row in n for v in row), "listwise n per cell")
+    for i in range(p):
+        need(coef[i][i] in (None, 1.0), f"diagonal {i} is neither 1 nor undefined")
+        if res["missing"] == "pairwise":
+            need(n[i][i] == per[i]["n_valid"], f"diagonal {i} n != valid count")
+        for j in range(p):
+            c, u = coef[i][j], und[i][j]
+            where = f"cell ({i}, {j})"
+            need(c == coef[j][i] and n[i][j] == n[j][i] and u == und[j][i], f"{where} asymmetric")
+            need((c is None) != (u is None), f"{where} coefficient/undefined")
+            need(c is None or abs(c) <= 1.0, f"{where} coefficient range")
+            vi, vj = per[i]["n_valid"], per[j]["n_valid"]
+            need(n[i][j] <= min(vi, vj), f"{where} n too large")
+            if res["missing"] == "pairwise" and i != j:
+                # two columns with vi and vj values among n_rows rows share at least this many
+                need(n[i][j] >= max(0, vi + vj - n_rows), f"{where} n too small")
+            need(c is None or n[i][j] >= MIN_PAIRS, f"{where} defined below minimum_n")
+            if u is not None:
+                need(set(u["columns"]) <= {names[i], names[j]}, f"{where} reason columns")
+                # the kernel checks the pair count first, so the reason follows from n
+                short = n[i][j] < MIN_PAIRS
+                need((u["code"] == "insufficient_data") == short, f"{where} reason vs n")
+                need(
+                    u["code"] != "near_constant_input" or res["method"] == "pearson",
+                    f"{where} near_constant_input outside pearson",
+                )
+    psd = res["psd_diagnostic"]
+    computed = psd["status"] == "computed"
+    filled = [psd[k] is not None for k in ("min_eigenvalue", "tolerance", "classification")]
+    need(all(filled) if computed else not any(filled), "psd diagnostic fields")
+    need((psd["reason"] is None) == computed, "psd diagnostic reason")
+    if computed and all(filled):
+        low, tol = psd["min_eigenvalue"], psd["tolerance"]
+        # the tolerance is p * 1e-12 plus a non-negative term (EXP-014 P2)
+        need(tol >= p * CELL_ABS_ERROR, "psd tolerance below its lower bound")
+        expected = (
+            "negative_eigenvalue_beyond_tolerance"
+            if low < -tol
+            else "inconclusive_within_tolerance"
+            if low <= tol
+            else "no_negative_eigenvalue_beyond_tolerance"
+        )
+        need(psd["classification"] == expected, "psd classification != rule")
+    if any(v is None for row in coef for v in row):  # precedence over the policy
+        need(psd["reason"] == "matrix_has_undefined_cells", "psd diagnostic with undefined cells")
+    elif res["missing"] == "listwise":
+        need(psd["reason"] == "listwise_psd_in_exact_arithmetic", "psd diagnostic for listwise")
+    else:
+        need(
+            computed or psd["reason"] in ("eigenvalue_not_finite", "eigenvalue_not_converged"),
+            "psd diagnostic not computed for a fully defined pairwise matrix",
+        )
 
 
 def result_from_passport(passport: dict[str, Any]) -> AnalysisResult:

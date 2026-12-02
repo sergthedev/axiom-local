@@ -26,7 +26,7 @@ from typing import Any
 
 from axiom import __version__ as axiom_version
 from axiom.canonical import canonical_dumps, sha256_hex
-from axiom.engine import AnalysisResult
+from axiom.engine import CANCELLABLE_OPERATIONS, AnalysisResult, execute
 from axiom.environment import capture_environment
 from axiom.errors import AxiomError, InputError, PlanError
 from axiom.ingest import CsvProfile, Dataset, load_csv_bytes
@@ -197,8 +197,6 @@ class Service:
         self._active: str | None = None
         self._guard: Guard | None = None
         self._views: OrderedDict[str, dict[str, Any]] = OrderedDict()
-        # The Guard's only pending preview (older ones are superseded), for read-only projections.
-        self._latest_view: str | None = None
         self._analyses: OrderedDict[str, AnalysisRecord] = OrderedDict()
         self._rules = RuleRouter()
         self.ax01 = Ax01Provider(Path(data_dir) if data_dir else None) if ax01 is None else ax01
@@ -207,6 +205,11 @@ class Service:
             DiagnosticCounts()
         )  # counts of closed identifiers; memory only (INT-001B T1)
         self._inflight: Any = None  # the Guard request context of the AX-01 request being served
+        # Cooperative cancellation of the confirmed run being computed (Issue #34). Set by the light
+        # cancel_run operation; checked by operations that support it between units of work.
+        self._run_cancel = threading.Event()
+        self._run_active = False
+        self._run_operation: str | None = None
         self._inflight_cancelled = False
         # name -> (handler, heavy). Heavy operations touch files or compute and run off the reader.
         self.operations: dict[str, tuple[Any, bool]] = {
@@ -229,6 +232,7 @@ class Service:
             "edit_plan": (self.op_edit_plan, False),
             "cancel_preview": (self.op_cancel_preview, False),
             "confirm_run": (self.op_confirm_run, True),
+            "cancel_run": (self.op_cancel_run, False),
             "get_analysis": (self.op_get_analysis, False),
             "plot_data": (self.op_plot_data, True),
             "create_passport": (self.op_create_passport, True),
@@ -507,10 +511,10 @@ class Service:
                     "confirmation": None, **extra, "diagnostic": diagnostic}  # fmt: skip
         if failure is not None:
             review = guard.router_failure(context, failure[0], failure[1])
-            return self._review(review, extra, route="model", pack=extra["router"])
+            return self._review(guard, review, extra, route="model", pack=extra["router"])
         review = guard.review_candidate_text(context, raw, source="model")
         extra["candidate_text"] = raw
-        return self._review(review, extra, route="model", pack=extra["router"])
+        return self._review(guard, review, extra, route="model", pack=extra["router"])
 
     def _ax01_identity(self) -> dict[str, Any]:
         pack = self.ax01.status()["pack"] or {}
@@ -659,11 +663,10 @@ class Service:
     def _activate(self, ld: LoadedDataset) -> None:
         with self._lock:
             if self._guard is None:
-                self._guard = Guard(ld.dataset, limits=self.limits)
+                self._guard = Guard(ld.dataset, limits=self.limits, executor=self._execute)
             else:
                 self._guard.set_dataset(ld.dataset)  # every open preview and request goes stale
             self._active = ld.id
-            self._latest_view = None  # every open preview just went stale
         self.cancel_ax01_request()
 
     def _dataset(self, dataset_id: str) -> LoadedDataset:
@@ -698,7 +701,6 @@ class Service:
                 self._active = None
                 self._guard = None  # previews of the closed dataset can never be confirmed
                 self._views.clear()
-                self._latest_view = None
                 if self._datasets:
                     self._activate(next(reversed(self._datasets.values())))
             return {"closed": ld.id, "active": self._active}
@@ -763,6 +765,7 @@ class Service:
 
     def _review(
         self,
+        guard: Guard,
         review: Review,
         extra: dict[str, Any] | None = None,
         *,
@@ -774,10 +777,9 @@ class Service:
         if review.confirmation is not None:
             view = dataclasses.asdict(review.confirmation)
             view["columns"] = [dict(c) for c in view["columns"]]
-            view["ttl_seconds"] = 900
+            view["ttl_seconds"] = guard.ttl_seconds  # the Guard's own lifetime, never a copy
             with self._lock:
                 self._views[view["token"]] = view
-                self._latest_view = view["token"]
                 while len(self._views) > MAX_VIEWS:
                     self._views.popitem(last=False)
         out = {
@@ -806,7 +808,7 @@ class Service:
         _only(params, {"dataset_id", "plan"})
         guard, _ = self._require_guard(_id_param(params, "dataset_id"))
         plan = self._plan_from(params["plan"])
-        return self._review(guard.propose_manual(plan), route="manual")
+        return self._review(guard, guard.propose_manual(plan), route="manual")
 
     def op_edit_plan(self, params: dict[str, Any]) -> dict[str, Any]:
         _only(params, {"dataset_id", "token", "plan"})
@@ -815,7 +817,7 @@ class Service:
         if not isinstance(token, str):
             raise ServiceError("invalid_params", "token must be text")
         plan = self._plan_from(params["plan"])
-        return self._review(guard.edit(token, plan), route="manual")
+        return self._review(guard, guard.edit(token, plan), route="manual")
 
     def op_cancel_preview(self, params: dict[str, Any]) -> dict[str, Any]:
         _only(params, {"dataset_id", "token"})
@@ -826,8 +828,6 @@ class Service:
         guard.cancel(token)
         with self._lock:
             self._views.pop(token, None)
-            if self._latest_view == token:
-                self._latest_view = None
         return {"cancelled": True}
 
     def op_propose_rules(self, params: dict[str, Any]) -> dict[str, Any]:
@@ -838,6 +838,7 @@ class Service:
         candidate_text = self._rules.route(context.router_input)
         review = guard.review_candidate_text(context, candidate_text, source="rules")
         return self._review(
+            guard,
             review,
             {
                 "router": {"name": "rules", "version": RULES_VERSION},
@@ -853,21 +854,59 @@ class Service:
 
     # ------------------------------------------------------------------ execution
 
+    def _execute(self, dataset: Dataset, bound: Any, limits: Limits) -> AnalysisResult:
+        """The Guard's executor: the Core's ``execute`` with this session's cancellation flag."""
+        return execute(dataset, bound, limits, cancel=self._run_cancel.is_set)
+
+    def op_cancel_run(self, params: dict[str, Any]) -> dict[str, Any]:
+        """Request that the confirmed run being computed stop (light; answers while it is busy).
+
+        This is a *request*, not a completed cancellation. The answer says whether a run was active
+        (``requested``) and whether that operation checks for cancellation at all (``supported``;
+        today only the correlation matrix). The run stops only at its next checkpoint, between cells
+        and once more before the result is returned; a kernel call or the eigensolver already
+        running is never interrupted. If the request arrives after the last checkpoint the run
+        completes and its result is returned and stored as usual. The outcome is whatever
+        ``confirm_run`` then answers: the structured error ``cancelled`` (no result, no recent
+        entry, no Passport, the preview stays consumed) or the finished analysis.
+        """
+        _only(params, set())
+        with self._lock:
+            active = self._run_active
+            supported = active and self._run_operation in CANCELLABLE_OPERATIONS
+            if supported:
+                self._run_cancel.set()
+        return {"requested": supported, "active": active, "supported": supported}
+
     def op_confirm_run(self, params: dict[str, Any]) -> dict[str, Any]:
         _only(params, {"dataset_id", "token", "digest"})
         guard, ld = self._require_guard(_id_param(params, "dataset_id"))
         token, digest = params["token"], params["digest"]
         with self._lock:
             view = self._views.get(token) if isinstance(token, str) else None
+            self._run_cancel.clear()
+            self._run_active = True
+            self._run_operation = (view or {}).get("operation")
         t0 = time.perf_counter()
-        result = guard.confirm(
-            token, digest
-        )  # GuardError / AxiomError propagate as structured errors
+        try:
+            result = guard.confirm(
+                token, digest
+            )  # GuardError / AxiomError propagate as structured errors
+        except AxiomError as exc:
+            if exc.code == "cancelled":
+                # The Guard consumed the preview before dispatching, so it stays one-shot: drop
+                # this service's copy too. No record, recent entry, Passport or file is written.
+                with self._lock:
+                    self._views.pop(token, None)
+            raise
+        finally:
+            with self._lock:
+                self._run_active = False
+                self._run_operation = None
+                self._run_cancel.clear()
         seconds = time.perf_counter() - t0
         with self._lock:
             self._views.pop(token, None)
-            if self._latest_view == token:
-                self._latest_view = None
         record = AnalysisRecord(
             id=secrets.token_hex(8),
             result=result,
@@ -957,30 +996,44 @@ class Service:
     def op_preview_eligibility(self, params: dict[str, Any]) -> dict[str, Any]:
         """Exact row or cell counts for the plan the Guard is previewing (U21).
 
-        Bound to the server's own record of that preview: the token must be the Guard's current
-        pending preview, the digest must equal the one shown, and the dataset must still be the
-        active one with the same raw and logical SHA-256. The plan is read from that record, never
-        from the client. Nothing runs, and no Guard state is read, minted, changed or consumed.
+        Bound to the Guard's own record of that preview, asked through its read-only query: the
+        token must be a preview the Guard would still accept now (pending, not superseded,
+        cancelled, consumed or expired by the Guard's clock and TTL, same dataset, schema and
+        policy), the digest must equal the one shown, and the dataset must still be the active one
+        with the same raw and logical SHA-256. The plan is read from the service's record of that
+        preview, never from the client. The Guard is asked again after the counts are computed, so
+        a preview that was superseded, cancelled, consumed or expired meanwhile is refused instead
+        of reported. Nothing runs, and no Guard state is minted, changed, expired or consumed.
         """
         _only(params, {"dataset_id", "token", "digest"})
-        _, ld = self._require_guard(_id_param(params, "dataset_id"))
+        dataset_id = _id_param(params, "dataset_id")
+        guard, ld = self._require_guard(dataset_id)
         token, digest = params["token"], params["digest"]
         with self._lock:
             view = self._views.get(token) if isinstance(token, str) else None
-            current = self._latest_view == token
-        if view is None or not current or not isinstance(digest, str):
+        identity = guard.pending_preview(token)
+        if view is None or identity is None or not isinstance(digest, str):
             raise ServiceError("preview_not_current", "this preview is no longer the current one")
-        if view["confirmation_digest"] != digest:
+        if identity.confirmation_digest != digest or view["confirmation_digest"] != digest:
             raise ServiceError("digest_mismatch", "the digest does not match the preview")
         if (
-            view["dataset_raw_sha256"] != ld.dataset.raw_sha256
+            view["plan_sha256"] != identity.plan_sha256
+            or view["dataset_raw_sha256"] != ld.dataset.raw_sha256
             or view["dataset_logical_sha256"] != ld.dataset.logical_sha256
+            or identity.dataset_raw_sha256 != ld.dataset.raw_sha256
+            or identity.dataset_logical_sha256 != ld.dataset.logical_sha256
         ):
             raise ServiceError("preview_stale", "the dataset changed since the preview")
         try:
             body = eligibility_preview(ld.dataset, view["plan"])
         except DisplayOpError as exc:
             raise ServiceError(exc.code, exc.message, **exc.details) from exc
+        # Recheck: the answer is only reported if the same preview is still the Guard's, for the
+        # same Guard and the same active dataset, after the counts were computed.
+        with self._lock:
+            same_session = self._guard is guard and self._active == ld.id
+        if not same_session or guard.pending_preview(token) != identity:
+            raise ServiceError("preview_not_current", "this preview is no longer the current one")
         body["plan_sha256"] = view["plan_sha256"]
         body["dataset_sha256"] = ld.dataset.logical_sha256
         return body

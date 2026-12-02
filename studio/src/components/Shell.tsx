@@ -303,6 +303,7 @@ function ResultInspector({ analysis, onExport, onPassport }: { analysis: Analysi
     analysis.operation === "relate" ? [["used", res.n_used], ["excluded", res.n_excluded], ["total", res.n_rows_total]]
     : analysis.operation === "cluster" ? [["eligible", res.n_eligible], ["excluded", res.n_excluded], ["total", res.n_rows_total]]
     : analysis.operation === "compare" ? [["total", res.n_rows_total], ["groups", res.n_groups]]
+    : analysis.operation === "corr_matrix" ? [["total", res.n_rows_total], ["columns", (analysis.core.result as { columns?: unknown[] }).columns?.length ?? 0], ...((analysis.core.result as { listwise?: { n_used: number } | null }).listwise ? ([["used", (analysis.core.result as { listwise: { n_used: number } }).listwise.n_used]] as [string, number][]) : [])]
     : [["total", res.n_rows ?? 0]]
   ).filter((c): c is [string, number] => typeof c[1] === "number");
   return (
