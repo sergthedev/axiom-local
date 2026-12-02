@@ -74,8 +74,6 @@ def test_a_whole_candidate_is_decoded_through_the_adapter_and_is_accepted() -> N
     with pytest.raises(A.AdapterError) as err:
         dec.process(tokens, _flat())  # the stop id is observed; the candidate is complete
     assert err.value.code == "finished" and dec.finished
-    decoded = bytes(t for t in tokens[3:-1] if False)  # placeholder for readability
-    del decoded
     text = "".join(
         dict((t, d) for t, d in mask.vocabulary.tokens)[t].decode() for t in tokens[3:-1]
     )

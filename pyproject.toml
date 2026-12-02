@@ -47,6 +47,9 @@ select = ["E", "F", "I", "B", "UP"]
 # Bilingual one-line reasons of the failure diagnostics (data, not logic).
 "src/axiom_studio/diagnostics.py" = ["E501"]
 "tests/test_insights*.py" = ["E501"]
+# FINAL-001 Q4: the mock-only logits adapter (docstring prose, error messages) and its tests.
+"src/axiom_router/constrain_adapter.py" = ["E501"]
+"tests/test_router_constrain_adapter.py" = ["E501"]
 "tests/test_studio_diagnostics.py" = ["E501"]
 "studio/scripts/*.py" = ["E501"]
 "studio/intro-source/*.py" = ["E501"]

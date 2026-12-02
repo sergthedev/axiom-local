@@ -731,3 +731,7 @@ for a comprehensive final audit of AXIOM Verify.
 - Q4 (tests first: 43 of 70 failed on the composed head): template version `/3` closes the three recorded template gaps and the cluster tie/scope gap, and the T7 verifier is reconciled with T4's `corr_matrix`. Old and new goldens are retained. Details in `docs/evidence/int-001b/T7_CLAIM_VERIFIER.md` section 10.
 - Measured (local): whole suite 2295 passed, 4 skipped; ruff clean. Exact-head CI is recorded on the pull request.
 - Not done: expert and native-language review of the new Turkish wording; runtime wiring; the T0/T2/T3 offline items of Q4 beyond what the accepted tickets already test (see the PR).
+
+- Q4b: wrote the adapter tests first (red), then `src/axiom_router/constrain_adapter.py` (mock-only masked-logits processor over plain floats) and a composed cancellation test (matrix cancelled at the final checkpoints, T0 x T4). The T3 import-boundary pin was widened to name the adapter as its single importer and a new pin keeps anything else from importing the adapter. Status of T5 gaps G1 to G7 and prerequisites P1 to P8 is tracked in `docs/evidence/final-001/Q4_GAP_STATUS.md`.
+- Measured (local): whole suite 2355 passed, 4 skipped; ruff clean. CI at `f234496` (Q4a): macOS Core, Windows Core and Studio all succeeded (jobs 143304983292, 143304983046, 143304982920).
+- Not done: any real model, tokenizer or timing step; T5 G3, G5, G7 and prerequisites P1, P2, P4 (measurement), P5 to P7 stay open.

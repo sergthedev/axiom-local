@@ -346,9 +346,14 @@ def test_module_imports_no_model_runtime_and_calls_nothing_dangerous() -> None:
     assert not names & forbidden, names & forbidden
 
 
+# FINAL-001 Q4: the mock-only logits adapter is the single permitted importer of the constraint.
+# It is not imported by the Guard, the Service or any runtime path (asserted below).
+CONSTRAINT_IMPORTERS = {"constrain_adapter.py"}
+
+
 def test_nothing_imports_the_constraint_and_no_model_runtime_loads() -> None:
     for path in sorted((ROOT / "src").rglob("*.py")):
-        if path.name == "constrain.py":
+        if path.name == "constrain.py" or path.name in CONSTRAINT_IMPORTERS:
             continue
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
@@ -401,3 +406,18 @@ def test_enumeration_helper_is_exact_on_a_one_column_schema() -> None:
     assert plans == [
         '{"version":"axiom.candidate/1","action":"PLAN","operation":"inspect","columns":["c1"]}'
     ]
+
+
+def test_nothing_imports_the_mock_adapter() -> None:
+    for path in sorted((ROOT / "src").rglob("*.py")):
+        if path.name == "constrain_adapter.py":
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom):
+                names = [node.module or "", *(a.name for a in node.names)]
+            elif isinstance(node, ast.Import):
+                names = [a.name for a in node.names]
+            else:
+                continue
+            assert not any(n.split(".")[-1] == "constrain_adapter" for n in names), path
