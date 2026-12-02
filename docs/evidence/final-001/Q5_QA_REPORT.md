@@ -38,9 +38,9 @@ before this fix. Exact-head CI at the fix head `da015accde6792e98c1ff44d70951302
 | Q5 item | Where it is checked |
 |---|---|
 | Turkish characters (İ, ı, ş, ğ, ü, ö, ç) in headers, groups and text cells | `test_final_qa.py`: every operation and the matrix, both insight languages, each document verified by the T7 verifier; round-trip of preview rows and group keys |
-| Missingness | `test_final_qa.py`: counts, no imputation, source file untouched, pairwise exclusion count |
+| Missingness | `test_final_qa.py`: exact per-column counts on a fixture with one blank cell in each of two columns (`x`: 6 total, 1 missing, 5 valid; `y` likewise), exact exclusion counts for the pair (4 used, 2 excluded: 1 only-x, 1 only-y), perfect correlation on the 4 complete pairs, source file unchanged. Strengthened after the Technical Lead review (see section 5) |
 | Constants | `test_final_qa.py`: Pearson on a constant column is undefined (not 0); a matrix cell is null with its recorded reason; verified in EN and TR |
-| Ties | `test_final_qa.py`: three-way tied lowest group named in EN and TR (`A, B and C tied`, `A, B ve C eşit`); Spearman with tied values |
+| Ties | `test_final_qa.py`: the exact English and Turkish sentences for a three-way tied lowest group mean (`lowest: A, B and C tied (2)`, `en düşük: A, B ve C eşit (2)`), each document verified by the T7 verifier; Spearman with tied values equals 10/11 computed by hand from average ranks. Strengthened after the Technical Lead review (see section 5) |
 | Invalid headers and files | `test_final_qa.py`: duplicate, empty, ragged and empty file give closed codes (`duplicate_header`, `empty_header_name`, `record_width`, `empty_input`); a text cell in a numeric column is refused; header-only loads with 0 rows and an explicit `insufficient_data` |
 | Large bounded cases | `test_final_qa.py`: 20,000 rows, all operations that scale, plot sample capped at 2000, preview page capped at 200 (a larger request is refused) |
 | All operations and the matrix | `test_final_qa.py`, plus the accepted `test_studio_service.py`, `test_corr_matrix_studio.py`, `test_corr_matrix.py` |
@@ -74,3 +74,13 @@ before this fix. Exact-head CI at the fix head `da015accde6792e98c1ff44d70951302
 
 Synthetic fixtures only; expected values in the new tests are stated by hand from the fixture construction. A pass
 shows these behaviours on this container, not on the target Mac, not on real data, and not for model quality.
+
+## 5. Correction after Technical Lead review (PR #49 comment 7341533757)
+
+The Technical Lead found that the missing-value and tie assertions in `tests/test_final_qa.py` had broad string
+fallbacks (for example `... or "missing" in shown` and a disjunction of tie spellings) and so would also pass on wrong
+output; the coverage rows above had overstated them. I had meant to tighten them before the first handoff, but the edit
+script failed before writing and I did not notice. They are now exact: per-column counts, exclusion counts, the full
+English and Turkish tie sentences, and a hand-computed Spearman value. Only those three tests changed (missing values, group-mean ties,
+Spearman ties) and the coverage rows above; no production code changed. The earlier results in section 1 predate this change and are not
+re-used for it; the new counts are in the Q5 follow-up on Issue #47.

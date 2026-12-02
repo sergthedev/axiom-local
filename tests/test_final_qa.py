@@ -13,7 +13,6 @@ code under test.
 from __future__ import annotations
 
 import hashlib
-import json
 import math
 from pathlib import Path
 from typing import Any
@@ -157,10 +156,16 @@ def test_missing_values_are_counted_and_never_imputed(svc: Service, tmp_path: Pa
     )
     did = load(svc, path, cols(("g", "text"), ("x", "numeric"), ("y", "numeric")))
     inspect = go(svc, did, {"operation": "inspect", "columns": ["x", "y"]})
-    shown = json.dumps(inspect["core"]["result"])
-    assert '"n_missing": 1' in shown or '"missing": 1' in shown or "missing" in shown
+    counts = [
+        (c["name"], c["n_total"], c["n_missing"], c["n_valid"])
+        for c in inspect["core"]["result"]["columns"]
+    ]
+    assert counts == [("x", 6, 1, 5), ("y", 6, 1, 5)]  # one blank cell in each, 5 values kept
     pair = go(svc, did, {"operation": "relate", "x": "x", "y": "y", "method": "pearson"})
-    assert pair["core"]["result"]["n_used"] == 4  # rows 2 and 4 lack a value in x or y
+    res = pair["core"]["result"]
+    assert (res["n_used"], res["n_excluded"]) == (4, 2)  # rows 2 and 4 lack a value in x or y
+    assert (res["excluded_missing_x_only"], res["excluded_missing_y_only"]) == (1, 1)
+    assert res["excluded_missing_both"] == 0
     assert math.isclose(pair["core"]["result"]["coefficient"], 1.0, abs_tol=1e-9)
     # the source file is untouched and nothing was filled in
     assert "A,2,\n" in path.read_text(encoding="utf-8")
@@ -198,9 +203,10 @@ def test_tied_group_means_are_both_named_in_both_languages(svc: Service, tmp_pat
     en = svc.dispatch("insight_get", {"analysis_id": out["analysis_id"], "language": "en"})
     text = " ".join(f["text"] for f in en["insight"]["findings"])
     # A, B and C all have mean 2 and D has mean 6: the lowest is a three-way tie, never one group
-    assert (
-        "A, B and C" in text or "A, B, C" in text or ("A" in text and "B" in text and "C" in text)
-    )
+    assert "Highest group mean of v: D (6); lowest: A, B and C tied (2);" in text
+    tr = svc.dispatch("insight_get", {"analysis_id": out["analysis_id"], "language": "tr"})
+    tr_text = " ".join(f["text"] for f in tr["insight"]["findings"])
+    assert "v için en yüksek grup ortalaması: D (6); en düşük: A, B ve C eşit (2);" in tr_text
     for lang in ("en", "tr"):
         doc = svc.dispatch("insight_get", {"analysis_id": out["analysis_id"], "language": lang})
         core = svc._analyses[out["analysis_id"]].result.core  # noqa: SLF001
@@ -213,7 +219,9 @@ def test_spearman_with_tied_values_is_defined_and_bounded(svc: Service, tmp_path
     did = load(svc, path, cols(("a", "numeric"), ("b", "numeric")))
     out = go(svc, did, {"operation": "relate", "x": "a", "y": "b", "method": "spearman"})
     r = out["core"]["result"]["coefficient"]
-    assert r is not None and 0.0 < r <= 1.0
+    # average ranks by hand: a -> 1.5 1.5 3 4.5 4.5 6, b -> 1 2.5 2.5 4 5.5 5.5;
+    # the Pearson correlation of those ranks is 10/11
+    assert r is not None and math.isclose(r, 10 / 11, abs_tol=1e-12)
 
 
 # --------------------------------------------------------------------------- invalid input
