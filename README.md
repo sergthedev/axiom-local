@@ -58,7 +58,7 @@ uv run ruff format --check .
 Run a reproducible synthetic example:
 
 ```bash
-uv run python -m axiom analyze --data examples/synthetic_regions.csv \\
+uv run python -m axiom analyze --data examples/synthetic_regions.csv \
   --profile examples/profiles/synthetic_regions.json --plan examples/plans/compare.json --out passport.json
 uv run python -m axiom replay --passport passport.json --data examples/synthetic_regions.csv --runs 5
 ```
