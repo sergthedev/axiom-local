@@ -31,7 +31,7 @@ no-model test asserted the AX-01 state `unsupported`, which is only true on a ho
 (Linux). On a supported Apple Silicon macOS runner with an empty data folder the service correctly reports
 `not_installed`. This was a platform assumption in the new test, not a product defect; the test now accepts exactly
 `unsupported` or `not_installed` (never a loaded or ready state). The 2388-passed local count above was taken on Linux
-before this fix. The follow-up head's exact-head CI is recorded on PR #49 and Issue #47.
+before this fix. Exact-head CI at the fix head `da015accde6792e98c1ff44d70951302b2905f60`: macOS Core job 143358032845 (2392 passed), Windows Core job 143358033378 (2271 passed, 121 skipped) and Studio job 143358033245 all succeeded. Heads after this one change documentation only; their CI is recorded on PR #49 and Issue #47.
 
 ## 2. Coverage map for the Q5 list
 

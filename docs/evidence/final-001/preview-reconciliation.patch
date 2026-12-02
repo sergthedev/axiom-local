@@ -1,0 +1,61 @@
+diff --git a/README.md b/README.md
+--- a/README.md
++++ b/README.md
+@@ -6,7 +6,7 @@
+ 
+ [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) [![Python 3.12](https://img.shields.io/badge/Python-3.12-blue.svg)](pyproject.toml)
+ 
+-> **Development preview — not a production release.** This branch is a documentation-cleanup candidate derived from [PR #49](https://github.com/sergthedev/axiom-local/pull/49), checkpoint `6bfe797e`. The default branch remains the earlier baseline. The integrated application has not yet been packaged, installed or native-QA approved.
++> **Development preview — not a production release.** This branch is a documentation candidate derived from [PR #49](https://github.com/sergthedev/axiom-local/pull/49). The default branch remains the earlier baseline. The integrated application has passed offline QA on synthetic data (see [Verification](#verification-and-current-limitations)) but has **not** been packaged, installed or checked in the native app, and no reviewer has accepted it.
+ 
+ ## Capabilities
+ 
+@@ -71,13 +71,23 @@
+ 
+ ## Verification and current limitations
+ 
+-The integrated Q4 checkpoint `6bfe797e76e388434555264866cf009d8e697a06` reported **2,355 passing Python tests and 4 skipped** locally on Linux; its [Core CI](https://github.com/sergthedev/axiom-local/actions/runs/46837989921) passed on macOS and Windows, and [Studio CI](https://github.com/sergthedev/axiom-local/actions/runs/46837990018) passed on macOS. These are results for that checkpoint, not a claim of new measurements on this documentation branch.
++Measured on the integration candidate (local checks at `fcef6fef17247dd28e8d91f9a44e4163a4574eb9` on a Linux x86_64 container; exact-head CI at `da015accde6792e98c1ff44d70951302b2905f60`; locked environments, synthetic data only):
++
++| Check | Result |
++|---|---|
++| Python suite (`uv run pytest`) | 2,388 passed, 4 skipped (the 4 are macOS-only installer tests) |
++| Lint and format (`ruff`) | clean |
++| Studio frontend (`typecheck`, `lint`, `vitest`, `vite build`) | clean; 158 tests passed |
++| Intro video SHA-256 | unchanged (`3396a837640a223e2fd24eec88763aeb22aaaafa391ffbb8cb389742b8c29cf1`) |
++| Exact-head CI at `da015acc` | macOS Core 2,392 passed ([run 46851776822](https://github.com/sergthedev/axiom-local/actions/runs/46851776822)); Windows Core 2,271 passed, 121 skipped; Studio succeeded ([run 46851776809](https://github.com/sergthedev/axiom-local/actions/runs/46851776809)) |
++
++An earlier head, `fcef6fef`, failed one macOS Core test because of a platform assumption in a new test (fixed in `da015acc`; see the QA report). The recovery checkpoint `6bfe797e` passed macOS Core, Windows Core and Studio CI ([Core run](https://github.com/sergthedev/axiom-local/actions/runs/46837989921), [Studio run](https://github.com/sergthedev/axiom-local/actions/runs/46837990018)). The [offline QA report](docs/evidence/final-001/Q5_QA_REPORT.md) lists what was and was not exercised.
+ 
+ - [Numerical validation](docs/evidence/experiments/EXP-001-issue2-numerical-validation/MANIFEST.md) and [correlation-matrix validation](docs/evidence/experiments/EXP-014-corr-matrix-validation/MANIFEST.md).
+ - [Composition manifest](docs/evidence/final-001/COMPOSITION_MANIFEST.md) and [remaining integration gaps](docs/evidence/final-001/Q4_GAP_STATUS.md).
+ - [Claims and evidence](docs/evidence/CLAIMS.md), [roadmap](docs/roadmap.md) and [independent evaluation preparation](docs/evaluation/README.md).
+ 
+-CI does not establish native GUI usability, model accuracy, independent scientific validation or production readiness. Native QA, staged packaging, real tokenizer/runtime compatibility and independent human evaluation remain open. Historical experiment records refer to their own pinned revisions.
++CI and the offline tests do not establish native GUI usability, model accuracy, independent scientific validation or production readiness. **Open:** the staged Apple Silicon build (it needs a Mac; none was produced), native and accessibility QA, real tokenizer/runtime compatibility and independent human evaluation. Historical experiment records refer to their own pinned revisions.
+ 
+ ## Repository structure
+ 
+diff --git a/docs/evidence/INDEX.md b/docs/evidence/INDEX.md
+--- a/docs/evidence/INDEX.md
++++ b/docs/evidence/INDEX.md
+@@ -13,6 +13,7 @@
+ 
+ | [final-001/COMPOSITION_MANIFEST.md](final-001/COMPOSITION_MANIFEST.md) | Integration candidate ancestry, conflict resolutions and composed test record |
+ | [final-001/Q4_GAP_STATUS.md](final-001/Q4_GAP_STATUS.md) | Mock adapter, Insights template corrections and outstanding runtime gates |
++| [final-001/Q5_QA_REPORT.md](final-001/Q5_QA_REPORT.md) | Offline QA of the integration candidate: coverage map, measured results, staged-build blocker |
+ | [final-001/REPOSITORY_PREVIEW.md](final-001/REPOSITORY_PREVIEW.md) | Documentation cleanup and preserved working checkpoint |
+ 
+ Statuses: **proposed** (idea only) · **implemented** (code/docs exist) · **measured** (observed in a recorded run)
+diff --git a/docs/roadmap.md b/docs/roadmap.md
+--- a/docs/roadmap.md
++++ b/docs/roadmap.md
+@@ -14,6 +14,6 @@
+ | P7 | Apple Silicon desktop | Existing prototype; latest composed native build and QA pending |
+ | P8 | Windows desktop | Not implemented; Core CI is not desktop support |
+ | P9 | Intelligence extensions | T0–T7 composed; shadow/mock-only reader, verifier, constraint and adapter; independent evaluation preparation only |
+-| P10 | Final integration QA, staging, release review | Q3/Q4 composed; Q5–Q7 incomplete at emergency checkpoint |
++| P10 | Final integration QA, staging, release review | Composition, gap fixes and offline QA done; staged Apple Silicon build and native QA not done (need a Mac); release review pending |
+ 
+-See [FINAL-001](https://github.com/sergthedev/axiom-local/issues/47), [integration candidate](https://github.com/sergthedev/axiom-local/pull/49) and [remaining gaps](evidence/final-001/Q4_GAP_STATUS.md). Not planned within current scope: authentication, cloud, telemetry, API keys, arbitrary code execution, RAG, forecasting.
++See [FINAL-001](https://github.com/sergthedev/axiom-local/issues/47), [integration candidate](https://github.com/sergthedev/axiom-local/pull/49) and [remaining gaps](evidence/final-001/Q4_GAP_STATUS.md) and [offline QA](evidence/final-001/Q5_QA_REPORT.md). Not planned within current scope: authentication, cloud, telemetry, API keys, arbitrary code execution, RAG, forecasting.

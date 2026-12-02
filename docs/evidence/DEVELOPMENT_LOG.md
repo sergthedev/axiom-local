@@ -742,3 +742,10 @@ for a comprehensive final audit of AXIOM Verify.
 - Wrote `tests/test_final_qa.py` (33 tests on invented fixtures: Turkish characters, missingness, constants, ties, invalid headers, 20,000-row bounded case, Guard confirm/cancel/expiry, history, Passport tamper/replay/export, no-model fallback). No product regression was found; the first failures were wrong assumptions in the new tests (result shapes, API parameter names), fixed in the tests only.
 - Measured (local, Linux container): 2388 passed, 4 skipped; ruff clean; frontend typecheck, lint, 158 tests and a vite build pass; intro video SHA-256 unchanged.
 - Blocked: the staged Apple Silicon build and any native walkthrough (no macOS here; Rust crates not vendored). No artifact is claimed. See `docs/evidence/final-001/Q5_QA_REPORT.md`.
+- Q5 CI finding: macOS Core on `fcef6fe` failed one of my new tests (job 143350825605). Root cause: the no-model test assumed the AX-01 state `unsupported`, true only on hosts that cannot run the pack; a supported macOS runner correctly reports `not_installed`. A test bug, fixed in the test only (`da015ac`); exact-head CI at `da015ac` is green on macOS Core (2392 passed), Windows Core (2271 passed, 121 skipped) and Studio.
+
+## 2026-12-02 - FINAL-001 Q6 (Issue #47): repository preparation
+
+- Verified the PR #50 documentation (head `96847a1`) against the implementation: capability claims, example commands (run on the synthetic example, replay `exact_match`), quick start, CI references and relative links (0 broken). The branch was not modified; an additive, checked patch (`docs/evidence/final-001/preview-reconciliation.patch`) updates only the verification section and the roadmap P10 row.
+- Added the cleanup manifest (nothing tracked was deleted; two experiment `.log` files and all evidence preserved; no absolute paths or credential-shaped strings found), an unpublished release-notes draft and a handoff script that separates measured from not-established claims.
+- Not done: any change to `release/preview`, `main` or the installed app; the staged build.

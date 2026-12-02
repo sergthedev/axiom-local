@@ -14,3 +14,5 @@
 Statuses: **proposed** (idea only) · **implemented** (code/docs exist) · **measured** (observed in a recorded run)
 · **independently verified** (reproduced against an independent reference or by a different reviewer).
 No privacy-sensitive material (paths, chats, secrets, personal records) belongs here.
+| [final-001/Q5_QA_REPORT.md](final-001/Q5_QA_REPORT.md) | FINAL-001 Q5: offline QA of the integration candidate, coverage map, measured results, staged-build blocker |
+| [final-001/Q6_DOC_RECONCILIATION.md](final-001/Q6_DOC_RECONCILIATION.md) | FINAL-001 Q6: check of the PR #50 documentation against the implementation, with an additive patch ([preview-reconciliation.patch](final-001/preview-reconciliation.patch)); [cleanup manifest](final-001/CLEANUP_MANIFEST.md), [release notes draft](final-001/RELEASE_NOTES_DRAFT.md), [handoff script](final-001/HANDOFF_SCRIPT.md) |
