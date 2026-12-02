@@ -196,3 +196,45 @@ ALL = {
     "compare": compare_core,
     "cluster": cluster_core,
 }
+
+
+def matrix_core(
+    *,
+    undefined_pair: bool = True,
+    listwise: bool = False,
+    psd: bool = False,
+    method: str = "pearson",
+) -> dict[str, Any]:
+    """A hand-written correlation matrix of three columns (FINAL-001 Q4).
+
+    a-b is +0.9 (20 rows), a-c is -0.6 (18 rows), b-c is undefined (constant input) when ``undefined_pair``,
+    else +0.5 (16 rows). So the strongest positive pair is a-b, the strongest negative pair is a-c.
+    """
+    bc = None if undefined_pair else 0.5
+    coefficients = [[1.0, 0.9, -0.6], [0.9, 1.0, bc], [-0.6, bc, 1.0]]
+    n = [[26, 20, 18], [20, 26, 16], [18, 16, 26]]
+    und: list[list[Any]] = [[None] * 3 for _ in range(3)]
+    if undefined_pair:
+        und[1][2] = und[2][1] = {"code": "constant_input"}
+    result: dict[str, Any] = {
+        "columns": ["a", "b", "c"],
+        "method": method,
+        "missing": "listwise" if listwise else "pairwise",
+        "coefficients": coefficients,
+        "n": n if not listwise else [[20] * 3 for _ in range(3)],
+        "undefined": und,
+        "n_rows_total": 26,
+        "listwise": {"n_used": 20, "n_excluded": 6} if listwise else None,
+    }
+    if psd:
+        result["psd_diagnostic"] = {
+            "classification": "negative_eigenvalue_beyond_tolerance",
+            "min_eigenvalue": -0.12,
+            "tolerance": 1e-9,
+        }
+    return {
+        "operation": "corr_matrix",
+        "plan": {"operation": "corr_matrix", "columns": ["a", "b", "c"], "method": method},
+        "inputs": {"n_rows": 26, "columns": _columns("a", "b", "c")},
+        "result": result,
+    }
