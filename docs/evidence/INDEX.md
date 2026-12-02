@@ -8,6 +8,7 @@
 | [experiments/](experiments/README.md) | Experiment manifests and their sanitized result files (EXP-001) |
 | [intelligence-001/](intelligence-001/README.md) | INT-001A source snapshot (model, package and hardware metadata); research documents are in [docs/research/intelligence-001/](../research/intelligence-001/README.md) |
 | [int-001b/](int-001b/README.md) | INT-001B T1 report: governance changes and diagnostic provenance (tests, limits), governance status, ledger template; T2 report: [deterministic understanding and verifier v0](int-001b/T2_UNDERSTANDING.md) (shadow only); T3 report: [schema-conditioned output constraint](int-001b/T3_CONSTRAINT.md) (offline automaton and mock token mask, not wired); [T5 runtime compatibility audit](int-001b/T5_RUNTIME_COMPATIBILITY.md) (static inspection) |
+| [int-001c-0/](int-001c-0/README.md) | INT-001C-0 T6 report: independent evaluation preparation (draft documents in [docs/evaluation/](../evaluation/README.md), `axeval` tooling, tests, limits) |
 
 Statuses: **proposed** (idea only) · **implemented** (code/docs exist) · **measured** (observed in a recorded run)
 · **independently verified** (reproduced against an independent reference or by a different reviewer).

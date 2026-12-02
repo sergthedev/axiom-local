@@ -41,6 +41,7 @@ CSV bytes ──► loader/guard ──► immutable Dataset ──► bind_plan
 | AXIOM Guard (`axiom_router.guard`) | Bind before preview; explicit confirmation of the exact plan and dataset; fail closed; one-shot dispatch; manual path | Implemented, under review (ADR 0010) |
 | Rule router (`axiom_router.rules`) | Deterministic bilingual baseline router | Implemented (`axiom.rules/0.1`), measured on validation (EXP-008) |
 | AXBENCH (`axbench`) | Benchmark generation, audits, scoring, statistics, sealing | Implemented draft (ADR 0011) |
+| Evaluation preparation (`axeval`) | Item schema, connected-component splits, leakage and agreement checks, interval arithmetic for the independent evaluation; imports only the standard library; scores no system | Implemented draft, tested on invented fixtures only (ADR 0024) |
 | Intent router model (AX-01) | Propose a candidate from request + schema; cannot compute | Not trained; environment and protocols only (ADR 0012) |
 | Desktop UI | Present plans and results | Planned |
 
