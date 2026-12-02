@@ -735,3 +735,10 @@ for a comprehensive final audit of AXIOM Verify.
 - Q4b: wrote the adapter tests first (red), then `src/axiom_router/constrain_adapter.py` (mock-only masked-logits processor over plain floats) and a composed cancellation test (matrix cancelled at the final checkpoints, T0 x T4). The T3 import-boundary pin was widened to name the adapter as its single importer and a new pin keeps anything else from importing the adapter. Status of T5 gaps G1 to G7 and prerequisites P1 to P8 is tracked in `docs/evidence/final-001/Q4_GAP_STATUS.md`.
 - Measured (local): whole suite 2355 passed, 4 skipped; ruff clean. CI at `f234496` (Q4a): macOS Core, Windows Core and Studio all succeeded (jobs 143304983292, 143304983046, 143304982920).
 - Not done: any real model, tokenizer or timing step; T5 G3, G5, G7 and prerequisites P1, P2, P4 (measurement), P5 to P7 stay open.
+
+## 2026-12-02 - FINAL-001 Q5 (Issue #47): offline QA of the integration candidate
+
+- Resumed after the owner lifted the emergency safe stop; verified the heads first: candidate `6bfe797` (CI green), `release/preview` `96847a1` with PR #50 (documentation only, not modified), `main` unchanged.
+- Wrote `tests/test_final_qa.py` (33 tests on invented fixtures: Turkish characters, missingness, constants, ties, invalid headers, 20,000-row bounded case, Guard confirm/cancel/expiry, history, Passport tamper/replay/export, no-model fallback). No product regression was found; the first failures were wrong assumptions in the new tests (result shapes, API parameter names), fixed in the tests only.
+- Measured (local, Linux container): 2388 passed, 4 skipped; ruff clean; frontend typecheck, lint, 158 tests and a vite build pass; intro video SHA-256 unchanged.
+- Blocked: the staged Apple Silicon build and any native walkthrough (no macOS here; Rust crates not vendored). No artifact is claimed. See `docs/evidence/final-001/Q5_QA_REPORT.md`.
