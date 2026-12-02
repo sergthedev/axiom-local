@@ -11,6 +11,10 @@
 | [int-001c-0/](int-001c-0/README.md) | INT-001C-0 T6 report: independent evaluation preparation (draft documents in [docs/evaluation/](../evaluation/README.md), `axeval` tooling, tests, limits) |
 | [int-001b/T7_CLAIM_VERIFIER.md](int-001b/T7_CLAIM_VERIFIER.md) | INT-001E-0 T7: deterministic claim verifier for existing Insights facts and templates (contract, predicate coverage, reason codes, gaps, gates) |
 
+| [final-001/COMPOSITION_MANIFEST.md](final-001/COMPOSITION_MANIFEST.md) | Integration candidate ancestry, conflict resolutions and composed test record |
+| [final-001/Q4_GAP_STATUS.md](final-001/Q4_GAP_STATUS.md) | Mock adapter, Insights template corrections and outstanding runtime gates |
+| [final-001/REPOSITORY_PREVIEW.md](final-001/REPOSITORY_PREVIEW.md) | Documentation cleanup and preserved working checkpoint |
+
 Statuses: **proposed** (idea only) · **implemented** (code/docs exist) · **measured** (observed in a recorded run)
 · **independently verified** (reproduced against an independent reference or by a different reviewer).
 No privacy-sensitive material (paths, chats, secrets, personal records) belongs here.

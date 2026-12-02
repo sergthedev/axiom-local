@@ -1,15 +1,16 @@
 # Security Policy
 
-AXIOM is pre-release bootstrap software with no implemented analysis features. There are no supported releases yet.
+AXIOM is pre-release research software with a deterministic analysis engine and an experimental desktop interface. No supported public release exists yet.
 
 ## Reporting a vulnerability
 
-Please do not open a public issue for a suspected vulnerability. Contact the repository owner through GitHub
-(private security advisory if enabled on the repository, otherwise a direct message to the owner's GitHub handle).
-No other contact channel is published yet.
+Please do not open a public issue for a suspected vulnerability. Use GitHub's private vulnerability reporting if enabled, or contact the repository owner through a private channel. No separate security contact is published.
 
 ## Design constraints
 
 - The application runtime must not use telemetry, cloud inference or external APIs.
 - Model-generated code must never be executed.
+- Analysis plans require validation and explicit confirmation before dispatch.
 - No credentials, personal data or absolute local paths belong in the repository.
+
+The optional model pack is separately verified. CI and identity hashes do not replace security or native release review.
