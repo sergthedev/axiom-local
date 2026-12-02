@@ -389,14 +389,19 @@ PINNED = {
 }
 
 
-#: FINAL-001 Q3 (composed candidate only): two of the files above are changed, on purpose and by other accepted
-#: tickets, so their composed content is pinned beside the T1 baseline. ``guard.py`` carries T0 (preview lifetime:
-#: ``PreviewIdentity``, ``pending_preview``) and T4 (the cancellable ``executor`` and the manual-only operations);
-#: ``__init__.py`` re-exports their names. The only hand-written merge line is the union of the two ``__all__``
-#: entries. T2 itself still changes none of these files.
+#: FINAL-001 Q3 (composed candidate only): two of the files above are changed, on purpose and by
+#: other accepted tickets, so their composed content is pinned beside the T1 baseline.
+#: ``guard.py`` carries T0 (preview lifetime: ``PreviewIdentity``, ``pending_preview``) and T4
+#: (the cancellable ``executor`` and the manual-only operations); ``__init__.py`` re-exports their
+#: names. The only hand-written merge line is the union of the two ``__all__`` entries. T2
+#: itself still changes none of these files.
 COMPOSED = {
-    "src/axiom_router/__init__.py": "5f57a8c305235869f8413cc9624e5b8b0f10ec701aaf0c7373293d51cc8c3c32",
-    "src/axiom_router/guard.py": "c6f7110a0781552b95b6aacd3404e6bbec5e3cf2c072776633e053717247a0f5",
+    "src/axiom_router/__init__.py": (
+        "5f57a8c305235869f8413cc9624e5b8b0f10ec701aaf0c7373293d51cc8c3c32"
+    ),
+    "src/axiom_router/guard.py": (
+        "c6f7110a0781552b95b6aacd3404e6bbec5e3cf2c072776633e053717247a0f5"
+    ),
 }
 
 

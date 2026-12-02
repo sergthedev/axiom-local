@@ -56,9 +56,9 @@ class Env:
             self.executed.append(bound.plan_sha256)
             return execute(dataset, bound, limits, **kwargs)
 
-        # The composed service hands the Guard its own executor (T4's cancellable ``_execute``), which
-        # calls ``service_module.execute``; the spy therefore sits on that function instead of replacing
-        # the Guard's executor argument, and still sees exactly the calls that reach the Core.
+        # The composed service hands the Guard its own executor (T4's cancellable ``_execute``),
+        # which calls ``service_module.execute``; the spy therefore sits on that function instead of
+        # replacing the Guard's executor argument, and sees exactly the calls that reach the Core.
         monkeypatch.setattr(service_module, "execute", spy)
         monkeypatch.setattr(
             service_module,
