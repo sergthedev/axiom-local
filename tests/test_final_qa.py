@@ -418,7 +418,9 @@ def test_without_a_model_every_path_still_works_and_says_so(svc: Service, tmp_pa
     hello = svc.dispatch("hello", {})
     assert hello["modes"]["manual"]["state"] == "available"
     assert hello["modes"]["rules"]["state"] == "available"
-    assert hello["modes"]["ax01"]["state"] == "unsupported"  # honest: no model on this host
+    # No model pack exists in this fresh data folder: "unsupported" on a host that cannot run the
+    # pack (Linux), "not_installed" on a supported Mac (macOS CI). Never "ready" or "loaded".
+    assert hello["modes"]["ax01"]["state"] in {"unsupported", "not_installed"}
     path, profile = tr_csv(tmp_path)
     did = load(svc, path, profile)
     out = go(svc, did, TR_PLANS[0])

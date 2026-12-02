@@ -22,8 +22,16 @@ dependencies installed from `package-lock.json` (git-ignored `node_modules`). Th
 | Frontend bundle | `npx vite build` | built; output is git-ignored |
 | Intro asset | `sha256sum` of the bundled video | `3396a837640a223e2fd24eec88763aeb22aaaafa391ffbb8cb389742b8c29cf1`, equal to the preserved value |
 
-New in Q5: `tests/test_final_qa.py`, 33 tests (all passed on first full run after fixing the test's own mistaken
-assumptions about result shapes; **no product regression was found, so no product code changed in Q5**).
+New in Q5: `tests/test_final_qa.py`, 33 tests (they passed locally after fixing the test's own mistaken assumptions
+about result shapes; **no product regression was found, so no product code changed in Q5**).
+
+**CI finding on the first Q5 head `fcef6fe`:** Windows Core (job 143350825104) and Studio (143350824859) succeeded, but
+macOS Core (job 143350825605, a real run with all steps executed) failed one test: 2391 passed, 1 failed. Cause: my
+no-model test asserted the AX-01 state `unsupported`, which is only true on a host that cannot run the model pack
+(Linux). On a supported Apple Silicon macOS runner with an empty data folder the service correctly reports
+`not_installed`. This was a platform assumption in the new test, not a product defect; the test now accepts exactly
+`unsupported` or `not_installed` (never a loaded or ready state). The 2388-passed local count above was taken on Linux
+before this fix. The follow-up head's exact-head CI is recorded on PR #49 and Issue #47.
 
 ## 2. Coverage map for the Q5 list
 
